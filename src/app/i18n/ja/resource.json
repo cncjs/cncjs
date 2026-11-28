@@ -682,5 +682,8 @@
   "Enter a command": "コマンドを入力",
   "Send": "送信",
   "Hide command input": "コマンド入力を隠す",
-  "Show command input": "コマンド入力を表示"
+  "Show command input": "コマンド入力を表示",
+  "Heat map opacity:": "",
+  "Heat map opacity": "",
+  "Lower it to see the toolpath under the heat map. The height values stay readable.": ""
 }

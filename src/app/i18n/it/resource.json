@@ -684,5 +684,8 @@
   "Enter a command": "Inserisci un comando",
   "Send": "Invia",
   "Hide command input": "Nascondi l'inserimento comandi",
-  "Show command input": "Mostra l'inserimento comandi"
+  "Show command input": "Mostra l'inserimento comandi",
+  "Heat map opacity:": "",
+  "Heat map opacity": "",
+  "Lower it to see the toolpath under the heat map. The height values stay readable.": ""
 }

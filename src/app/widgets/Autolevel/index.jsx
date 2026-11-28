@@ -90,6 +90,11 @@ class AutolevelWidget extends PureComponent {
       const { minimized } = this.state;
       this.setState({ minimized: !minimized });
     },
+    changeHeatmapOpacity: (value) => {
+      const heatmapOpacity = Math.min(100, Math.max(0, Math.round(Number(value) || 0)));
+      this.setState({ heatmapOpacity });
+      pubsub.publish('autolevel:setHeatmapOpacity', heatmapOpacity / 100);
+    },
 
     // Modal management
     openModal: (name = MODAL_NONE, params = {}) => {
@@ -128,7 +133,21 @@ class AutolevelWidget extends PureComponent {
         log.debug('Publishing probe visualization', { startX, startY, endX, endY });
         pubsub.publish('autolevel:showProbeVisualization', {
           probeData: [],
-          config: { startX, startY, endX, endY, units, snapX: stepX / 2, snapY: stepY / 2, stepX, stepY, scanPattern, scanDirection, interactable: true },
+          config: {
+            startX,
+            startY,
+            endX,
+            endY,
+            units,
+            snapX: stepX / 2,
+            snapY: stepY / 2,
+            stepX,
+            stepY,
+            scanPattern,
+            scanDirection,
+            interactable: true,
+            heatmapOpacity: this.state.heatmapOpacity / 100,
+          },
         });
       }, 50);
     },
@@ -205,6 +224,7 @@ class AutolevelWidget extends PureComponent {
             snapX: this.state.stepX / 2,
             snapY: this.state.stepY / 2,
             interactable: false,
+            heatmapOpacity: this.state.heatmapOpacity / 100,
           },
         });
 
@@ -240,11 +260,25 @@ class AutolevelWidget extends PureComponent {
       // Entering the Apply view after a completed probe run — show the collected
       // probe points for reference. interactable:false because the probe area
       // should not be editable from the Apply view.
-      const { probedPositions, startX, startY, endX, endY, units, stepX, stepY, scanPattern, scanDirection } = this.state;
+      const { probedPositions, startX, startY, endX, endY, units, stepX, stepY, scanPattern, scanDirection, heatmapOpacity } = this.state;
       if (probedPositions.length > 0) {
         pubsub.publish('autolevel:showProbeVisualization', {
           probeData: probedPositions,
-          config: { startX, startY, endX, endY, units, snapX: stepX / 2, snapY: stepY / 2, stepX, stepY, scanPattern, scanDirection, interactable: false },
+          config: {
+            startX,
+            startY,
+            endX,
+            endY,
+            units,
+            snapX: stepX / 2,
+            snapY: stepY / 2,
+            stepX,
+            stepY,
+            scanPattern,
+            scanDirection,
+            interactable: false,
+            heatmapOpacity: heatmapOpacity / 100,
+          },
         });
       }
     },
@@ -619,11 +653,25 @@ class AutolevelWidget extends PureComponent {
         // Incrementally update the 3D visualizer so the user can watch the
         // probe map build in real time. interactable:false — the probe area
         // must not be moved while a probing run is actively in progress.
-        const { startX, startY, endX, endY, units, stepX, stepY, scanPattern, scanDirection } = state;
+        const { startX, startY, endX, endY, units, stepX, stepY, scanPattern, scanDirection, heatmapOpacity } = state;
         log.debug(`Updating visualization with point ${current}/${total}:`, probedPos);
         pubsub.publish('autolevel:showProbeVisualization', {
           probeData: updatedPositions,
-          config: { startX, startY, endX, endY, units, snapX: stepX / 2, snapY: stepY / 2, stepX, stepY, scanPattern, scanDirection, interactable: false },
+          config: {
+            startX,
+            startY,
+            endX,
+            endY,
+            units,
+            snapX: stepX / 2,
+            snapY: stepY / 2,
+            stepX,
+            stepY,
+            scanPattern,
+            scanDirection,
+            interactable: false,
+            heatmapOpacity: heatmapOpacity / 100,
+          },
         });
 
         return {
@@ -737,6 +785,7 @@ class AutolevelWidget extends PureComponent {
               scanPattern: this.state.scanPattern,
               scanDirection: this.state.scanDirection,
               interactable,
+              heatmapOpacity: this.state.heatmapOpacity / 100,
             },
           });
         }
@@ -773,6 +822,7 @@ class AutolevelWidget extends PureComponent {
     this.config.set('minimized', minimized);
     this.config.set('scanPattern', scanPattern);
     this.config.set('scanDirection', scanDirection);
+    this.config.set('heatmapOpacity', this.state.heatmapOpacity);
 
     // Do not save config settings if the units just changed between in and mm
     if (this.unitsDidChange) {
@@ -815,7 +865,7 @@ class AutolevelWidget extends PureComponent {
         const interactable = wizardView === VIEW_SETUP_PROBE;
         pubsub.publish('autolevel:showProbeVisualization', {
           probeData: probedPositions,
-          config: { startX, startY, endX, endY, units: this.state.units, snapX: stepX / 2, snapY: stepY / 2, stepX, stepY, scanPattern, scanDirection, interactable },
+          config: { startX, startY, endX, endY, units: this.state.units, snapX: stepX / 2, snapY: stepY / 2, stepX, stepY, scanPattern, scanDirection, interactable, heatmapOpacity: this.state.heatmapOpacity / 100 },
         });
       }
     }
@@ -854,6 +904,7 @@ class AutolevelWidget extends PureComponent {
       feedrate: this.config.get('feedrate', 25),
       scanPattern: this.config.get('scanPattern', 'raster'),
       scanDirection: this.config.get('scanDirection', 'x'),
+      heatmapOpacity: this.config.get('heatmapOpacity', 100), // percent; 100 keeps the heat map as it always was
       // Probe state
       probeState: PROBE_STATE_IDLE,
       probeProgress: { current: 0, total: 0, percentage: 0 },

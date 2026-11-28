@@ -682,5 +682,8 @@
   "Enter a command": "輸入命令",
   "Send": "傳送",
   "Hide command input": "隱藏命令輸入",
-  "Show command input": "顯示命令輸入"
+  "Show command input": "顯示命令輸入",
+  "Heat map opacity:": "",
+  "Heat map opacity": "",
+  "Lower it to see the toolpath under the heat map. The height values stay readable.": ""
 }

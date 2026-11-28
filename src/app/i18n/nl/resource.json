@@ -683,5 +683,8 @@
   "Enter a command": "Voer een opdracht in",
   "Send": "Verzenden",
   "Hide command input": "Opdrachtinvoer verbergen",
-  "Show command input": "Opdrachtinvoer tonen"
+  "Show command input": "Opdrachtinvoer tonen",
+  "Heat map opacity:": "",
+  "Heat map opacity": "",
+  "Lower it to see the toolpath under the heat map. The height values stay readable.": ""
 }

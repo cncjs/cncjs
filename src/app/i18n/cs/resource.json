@@ -685,5 +685,8 @@
   "Enter a command": "Zadejte příkaz",
   "Send": "Odeslat",
   "Hide command input": "Skrýt pole pro příkazy",
-  "Show command input": "Zobrazit pole pro příkazy"
+  "Show command input": "Zobrazit pole pro příkazy",
+  "Heat map opacity:": "",
+  "Heat map opacity": "",
+  "Lower it to see the toolpath under the heat map. The height values stay readable.": ""
 }

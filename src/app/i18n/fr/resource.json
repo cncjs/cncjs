@@ -684,5 +684,8 @@
   "Enter a command": "Saisir une commande",
   "Send": "Envoyer",
   "Hide command input": "Masquer la saisie de commande",
-  "Show command input": "Afficher la saisie de commande"
+  "Show command input": "Afficher la saisie de commande",
+  "Heat map opacity:": "",
+  "Heat map opacity": "",
+  "Lower it to see the toolpath under the heat map. The height values stay readable.": ""
 }

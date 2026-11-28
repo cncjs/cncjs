@@ -682,5 +682,8 @@
   "Enter a command": "输入命令",
   "Send": "发送",
   "Hide command input": "隐藏命令输入",
-  "Show command input": "显示命令输入"
+  "Show command input": "显示命令输入",
+  "Heat map opacity:": "",
+  "Heat map opacity": "",
+  "Lower it to see the toolpath under the heat map. The height values stay readable.": ""
 }

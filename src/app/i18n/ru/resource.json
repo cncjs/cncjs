@@ -685,5 +685,8 @@
   "Enter a command": "Введите команду",
   "Send": "Отправить",
   "Hide command input": "Скрыть поле ввода команд",
-  "Show command input": "Показать поле ввода команд"
+  "Show command input": "Показать поле ввода команд",
+  "Heat map opacity:": "",
+  "Heat map opacity": "",
+  "Lower it to see the toolpath under the heat map. The height values stay readable.": ""
 }
