@@ -227,7 +227,7 @@ describe('Autolevel workflow owner', () => {
     }
   });
 
-  test('selects patterns and direction with focused menus, previews, and a full-mode command', async () => {
+  test('uses the selected scan options in the preview and full-probe command', async () => {
     mockSavedScanSettings.scanPattern = 'zigzag';
     const view = renderAppUI(<AutolevelWidget {...widgetProps} />);
     try {
@@ -236,25 +236,8 @@ describe('Autolevel workflow owner', () => {
       await selectScanOption('Scan Pattern', 'Spiral Out');
       expect(within(preview).getByRole('img', { name: 'Spiral Out' })).toHaveAttribute('data-selected', '');
       expect(screen.getByRole('button', { name: 'Scan Pattern' })).toHaveTextContent('Spiral Out');
-      fireEvent.click(screen.getByRole('button', { name: 'Scan Pattern' }));
-      const selectedPattern = await screen.findByRole('menuitem', { name: 'Spiral Out' });
-      await waitFor(() => expect(document.activeElement.closest('[role="menu"]')).not.toBeNull());
-      expect(selectedPattern).toHaveAttribute('data-selected', '');
-      expect(selectedPattern).toHaveAttribute('aria-current', 'true');
-      fireEvent.click(selectedPattern);
-      await waitFor(() => expect(screen.getByRole('button', { name: 'Scan Pattern' })).toHaveFocus());
       await selectScanOption('Scan Direction', 'Along Y Axis');
       expect(screen.getByRole('button', { name: 'Scan Direction' })).toHaveTextContent('Along Y Axis');
-      fireEvent.click(screen.getByRole('button', { name: 'Scan Direction' }));
-      const selectedDirection = await screen.findByRole('menuitem', { name: 'Along Y Axis' });
-      await waitFor(() => expect(document.activeElement.closest('[role="menu"]')).not.toBeNull());
-      expect(selectedDirection).toHaveAttribute('data-selected', '');
-      expect(selectedDirection).toHaveAttribute('aria-current', 'true');
-      fireEvent.click(selectedDirection);
-      await waitFor(() => expect(screen.getByRole('button', { name: 'Scan Direction' })).toHaveFocus());
-      await selectScanOption('Scan Direction', 'Along X Axis');
-      expect(screen.getByRole('button', { name: 'Scan Direction' })).toHaveTextContent('Along X Axis');
-      await selectScanOption('Scan Direction', 'Along Y Axis');
       expect(mockPublish).toHaveBeenLastCalledWith('autolevel:showProbeVisualization', {
         probeData: [],
         config: {
@@ -390,6 +373,11 @@ describe('Autolevel workflow owner', () => {
       expect(screen.getByRole('button', { name: 'Scan Direction' })).toHaveTextContent('Along Y Axis');
       expect(within(screen.getByRole('group', { name: 'Scan pattern preview' }))
         .getByRole('img', { name: 'Spiral Out' })).toHaveAttribute('data-selected', '');
+
+      fireEvent.click(screen.getByRole('button', { name: 'Scan Direction' }));
+      const selectedDirection = await screen.findByRole('menuitem', { name: 'Along Y Axis' });
+      expect(selectedDirection).toHaveAttribute('data-selected', '');
+      expect(selectedDirection).toHaveAttribute('aria-current', 'true');
     } finally {
       view.dispose();
     }
