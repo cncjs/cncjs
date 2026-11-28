@@ -109,7 +109,7 @@ const readConfig = page => page.evaluate(() => {
 const waitForAppearance = async (page, testInfo) => {
   const expected = testInfo.project.use.colorScheme;
   await expect.poll(
-    () => page.evaluate(() => document.documentElement.getAttribute('data-color-mode')),
+    () => page.evaluate(() => document.documentElement.getAttribute('data-color-scheme')),
   ).toBe(expected);
 };
 

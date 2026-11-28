@@ -44,7 +44,7 @@ const waitForMetrics = async page => {
 const waitForAppearance = async (page, testInfo) => {
   const expected = testInfo.project.use.colorScheme;
   await expect.poll(
-    () => page.evaluate(() => document.documentElement.getAttribute('data-color-mode')),
+    () => page.evaluate(() => document.documentElement.getAttribute('data-color-scheme')),
   ).toBe(expected);
 };
 
@@ -474,7 +474,7 @@ test.describe('visualizer standalone scenarios', () => {
     const after = await readToolbarGeometry(visualizer);
     expectBoxesClose(after.header, headerBefore);
     expectBoxesClose(after.footer, footerBefore);
-    await expect(page.locator('html')).toHaveAttribute('data-color-mode', testInfo.project.use.colorScheme);
+    await expect(page.locator('html')).toHaveAttribute('data-color-scheme', testInfo.project.use.colorScheme);
   });
 
   test('camera icons inherit button colors and gain contrast on hover and keyboard focus', async ({ page }, testInfo) => {

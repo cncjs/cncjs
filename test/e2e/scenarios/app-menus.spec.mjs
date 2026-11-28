@@ -58,10 +58,10 @@ test('application menu dismisses on Escape and outside click and applies device-
   menu = await readyMenu(page);
   await menu.getByRole('menuitem', { name: /^Appearance:/ }).click();
   await page.getByRole('menuitem', { name: 'Use device theme', exact: true }).click();
-  await expect(page.locator('html')).toHaveAttribute('data-color-mode', testInfo.project.name);
+  await expect(page.locator('html')).toHaveAttribute('data-color-scheme', testInfo.project.name);
   await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('cnc')).state.settings.appearance)).toBe('auto');
   await page.emulateMedia({ colorScheme: testInfo.project.name === 'dark' ? 'light' : 'dark' });
-  await expect(page.locator('html')).toHaveAttribute('data-color-mode', testInfo.project.name === 'dark' ? 'light' : 'dark');
+  await expect(page.locator('html')).toHaveAttribute('data-color-scheme', testInfo.project.name === 'dark' ? 'light' : 'dark');
 });
 
 test('application appearance and language submenu Back returns to the main menu without changing preferences', async ({ page }) => {

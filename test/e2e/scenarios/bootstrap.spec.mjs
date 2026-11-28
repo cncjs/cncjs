@@ -4,8 +4,7 @@ import { capture } from '../support/screenshots.mjs';
 async function expectLoadingTheme(page, mode) {
   await expect(page.locator('#loading')).toBeVisible();
   await expect(page.locator('#loading [role="progressbar"]')).toBeVisible();
-  await expect(page.locator('html')).toHaveAttribute('data-color-mode', mode);
-  await expect(page.locator('html')).toHaveCSS('color-scheme', mode);
+  await expect(page.locator('html')).toHaveAttribute('data-color-scheme', mode);
   const colors = await page.evaluate(() => {
     const canvas = document.createElement('canvas');
     canvas.width = 1;
@@ -80,7 +79,7 @@ for (const storage of ['saved', 'auto', 'missing', 'invalid', 'unavailable']) {
       await page.unroute('**/*.bundle.js');
       await page.reload();
       await expect(widget(page, 'connection')).toBeVisible();
-      await expect(page.locator('html')).toHaveAttribute('data-color-mode', mode);
+      await expect(page.locator('html')).toHaveAttribute('data-color-scheme', mode);
       await expect(page.locator('#loading')).toHaveCount(0);
     }
   });

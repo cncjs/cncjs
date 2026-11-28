@@ -31,23 +31,18 @@ const queryClient = new QueryClient({
   },
 });
 
-function DocumentColorMode() {
+function DocumentColorScheme() {
   const [colorMode] = useColorMode();
   useEffect(() => {
     const root = document.documentElement;
-    // Tonic UI uses data-color-scheme to resolve semantic CSS variables.
-    const attributes = ['data-color-mode', 'data-color-scheme'];
-    const previousValues = attributes.map(attribute => root.getAttribute(attribute));
-    attributes.forEach(attribute => root.setAttribute(attribute, colorMode));
+    const previous = root.getAttribute('data-color-scheme');
+    root.setAttribute('data-color-scheme', colorMode);
     return () => {
-      attributes.forEach((attribute, index) => {
-        const previous = previousValues[index];
-        if (previous === null) {
-          root.removeAttribute(attribute);
-        } else {
-          root.setAttribute(attribute, previous);
-        }
-      });
+      if (previous === null) {
+        root.removeAttribute('data-color-scheme');
+      } else {
+        root.setAttribute('data-color-scheme', previous);
+      }
     };
   }, [colorMode]);
   return null;
@@ -101,7 +96,7 @@ export function GlobalProvider({ children }) {
           useCSSVariables={true}
           useCSSBaseline={true}
         >
-          <DocumentColorMode />
+          <DocumentColorScheme />
           <ToastManager
             placement="bottom-right"
             slotProps={{
