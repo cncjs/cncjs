@@ -182,7 +182,7 @@ test.describe('application header and account menu', () => {
     const oppositeLabel = opposite === 'dark' ? 'Dark theme' : 'Light theme';
 
     await openWorkspace(page);
-    await expect(page.locator('html')).toHaveAttribute('data-color-scheme', inherited);
+    await expect(page.locator('html')).toHaveAttribute('data-color-mode', inherited);
     await expect.poll(async () => (await getSettings(page)).appearance).toBe(inherited);
 
     await openApplicationMenu(page);
@@ -194,19 +194,24 @@ test.describe('application header and account menu', () => {
     await expect(page.getByRole('menuitem', { name: 'Use device theme' })).toBeVisible();
 
     await page.getByRole('menuitem', { name: oppositeLabel }).click();
-    await expect(page.locator('html')).toHaveAttribute('data-color-scheme', opposite);
+    await expect(page.locator('html')).toHaveAttribute('data-color-mode', opposite);
+    await expect.poll(() => page.evaluate((mode) => {
+      const styles = getComputedStyle(document.documentElement);
+      const textColor = styles.getPropertyValue('--tonic-colors-text-primary').trim();
+      return Boolean(textColor) && textColor === styles.getPropertyValue(`--tonic-colors-text-primary-${mode}`).trim();
+    }, opposite)).toBe(true);
     await expect.poll(async () => (await getSettings(page)).appearance).toBe(opposite);
 
     await page.reload();
     await openWorkspace(page);
-    await expect(page.locator('html')).toHaveAttribute('data-color-scheme', opposite);
+    await expect(page.locator('html')).toHaveAttribute('data-color-mode', opposite);
     await expect.poll(async () => (await getSettings(page)).appearance).toBe(opposite);
 
     await openApplicationMenu(page);
     await page.getByRole('menuitem', { name: /^Appearance:/ }).click();
     await page.getByRole('menuitem', { name: inheritedLabel }).click();
 
-    await expect(page.locator('html')).toHaveAttribute('data-color-scheme', inherited);
+    await expect(page.locator('html')).toHaveAttribute('data-color-mode', inherited);
     await expect.poll(async () => (await getSettings(page)).appearance).toBe(inherited);
   });
 

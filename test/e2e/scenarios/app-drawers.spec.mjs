@@ -669,7 +669,7 @@ test.describe('settings modal and persistence', () => {
     await importNavigation;
 
     await expect(page.locator('header')).toContainText('Workspace Settings');
-    await expect(page.locator('html')).toHaveAttribute('data-color-scheme', imported);
+    await expect(page.locator('html')).toHaveAttribute('data-color-mode', imported);
     await expect.poll(async () => (await getState(page)).settings.appearance).toBe(imported);
     await expect.poll(async () => (await getState(page)).widgets.connection.autoReconnect).toBe(false);
     expect(writes).toEqual([]);

@@ -149,7 +149,7 @@ test('simulator: loaded toolpath stays visible when appearance changes', async (
   await page.getByRole('button', { name: 'Application menu' }).click();
   await page.getByRole('menuitem', { name: /^Appearance:/ }).click();
   await page.getByRole('menuitem', { name: opposite === 'dark' ? 'Dark theme' : 'Light theme' }).click();
-  await expect(page.locator('html')).toHaveAttribute('data-color-scheme', opposite);
+  await expect(page.locator('html')).toHaveAttribute('data-color-mode', opposite);
   await expect(visualizer).toContainText('e2e-toolpath.nc');
   await expect(canvas).toBeVisible();
   await expect(visualizer.getByRole('button', { name: 'Run', exact: true })).toBeEnabled();

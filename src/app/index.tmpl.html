@@ -20,7 +20,10 @@
   }
   var isDark = appearance === 'dark' ||
     (appearance !== 'light' && window.matchMedia('(prefers-color-scheme: dark)').matches);
-  document.documentElement.setAttribute('data-color-scheme', isDark ? 'dark' : 'light');
+  var colorMode = isDark ? 'dark' : 'light';
+  document.documentElement.setAttribute('data-color-mode', colorMode);
+  // Tonic UI uses its own attribute to resolve semantic CSS variables.
+  document.documentElement.setAttribute('data-color-scheme', colorMode);
 })();
 </script>
 <style>
@@ -28,12 +31,12 @@ html {
   background-color: {{lightBackground}};
   color-scheme: light;
 }
-html[data-color-scheme="dark"] {
+html[data-color-mode="dark"] {
   background-color: {{darkBackground}};
   color-scheme: dark;
 }
 #loading { color: {{lightText}}; }
-html[data-color-scheme="dark"] #loading { color: {{darkText}}; }
+html[data-color-mode="dark"] #loading { color: {{darkText}}; }
 </style>
 <link rel="shortcut icon" href="{{webroot}}favicon.ico">
 <link rel="manifest" href="manifest.webmanifest">

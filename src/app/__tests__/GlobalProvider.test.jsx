@@ -90,7 +90,7 @@ test('returns to the live system theme after leaving an initially automatic appe
   changeSystemTheme(true);
 
   expect(screen.getByLabelText('Current theme')).toHaveTextContent('dark');
-  expect(document.documentElement).toHaveAttribute('data-color-scheme', 'dark');
+  expect(document.documentElement).toHaveAttribute('data-color-mode', 'dark');
 });
 
 test('stops following the system when returning to an initially explicit appearance', () => {
@@ -107,7 +107,7 @@ test('stops following the system when returning to an initially explicit appeara
   changeSystemTheme(true);
 
   expect(screen.getByLabelText('Current theme')).toHaveTextContent('light');
-  expect(document.documentElement).toHaveAttribute('data-color-scheme', 'light');
+  expect(document.documentElement).toHaveAttribute('data-color-mode', 'light');
 });
 
 function SemanticThemeProbe() {
@@ -137,14 +137,15 @@ test('provides CSS variable definitions for semantic tokens and both color modes
   expect(rules).toContain('var(--tonic-colors-text-primary');
 });
 
-test('restores the host color scheme when the application unmounts', () => {
+test('restores host attributes and removes added attributes on unmount', () => {
   mockAppearance = 'dark';
-  document.documentElement.setAttribute('data-color-scheme', 'host');
+  document.documentElement.setAttribute('data-color-mode', 'host');
   const view = render(<GlobalProvider><SemanticThemeProbe /></GlobalProvider>);
-  expect(document.documentElement).toHaveAttribute('data-color-scheme', 'dark');
+  expect(document.documentElement).toHaveAttribute('data-color-mode', 'dark');
   view.unmount();
-  expect(document.documentElement).toHaveAttribute('data-color-scheme', 'host');
-  document.documentElement.removeAttribute('data-color-scheme');
+  expect(document.documentElement).toHaveAttribute('data-color-mode', 'host');
+  expect(document.documentElement).not.toHaveAttribute('data-color-scheme');
+  document.documentElement.removeAttribute('data-color-mode');
 });
 
 test('resolves semantic foreground colors after the automatic theme changes', () => {
@@ -154,7 +155,10 @@ test('resolves semantic foreground colors after the automatic theme changes', ()
   const probe = screen.getByTestId('semantic-theme');
   const lightColor = probe.getAttribute('data-text-color');
   expect(lightColor).toContain('#0a0a0a');
+  expect(document.documentElement).toHaveAttribute('data-color-scheme', 'light');
   changeSystemTheme(true);
   expect(probe.getAttribute('data-text-color')).toContain('#ffffff');
+  expect(document.documentElement).toHaveAttribute('data-color-mode', 'dark');
+  expect(document.documentElement).toHaveAttribute('data-color-scheme', 'dark');
   expect(probe.getAttribute('data-text-color')).not.toBe(lightColor);
 });

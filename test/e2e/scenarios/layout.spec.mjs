@@ -9,7 +9,7 @@ for (const width of [1440, 1280, 1024, 800, 390]) {
   test(`layout: ${width}px keeps widget controls inside usable cards`, async ({ page }, testInfo) => {
     await page.setViewportSize({ width, height: 1000 });
     await openWorkspace(page);
-    await expect(page.locator('html')).toHaveAttribute('data-color-scheme', testInfo.project.name);
+    await expect(page.locator('html')).toHaveAttribute('data-color-mode', testInfo.project.name);
     await expect(widget(page, 'visualizer').locator('canvas')).toBeVisible();
     const geometry = await page.evaluate(() => ({
       viewport: window.innerWidth,

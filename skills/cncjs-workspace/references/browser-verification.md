@@ -73,7 +73,7 @@ addition to unit tests.
 
 - Check the document has no horizontal overflow at 1440, 1280, 1024, 800, and
   390 px; widget cards keep controls reachable and do not crush CNC controls.
-- The application theme is seeded per project; assert `html[data-color-scheme]`
+- The application theme is seeded per project; assert `html[data-color-mode]`
   matches the project. Changing only the OS scheme is not a theme test.
 - WebGL must show the themed surface, not an opaque white clear color. Check
   the actual canvas surface in both themes.
