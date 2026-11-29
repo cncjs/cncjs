@@ -687,5 +687,5 @@
   "Show command input": "Mostra l'inserimento comandi",
   "Heightmap opacity": "Opacità della mappa delle altezze",
   "Lower the opacity to see the toolpath more clearly. The Z-offset labels remain visible.": "Riduci l’opacità per vedere meglio il percorso utensile. Le etichette degli scostamenti in Z rimangono visibili.",
-  "Heightmap {{opacity}}%": "Mappa delle altezze {{opacity}}%"
+  "Heightmap opacity: {{opacity}}%": "Opacità della mappa delle altezze: {{opacity}}%"
 }

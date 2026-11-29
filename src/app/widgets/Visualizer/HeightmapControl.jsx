@@ -123,8 +123,10 @@ class HeightmapControl extends PureComponent {
             aria-expanded={open}
             onKeyDown={this.handleKeyDown}
           >
-            {i18n._('Heightmap {{opacity}}%', { opacity })}{' '}
-            <i aria-hidden="true" className={open ? 'fa fa-caret-up' : 'fa fa-caret-down'} />
+            <span className={styles.heightmapTrigger}>
+              <span>{i18n._('Heightmap opacity: {{opacity}}%', { opacity })}</span>
+              <i aria-hidden="true" className={open ? 'fa fa-caret-up' : 'fa fa-caret-down'} />
+            </span>
           </Button>
         </Trigger>
       </div>

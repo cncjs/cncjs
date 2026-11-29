@@ -686,5 +686,5 @@
   "Show command input": "Show command input",
   "Heightmap opacity": "Heightmap opacity",
   "Lower the opacity to see the toolpath more clearly. The Z-offset labels remain visible.": "Lower the opacity to see the toolpath more clearly. The Z-offset labels remain visible.",
-  "Heightmap {{opacity}}%": "Heightmap {{opacity}}%"
+  "Heightmap opacity: {{opacity}}%": "Heightmap opacity: {{opacity}}%"
 }

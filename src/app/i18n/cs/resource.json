@@ -688,5 +688,5 @@
   "Show command input": "Zobrazit pole pro příkazy",
   "Heightmap opacity": "Neprůhlednost výškové mapy",
   "Lower the opacity to see the toolpath more clearly. The Z-offset labels remain visible.": "Snižte neprůhlednost, aby byla dráha nástroje lépe vidět. Popisky odchylek v ose Z zůstanou viditelné.",
-  "Heightmap {{opacity}}%": "Výšková mapa {{opacity}} %"
+  "Heightmap opacity: {{opacity}}%": "Neprůhlednost výškové mapy: {{opacity}} %"
 }

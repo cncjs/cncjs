@@ -184,7 +184,7 @@ class VisualizerWidget extends PureComponent {
 
     state = {
       ...this.getInitialState(),
-      heightmapOpacity: this.config.get('heightmap.opacity', 100),
+      heightmapOpacity: this.config.get('probe.heightmapOpacity', 50),
       heightmapVisible: false
     };
 
@@ -908,7 +908,7 @@ class VisualizerWidget extends PureComponent {
 
     componentDidUpdate(prevProps, prevState) {
       if (this.state.heightmapOpacity !== prevState.heightmapOpacity) {
-        this.config.set('heightmap.opacity', this.state.heightmapOpacity);
+        this.config.set('probe.heightmapOpacity', this.state.heightmapOpacity);
       }
       if (this.state.disabled !== prevState.disabled) {
         this.config.set('disabled', this.state.disabled);

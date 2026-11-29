@@ -686,5 +686,5 @@
   "Show command input": "Befehlseingabe einblenden",
   "Heightmap opacity": "Deckkraft der Höhenkarte",
   "Lower the opacity to see the toolpath more clearly. The Z-offset labels remain visible.": "Verringern Sie die Deckkraft, damit der Werkzeugweg besser sichtbar ist. Die Beschriftungen der Z-Abweichungen bleiben sichtbar.",
-  "Heightmap {{opacity}}%": "Höhenkarte {{opacity}} %"
+  "Heightmap opacity: {{opacity}}%": "Deckkraft der Höhenkarte: {{opacity}} %"
 }

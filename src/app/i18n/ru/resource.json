@@ -688,5 +688,5 @@
   "Show command input": "Показать поле ввода команд",
   "Heightmap opacity": "Непрозрачность карты высот",
   "Lower the opacity to see the toolpath more clearly. The Z-offset labels remain visible.": "Уменьшите непрозрачность, чтобы лучше видеть траекторию инструмента. Подписи смещений по оси Z останутся видимыми.",
-  "Heightmap {{opacity}}%": "Карта высот {{opacity}} %"
+  "Heightmap opacity: {{opacity}}%": "Непрозрачность карты высот: {{opacity}} %"
 }

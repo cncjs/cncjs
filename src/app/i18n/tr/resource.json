@@ -686,5 +686,5 @@
   "Show command input": "Komut girişini göster",
   "Heightmap opacity": "Yükseklik haritası opaklığı",
   "Lower the opacity to see the toolpath more clearly. The Z-offset labels remain visible.": "Takım yolunu daha net görmek için opaklığı azaltın. Z ofseti etiketleri görünür kalır.",
-  "Heightmap {{opacity}}%": "Yükseklik haritası %{{opacity}}"
+  "Heightmap opacity: {{opacity}}%": "Yükseklik haritası opaklığı: %{{opacity}}"
 }
