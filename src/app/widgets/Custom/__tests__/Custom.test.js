@@ -252,3 +252,20 @@ describe('message:connect handshake', () => {
     expect(postMessage).not.toHaveBeenCalled();
   });
 });
+
+describe('iframe sandbox', () => {
+  // render() returns the mocked Iframe element; its props are what the library turns into the sandbox attribute
+  const sandboxOf = props => new Custom({ ...defaultProps, ...props }).render().props.sandbox;
+
+  test('a tab the widget opens is an ordinary tab (it may leave the sandbox)', () => {
+    expect(sandboxOf()).toEqual(expect.objectContaining({ allowPopups: true, allowPopupsToEscapeSandbox: true }));
+  });
+
+  test('keeps the permissions the widget had, and still may not navigate the cncjs page', () => {
+    const sandbox = sandboxOf();
+    expect(sandbox).toEqual(expect.objectContaining({
+      allowForms: true, allowModals: true, allowSameOrigin: true, allowScripts: true
+    }));
+    expect(sandbox.allowTopNavigation).toBeFalsy();
+  });
+});
