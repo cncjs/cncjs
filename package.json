@@ -225,6 +225,7 @@
     "qs": "~6.7.0",
     "range_check": "~1.4.0",
     "rc-slider": "~8.6.9",
+    "rc-trigger": "~2.3.3",
     "react": "~15.6.2",
     "react-bootstrap": "~0.32.1",
     "react-dom": "~15.6.2",

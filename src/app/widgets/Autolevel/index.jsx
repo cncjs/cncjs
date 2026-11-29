@@ -128,7 +128,20 @@ class AutolevelWidget extends PureComponent {
         log.debug('Publishing probe visualization', { startX, startY, endX, endY });
         pubsub.publish('autolevel:showProbeVisualization', {
           probeData: [],
-          config: { startX, startY, endX, endY, units, snapX: stepX / 2, snapY: stepY / 2, stepX, stepY, scanPattern, scanDirection, interactable: true },
+          config: {
+            startX,
+            startY,
+            endX,
+            endY,
+            units,
+            snapX: stepX / 2,
+            snapY: stepY / 2,
+            stepX,
+            stepY,
+            scanPattern,
+            scanDirection,
+            interactable: true,
+          },
         });
       }, 50);
     },
@@ -244,7 +257,20 @@ class AutolevelWidget extends PureComponent {
       if (probedPositions.length > 0) {
         pubsub.publish('autolevel:showProbeVisualization', {
           probeData: probedPositions,
-          config: { startX, startY, endX, endY, units, snapX: stepX / 2, snapY: stepY / 2, stepX, stepY, scanPattern, scanDirection, interactable: false },
+          config: {
+            startX,
+            startY,
+            endX,
+            endY,
+            units,
+            snapX: stepX / 2,
+            snapY: stepY / 2,
+            stepX,
+            stepY,
+            scanPattern,
+            scanDirection,
+            interactable: false,
+          },
         });
       }
     },
@@ -623,7 +649,20 @@ class AutolevelWidget extends PureComponent {
         log.debug(`Updating visualization with point ${current}/${total}:`, probedPos);
         pubsub.publish('autolevel:showProbeVisualization', {
           probeData: updatedPositions,
-          config: { startX, startY, endX, endY, units, snapX: stepX / 2, snapY: stepY / 2, stepX, stepY, scanPattern, scanDirection, interactable: false },
+          config: {
+            startX,
+            startY,
+            endX,
+            endY,
+            units,
+            snapX: stepX / 2,
+            snapY: stepY / 2,
+            stepX,
+            stepY,
+            scanPattern,
+            scanDirection,
+            interactable: false,
+          },
         });
 
         return {
@@ -815,7 +854,20 @@ class AutolevelWidget extends PureComponent {
         const interactable = wizardView === VIEW_SETUP_PROBE;
         pubsub.publish('autolevel:showProbeVisualization', {
           probeData: probedPositions,
-          config: { startX, startY, endX, endY, units: this.state.units, snapX: stepX / 2, snapY: stepY / 2, stepX, stepY, scanPattern, scanDirection, interactable },
+          config: {
+            startX,
+            startY,
+            endX,
+            endY,
+            units: this.state.units,
+            snapX: stepX / 2,
+            snapY: stepY / 2,
+            stepX,
+            stepY,
+            scanPattern,
+            scanDirection,
+            interactable,
+          },
         });
       }
     }

@@ -633,7 +633,7 @@
   "A single probe test will be performed at the current XY position.": "A single probe test will be performed at the current XY position.",
   "Start Test Probe": "Start Test Probe",
   "Workpiece": "Workpiece",
-  "Probe Compensation Applied": "Probe Compensation Applied",
+  "Probe compensation applied": "Probe compensation applied",
   "Probe the work surface to generate Z-axis height compensation data for your G-code.": "Probe the work surface to generate Z-axis height compensation data for your G-code.",
   "Clearance Z must be above Start Z": "Clearance Z must be above Start Z",
   "Set up the probe area and probe the work surface to generate height compensation data.": "Set up the probe area and probe the work surface to generate height compensation data.",
@@ -683,5 +683,8 @@
   "Enter a command": "Enter a command",
   "Send": "Send",
   "Hide command input": "Hide command input",
-  "Show command input": "Show command input"
+  "Show command input": "Show command input",
+  "Heightmap opacity": "Heightmap opacity",
+  "Lower the opacity to see the toolpath more clearly. The Z-offset labels remain visible.": "Lower the opacity to see the toolpath more clearly. The Z-offset labels remain visible.",
+  "Heightmap opacity: {{opacity}}%": "Heightmap opacity: {{opacity}}%"
 }

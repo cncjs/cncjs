@@ -633,7 +633,7 @@
   "A single probe test will be performed at the current XY position.": "Er wordt één tastertest uitgevoerd op de huidige XY-positie.",
   "Start Test Probe": "Tastertest starten",
   "Workpiece": "Werkstuk",
-  "Probe Compensation Applied": "Tasterkompensatie toegepast",
+  "Probe compensation applied": "Tasterkompensatie toegepast",
   "Probe the work surface to generate Z-axis height compensation data for your G-code.": "Tast het werkoppervlak af om Z-as hoogtecompensatiegegevens voor uw G-code te genereren.",
   "Clearance Z must be above Start Z": "Vrijloophoogte Z moet boven start-Z liggen",
   "Set up the probe area and probe the work surface to generate height compensation data.": "Stel het tastgebied in en tast het werkoppervlak af om hoogtecompensatiegegevens te genereren.",
@@ -683,5 +683,8 @@
   "Enter a command": "Voer een opdracht in",
   "Send": "Verzenden",
   "Hide command input": "Opdrachtinvoer verbergen",
-  "Show command input": "Opdrachtinvoer tonen"
+  "Show command input": "Opdrachtinvoer tonen",
+  "Heightmap opacity": "Dekking van de hoogtekaart",
+  "Lower the opacity to see the toolpath more clearly. The Z-offset labels remain visible.": "Verlaag de dekking om het gereedschapspad beter te zien. De labels voor de Z-afwijkingen blijven zichtbaar.",
+  "Heightmap opacity: {{opacity}}%": "Dekking van de hoogtekaart: {{opacity}}%"
 }

@@ -634,7 +634,7 @@
   "A single probe test will be performed at the current XY position.": "Um único teste de apalpador será realizado na posição XY atual.",
   "Start Test Probe": "Iniciar teste do apalpador",
   "Workpiece": "Peça de trabalho",
-  "Probe Compensation Applied": "Compensação de apalpador aplicada",
+  "Probe compensation applied": "Compensação de apalpador aplicada",
   "Probe the work surface to generate Z-axis height compensation data for your G-code.": "Apalpe a superfície de trabalho para gerar dados de compensação de altura do eixo Z para o seu G-code.",
   "Clearance Z must be above Start Z": "A Z de folga deve estar acima da Z inicial",
   "Set up the probe area and probe the work surface to generate height compensation data.": "Configure a área de apalpamento e apalpe a superfície de trabalho para gerar dados de compensação de altura.",
@@ -684,5 +684,8 @@
   "Enter a command": "Digite um comando",
   "Send": "Enviar",
   "Hide command input": "Ocultar entrada de comando",
-  "Show command input": "Mostrar entrada de comando"
+  "Show command input": "Mostrar entrada de comando",
+  "Heightmap opacity": "Opacidade do mapa de alturas",
+  "Lower the opacity to see the toolpath more clearly. The Z-offset labels remain visible.": "Reduza a opacidade para ver melhor a trajetória da ferramenta. Os rótulos dos deslocamentos em Z continuam visíveis.",
+  "Heightmap opacity: {{opacity}}%": "Opacidade do mapa de alturas: {{opacity}}%"
 }

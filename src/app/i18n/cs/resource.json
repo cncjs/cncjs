@@ -635,7 +635,7 @@
   "A single probe test will be performed at the current XY position.": "Na aktuální poloze XY bude proveden jednorázový test sondy.",
   "Start Test Probe": "Spustit test sondy",
   "Workpiece": "Obrobek",
-  "Probe Compensation Applied": "Kompenzace sondy použita",
+  "Probe compensation applied": "Kompenzace sondy použita",
   "Probe the work surface to generate Z-axis height compensation data for your G-code.": "Snímejte povrch obrobku a generujte data kompenzace výšky osy Z pro váš G-kód.",
   "Clearance Z must be above Start Z": "Výška přejezdu Z musí být nad počáteční výškou Z",
   "Set up the probe area and probe the work surface to generate height compensation data.": "Nastavte oblast měření a snímejte povrch obrobku pro generování dat kompenzace výšky.",
@@ -685,5 +685,8 @@
   "Enter a command": "Zadejte příkaz",
   "Send": "Odeslat",
   "Hide command input": "Skrýt pole pro příkazy",
-  "Show command input": "Zobrazit pole pro příkazy"
+  "Show command input": "Zobrazit pole pro příkazy",
+  "Heightmap opacity": "Neprůhlednost výškové mapy",
+  "Lower the opacity to see the toolpath more clearly. The Z-offset labels remain visible.": "Snižte neprůhlednost, aby byla dráha nástroje lépe vidět. Popisky odchylek v ose Z zůstanou viditelné.",
+  "Heightmap opacity: {{opacity}}%": "Neprůhlednost výškové mapy: {{opacity}} %"
 }

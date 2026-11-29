@@ -634,7 +634,7 @@
   "A single probe test will be performed at the current XY position.": "Se realizará una prueba de sonda única en la posición XY actual.",
   "Start Test Probe": "Iniciar prueba de sonda",
   "Workpiece": "Pieza de trabajo",
-  "Probe Compensation Applied": "Compensación de sonda aplicada",
+  "Probe compensation applied": "Compensación de sonda aplicada",
   "Probe the work surface to generate Z-axis height compensation data for your G-code.": "Palpe la superficie de trabajo para generar datos de compensación de altura en el eje Z para su G-code.",
   "Clearance Z must be above Start Z": "La Z de separación debe estar por encima de la Z inicial",
   "Set up the probe area and probe the work surface to generate height compensation data.": "Configure el área de palpado y palpe la superficie de trabajo para generar datos de compensación de altura.",
@@ -684,5 +684,8 @@
   "Enter a command": "Introduce un comando",
   "Send": "Enviar",
   "Hide command input": "Ocultar la entrada de comandos",
-  "Show command input": "Mostrar la entrada de comandos"
+  "Show command input": "Mostrar la entrada de comandos",
+  "Heightmap opacity": "Opacidad del mapa de alturas",
+  "Lower the opacity to see the toolpath more clearly. The Z-offset labels remain visible.": "Reduce la opacidad para ver mejor la trayectoria de la herramienta. Las etiquetas de los desplazamientos en Z siguen visibles.",
+  "Heightmap opacity: {{opacity}}%": "Opacidad del mapa de alturas: {{opacity}} %"
 }
