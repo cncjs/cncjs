@@ -899,7 +899,8 @@ class MarlinController {
       this.runner.on('ok', (res) => {
         log.silly(`controller.on('ok'): source=${this.history.writeSource}, line=${JSON.stringify(this.history.writeLine)}, res=${JSON.stringify(res)}`);
 
-        const context = res?.n !== undefined && res.n === this.markedLineNumber ? [{ echo: false }] : [];
+        const context = res?.n !== undefined && res.n === this.markedLineNumber && !res.trailingText
+          ? [{ echo: false }] : [];
         this.markedLineNumber = null;
         if (res) {
           if (_.includes([WRITE_SOURCE_CLIENT, WRITE_SOURCE_FEEDER], this.history.writeSource)) {

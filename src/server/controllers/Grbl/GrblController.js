@@ -663,10 +663,11 @@ class GrblController {
       this.runner.on('error', (res) => {
         // Grbl can emit error 7 during a report followed by its normal ok.
         const terminal = /^\d+$/.test(res.message) && res.message !== '7';
-        if (!terminal) {
+        if (terminal) {
+          this.takeAck();
+        } else {
           this.pendingAcks = null;
         }
-        const context = this.takeAck();
         const code = Number(res.message) || undefined;
         const error = _.find(GRBL_ERRORS, { code: code });
 
@@ -680,7 +681,7 @@ class GrblController {
           this.emit('serialport:read', `> ${line} (ln=${ln})`);
           if (error) {
             // Grbl v1.1
-            this.emit('serialport:read', `error:${code} (${error.message})`, ...context);
+            this.emit('serialport:read', `error:${code} (${error.message})`);
 
             if (pauseError) {
               this.workflow.pause({
@@ -690,7 +691,7 @@ class GrblController {
             }
           } else {
             // Grbl v0.9
-            this.emit('serialport:read', res.raw, ...context);
+            this.emit('serialport:read', res.raw);
 
             if (pauseError) {
               this.workflow.pause({
@@ -708,10 +709,10 @@ class GrblController {
 
         if (error) {
           // Grbl v1.1
-          this.emit('serialport:read', `error:${code} (${error.message})`, ...context);
+          this.emit('serialport:read', `error:${code} (${error.message})`);
         } else {
           // Grbl v0.9
-          this.emit('serialport:read', res.raw, ...context);
+          this.emit('serialport:read', res.raw);
         }
 
         // Feeder

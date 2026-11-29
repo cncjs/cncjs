@@ -78,6 +78,17 @@ function connect(id) {
   return { reads, writes, terminal, send: context => socket.emit('command', '/dev/null', 'gcode', jog, context) };
 }
 
+test('Console honors read metadata regardless of the text', () => {
+  setup(Grbl);
+  const client = connect('observer');
+  const data = 'opaque device reply';
+  machine.emit('serialport:read', data, marked);
+  expect(client.terminal.writeln).not.toHaveBeenCalled();
+  machine.emit('serialport:read', data);
+  expect(client.terminal.writeln.mock.calls).toEqual([[data]]);
+  expect(client.reads.mock.calls).toEqual([[data, marked], [data]]);
+});
+
 test('Grbl broadcasts per-dispatch ack metadata to both Consoles, including a late subscriber', () => {
   const receive = setup(Grbl);
   const a = connect('a');
@@ -99,7 +110,7 @@ test('Grbl broadcasts per-dispatch ack metadata to both Consoles, including a la
   expect(b.writes.mock.calls).toEqual(a.writes.mock.calls);
 });
 
-test('Grbl accounts for query and direct writes, and displays a marked rejection and unsolicited alarm', () => {
+test('Grbl accounts for query and direct writes, and keeps command errors and an unsolicited alarm visible', () => {
   const receive = setup(Grbl);
   const client = connect('observer');
   machine.writeln('$G');
@@ -109,12 +120,15 @@ test('Grbl accounts for query and direct writes, and displays a marked rejection
   receive('ok');
   receive('error:20');
   receive('ok');
+  machine.writeln(jog, { ...marked });
+  receive('ok');
   receive('ALARM:1');
-  const [state, queryAck, error, ack, alarm] = client.reads.mock.calls;
+  const [state, queryAck, error, ack, nextAck, alarm] = client.reads.mock.calls;
   expect(state).toEqual([expect.stringMatching(/^\[GC:/)]);
   expect(queryAck).toEqual(['ok']);
-  expect(error).toEqual([expect.stringMatching(/^error:20/), marked]);
+  expect(error).toEqual([expect.stringMatching(/^error:20/)]);
   expect(ack).toEqual(['ok']);
+  expect(nextAck).toEqual(['ok', marked]);
   expect(alarm).toEqual([expect.stringMatching(/^ALARM:1/)]);
   expect(client.terminal.writeln).toHaveBeenCalledWith(error[0]);
   expect(client.terminal.writeln).toHaveBeenCalledWith(alarm[0]);
@@ -132,7 +146,7 @@ test('Marlin associates numbered acknowledgments and leaves anonymous or diagnos
   machine.writeln(jog, { ...marked });
   receive('ok');
   expect(a.reads.mock.calls).toEqual([
-    ['ok N1 P15 B3', marked], ['ok N2 P15 B3 diagnostic', marked], ['ok N3 P15 B3'], ['ok'],
+    ['ok N1 P15 B3', marked], ['ok N2 P15 B3 diagnostic'], ['ok N3 P15 B3'], ['ok'],
   ]);
   expect(a.terminal.writeln).not.toHaveBeenCalledWith('ok N1 P15 B3');
   expect(a.terminal.writeln).toHaveBeenCalledWith('ok N2 P15 B3 diagnostic');

@@ -175,7 +175,7 @@ class ConsoleWidget extends PureComponent {
         }
       },
       'serialport:read': (data, context) => {
-        if (!this.terminal || (context?.echo === false && /^ok(?:\s+N\d+\s+P\d+\s+B\d+)?$/i.test(data))) {
+        if (!this.terminal || context?.echo === false) {
           return;
         }
 
