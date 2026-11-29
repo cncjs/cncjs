@@ -49,7 +49,6 @@ import {
 import * as builtinCommand from '../utils/builtin-command';
 import { isM0, isM1, isM6, replaceM6 } from '../utils/gcode';
 import { in2mm, mapPositionToUnits, mapValueToUnits } from '../utils/units';
-import TinyGReplyTracker from './TinyGReplyTracker';
 import TinyGRunner from './TinyGRunner';
 import {
   TINYG,
@@ -77,8 +76,6 @@ class TinyGController {
 
     // Connection
     connection = null;
-
-    replies = new TinyGReplyTracker();
 
     connectionEventListener = {
       data: (data) => {
@@ -225,7 +222,6 @@ class TinyGController {
 
       // Connection
       this.connection = new SerialConnection({
-        replies: this.replies,
         path: port,
         baudRate: baudrate,
         rtscts: rtscts,
@@ -375,7 +371,7 @@ class TinyGController {
           source: WRITE_SOURCE_FEEDER
         });
 
-        this.connection.write(line + '\n', context);
+        this.connection.write(line + '\n');
         log.silly(`> ${line}`);
       });
       this.feeder.on('hold', noop);
@@ -515,7 +511,7 @@ class TinyGController {
         line = ('' + line).replace(/^N[0-9]*/, '');
         line = ('N' + n + line);
 
-        this.connection.write(line + '\n', context);
+        this.connection.write(line + '\n');
         log.silly(`data: n=${n}, line="${line}"`);
       });
       this.sender.on('hold', noop);
@@ -565,10 +561,9 @@ class TinyGController {
       // TinyG
       this.runner = new TinyGRunner();
 
-      this.runner.on('raw', (res, frame) => {
-        const context = this.replies.frame(res.raw, frame);
+      this.runner.on('raw', (res) => {
         if (this.workflow.state === WORKFLOW_STATE_IDLE) {
-          this.emit('serialport:read', res.raw, ...context);
+          this.emit('serialport:read', res.raw);
         }
       });
 
@@ -2021,7 +2016,7 @@ class TinyGController {
       handler();
     }
 
-    write(data, context, origin) {
+    write(data, context) {
       // Assertion check
       if (this.isClose()) {
         log.error(`Serial port "${this.options.port}" is not accessible`);
@@ -2032,12 +2027,12 @@ class TinyGController {
         ...context,
         source: WRITE_SOURCE_CLIENT
       });
-      this.connection.write(data, context, origin);
+      this.connection.write(data);
       log.silly(`> ${data}`);
     }
 
-    writeln(data, context, origin) {
-      this.write(data + '\n', context, origin);
+    writeln(data, context) {
+      this.write(data + '\n', context);
     }
 }
 

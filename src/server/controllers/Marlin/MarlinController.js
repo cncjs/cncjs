@@ -50,7 +50,6 @@ import {
 import * as builtinCommand from '../utils/builtin-command';
 import { isM0, isM1, isM6, isM109, isM190, replaceM6 } from '../utils/gcode';
 import { in2mm, mapPositionToUnits, mapValueToUnits } from '../utils/units';
-import MarlinReplyTracker from './MarlinReplyTracker';
 import MarlinRunner from './MarlinRunner';
 import interpret from './interpret';
 import {
@@ -73,8 +72,6 @@ class MarlinController {
 
     // Connection
     connection = null;
-
-    replies = new MarlinReplyTracker();
 
     connectionEventListener = {
       data: (data) => {
@@ -116,6 +113,12 @@ class MarlinController {
     feedOverride = 100;
 
     spindleOverride = 100;
+
+    // ADVANCED_OK can return the line number. Plain ok has no such identifier
+    // and can also be emitted by resend or a host-message command.
+    lastLineNumber = null;
+
+    markedLineNumber = null;
 
     history = {
       // The write source is one of the following:
@@ -274,13 +277,34 @@ class MarlinController {
 
       // Connection
       this.connection = new SerialConnection({
-        replies: this.replies,
         path: port,
         baudRate: baudrate,
         rtscts: rtscts,
+        onTransportError: () => {
+          this.lastLineNumber = Infinity;
+          this.markedLineNumber = null;
+        },
         writeFilter: (data, context) => {
           const { source = null } = { ...context };
           const line = data.trim();
+
+          this.markedLineNumber = null;
+          // A fragmented, repeated or rewound number can alias an earlier
+          // dispatch. Only associate strictly increasing, complete numbered lines.
+          if (!/^[ -~]+\n$/.test(data)) {
+            this.lastLineNumber = Infinity;
+          }
+          if (/^N/i.test(line)) {
+            const n = Number(/^N(\d+)/i.exec(line)?.[1]);
+            if (this.lastLineNumber === null || n <= this.lastLineNumber || !Number.isSafeInteger(n)) {
+              this.lastLineNumber = Infinity;
+            } else {
+              this.lastLineNumber = n;
+              if (!this.history.writeSource && context?.echo === false) {
+                this.markedLineNumber = n;
+              }
+            }
+          }
 
           // Update write history
           this.history.writeSource = source;
@@ -753,11 +777,8 @@ class MarlinController {
       this.runner.on('raw', noop);
 
       this.runner.on('start', (res) => {
-        if (res.raw === 'start') {
-          this.replies.boot();
-        } else {
-          this.replies.invalidate();
-        }
+        this.markedLineNumber = null;
+        this.lastLineNumber = this.lastLineNumber === null && res.raw === 'start' ? -1 : Infinity;
         this.emit('serialport:read', res.raw);
         // Marlin sends 'start' as the first message after
         // power-on, but not when the serial port is closed and
@@ -774,9 +795,6 @@ class MarlinController {
       });
 
       this.runner.on('echo', (res) => {
-        if (/^M105 Invalid extruder \d+$/i.test(res.message)) {
-          this.replies.rejectedTemperature();
-        }
         this.emit('serialport:read', res.raw);
       });
 
@@ -879,9 +897,10 @@ class MarlinController {
       });
 
       this.runner.on('ok', (res) => {
-        const context = this.replies.ok(res);
         log.silly(`controller.on('ok'): source=${this.history.writeSource}, line=${JSON.stringify(this.history.writeLine)}, res=${JSON.stringify(res)}`);
 
+        const context = res?.n !== undefined && res.n === this.markedLineNumber ? [{ echo: false }] : [];
+        this.markedLineNumber = null;
         if (res) {
           if (_.includes([WRITE_SOURCE_CLIENT, WRITE_SOURCE_FEEDER], this.history.writeSource)) {
             this.emit('serialport:read', res.raw, ...context);
@@ -958,8 +977,7 @@ class MarlinController {
       });
 
       this.runner.on('error', (res) => {
-        // Error diagnostics can precede an ok, a resend, or a halt.
-        this.replies.invalidate();
+        this.markedLineNumber = null;
         // Sender
         if (this.workflow.state === WORKFLOW_STATE_RUNNING) {
           const ignoreErrors = config.get('state.controller.exception.ignoreErrors');
@@ -991,9 +1009,7 @@ class MarlinController {
       });
 
       this.runner.on('others', (res) => {
-        if (!/^(?:Cap:[A-Z_0-9]+:[01]|wait)$/i.test(res.raw)) {
-          this.replies.invalidate();
-        }
+        this.markedLineNumber = null;
         this.emit('serialport:read', res.raw);
       });
 
@@ -1962,7 +1978,7 @@ class MarlinController {
       handler();
     }
 
-    write(data, context, origin) {
+    write(data, context) {
       // Assertion check
       if (this.isClose()) {
         log.error(`Serial port "${this.options.port}" is not accessible`);
@@ -1976,12 +1992,12 @@ class MarlinController {
       this.connection.write(data, {
         echo: context?.echo,
         source: WRITE_SOURCE_CLIENT
-      }, origin);
+      });
       log.silly(`> ${data}`);
     }
 
-    writeln(data, context, origin) {
-      this.write(data + '\n', context, origin);
+    writeln(data, context) {
+      this.write(data + '\n', context);
     }
 }
 

@@ -44,11 +44,11 @@ class SerialConnection extends EventEmitter {
         this.emit('open');
       },
       close: (err) => {
-        this.replies?.invalidate();
+        this.onTransportError?.();
         this.emit('close', err);
       },
       error: (err) => {
-        this.replies?.invalidate();
+        this.onTransportError?.();
         this.emit('error', err);
       }
     };
@@ -56,9 +56,14 @@ class SerialConnection extends EventEmitter {
     constructor(options) {
       super();
 
-      const { writeFilter, replies, ...rest } = { ...options };
+      const { writeFilter, onTransportError, ...rest } = { ...options };
 
-      this.replies = replies;
+      this.onTransportError = onTransportError;
+      this.writeCallback = onTransportError && ((err) => {
+        if (err) {
+          onTransportError();
+        }
+      });
 
       if (writeFilter) {
         if (typeof writeFilter !== 'function') {
@@ -150,7 +155,7 @@ class SerialConnection extends EventEmitter {
 
     // @param {function} callback The error-first callback.
     close(callback) {
-      this.replies?.invalidate();
+      this.onTransportError?.();
       if (!this.port) {
         const err = new Error(`Cannot close serial port "${this.settings.path}"`);
         callback && callback(err);
@@ -169,21 +174,16 @@ class SerialConnection extends EventEmitter {
       this.parser = null;
     }
 
-    write(data, context, origin) {
+    write(data, context) {
       if (!this.port) {
         return;
       }
 
       try {
         data = this.writeFilter(data, context);
-        this.replies?.write(data, context, origin);
-        this.port.write(data, (err) => {
-          if (err) {
-            this.replies?.invalidate();
-          }
-        });
+        this.port.write(data, this.writeCallback);
       } catch (err) {
-        this.replies?.invalidate();
+        this.onTransportError?.();
         throw err;
       }
     }

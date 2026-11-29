@@ -48,7 +48,6 @@ import {
 import * as builtinCommand from '../utils/builtin-command';
 import { isM0, isM1, isM6, replaceM6 } from '../utils/gcode';
 import { in2mm, mapPositionToUnits, mapValueToUnits } from '../utils/units';
-import GrblReplyTracker from './GrblReplyTracker';
 import GrblRunner from './GrblRunner';
 import {
   GRBL,
@@ -75,7 +74,17 @@ class GrblController {
     // Connection
     connection = null;
 
-    replies = new GrblReplyTracker();
+    // One boolean per dispatched line. Null means an anonymous reply can no
+    // longer be associated safely for this connection.
+    pendingAcks = [];
+
+    takeAck() {
+      if (!this.pendingAcks?.length) {
+        this.pendingAcks = null;
+        return [];
+      }
+      return this.pendingAcks.shift() ? [{ echo: false }] : [];
+    }
 
     connectionEventListener = {
       data: (data) => {
@@ -187,11 +196,24 @@ class GrblController {
 
       // Connection
       this.connection = new SerialConnection({
-        replies: this.replies,
         path: port,
         baudRate: baudrate,
         rtscts: rtscts,
-        writeFilter: (data) => {
+        onTransportError: () => {
+          this.pendingAcks = null;
+        },
+        writeFilter: (data, context) => {
+          // An ordinary LF-terminated dispatch has one terminal response.
+          // Realtime writes have none. Raw fragments/compound writes lack a
+          // command boundary, so subsequent anonymous acks cannot be assigned.
+          if (typeof data === 'string' && /^[ -~]*\n$/.test(data)) {
+            if (!this.ready || this.pendingAcks?.length >= 1024) {
+              this.pendingAcks = null;
+            }
+            this.pendingAcks?.push(context?.echo === false);
+          } else if (!GRBL_REALTIME_COMMANDS.includes(data) || data === '\x18') {
+            this.pendingAcks = null;
+          }
           const line = data.trim();
 
           if (!line) {
@@ -549,6 +571,7 @@ class GrblController {
          * A status query (?) will be issued in the `queryActivity` function.
          */
         if (!this.ready) {
+          this.pendingAcks = null; // warm port without a startup boundary
           this.ready = true;
 
           // Reset the state
@@ -597,7 +620,7 @@ class GrblController {
       });
 
       this.runner.on('ok', (res) => {
-        const context = this.replies.complete(true);
+        const context = this.takeAck();
         if (this.actionMask.queryParserState.reply) {
           if (this.actionMask.replyParserState) {
             this.actionMask.replyParserState = false;
@@ -638,12 +661,12 @@ class GrblController {
       });
 
       this.runner.on('error', (res) => {
-        if (res.message === '7' || !/^\d+$/.test(res.message)) {
-          // An EEPROM read failure can also be followed by the command's ok.
-          this.replies.invalidate();
-        } else {
-          this.replies.complete(false);
+        // Grbl can emit error 7 during a report followed by its normal ok.
+        const terminal = /^\d+$/.test(res.message) && res.message !== '7';
+        if (!terminal) {
+          this.pendingAcks = null;
         }
+        const context = this.takeAck();
         const code = Number(res.message) || undefined;
         const error = _.find(GRBL_ERRORS, { code: code });
 
@@ -657,7 +680,7 @@ class GrblController {
           this.emit('serialport:read', `> ${line} (ln=${ln})`);
           if (error) {
             // Grbl v1.1
-            this.emit('serialport:read', `error:${code} (${error.message})`);
+            this.emit('serialport:read', `error:${code} (${error.message})`, ...context);
 
             if (pauseError) {
               this.workflow.pause({
@@ -667,7 +690,7 @@ class GrblController {
             }
           } else {
             // Grbl v0.9
-            this.emit('serialport:read', res.raw);
+            this.emit('serialport:read', res.raw, ...context);
 
             if (pauseError) {
               this.workflow.pause({
@@ -685,10 +708,10 @@ class GrblController {
 
         if (error) {
           // Grbl v1.1
-          this.emit('serialport:read', `error:${code} (${error.message})`);
+          this.emit('serialport:read', `error:${code} (${error.message})`, ...context);
         } else {
           // Grbl v0.9
-          this.emit('serialport:read', res.raw);
+          this.emit('serialport:read', res.raw, ...context);
         }
 
         // Feeder
@@ -696,7 +719,7 @@ class GrblController {
       });
 
       this.runner.on('alarm', (res) => {
-        this.replies.invalidate();
+        this.pendingAcks = null;
         const code = Number(res.message) || undefined;
         const alarm = _.find(GRBL_ALARMS, { code: code });
 
@@ -710,7 +733,6 @@ class GrblController {
       });
 
       this.runner.on('parserstate', (res) => {
-        this.replies.parserStateReport();
         this.actionMask.queryParserState.state = false;
         this.actionMask.queryParserState.reply = true;
 
@@ -847,10 +869,8 @@ class GrblController {
       });
 
       this.runner.on('startup', (res) => {
-        if (res.firmware === 'Grbl' && /^1\.1/.test(res.version)) {
-          this.replies.start();
-        } else {
-          this.replies.invalidate();
+        if (this.ready || res.firmware !== 'Grbl' || !/^1\.1/.test(res.version)) {
+          this.pendingAcks = null;
         }
         this.emit('serialport:read', res.raw);
 
@@ -872,8 +892,8 @@ class GrblController {
       });
 
       this.runner.on('others', (res) => {
-        if (!/^>.*:(ok|error:\d+)$/.test(res.raw)) {
-          this.replies.invalidate();
+        if (this.pendingAcks?.length) {
+          this.pendingAcks = null;
         }
         this.emit('serialport:read', res.raw);
       });
@@ -1996,7 +2016,7 @@ class GrblController {
       handler();
     }
 
-    write(data, context, origin) {
+    write(data, context) {
       // Assertion check
       if (this.isClose()) {
         log.error(`Serial port "${this.options.port}" is not accessible`);
@@ -2011,20 +2031,20 @@ class GrblController {
         ...context,
         source: WRITE_SOURCE_CLIENT
       });
-      this.connection.write(data, context, origin);
+      this.connection.write(data, context);
       log.silly(`> ${data}`);
     }
 
-    writeln(data, context, origin) {
+    writeln(data, context) {
       // https://github.com/gnea/grbl/blob/master/doc/markdown/commands.md#grbl-v11-realtime-commands
       const isASCIIRealtimeCommand = _.includes(GRBL_REALTIME_COMMANDS, data);
       const isExtendedASCIIRealtimeCommand = String(data).match(/[\x80-\xff]/);
       const isRealtimeCommand = isASCIIRealtimeCommand || isExtendedASCIIRealtimeCommand;
 
       if (isRealtimeCommand) {
-        this.write(data, context, origin);
+        this.write(data, context);
       } else {
-        this.write(data + '\n', context, origin);
+        this.write(data + '\n', context);
       }
     }
 }

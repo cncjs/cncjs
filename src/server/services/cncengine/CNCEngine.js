@@ -357,7 +357,7 @@ class CNCEngine {
             return;
           }
 
-          controller.write(data, context, socket.id);
+          controller.write(data, context);
         });
 
         socket.on('writeln', (port, data, context = {}) => {
@@ -369,7 +369,7 @@ class CNCEngine {
             return;
           }
 
-          controller.writeln(data, context, socket.id);
+          controller.writeln(data, context);
         });
       });
     }
