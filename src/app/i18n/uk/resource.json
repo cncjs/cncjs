@@ -686,7 +686,7 @@
   "Send": "Надіслати",
   "Hide command input": "Сховати поле введення команд",
   "Show command input": "Показати поле введення команд",
-  "Heat map opacity:": "",
-  "Heat map opacity": "",
-  "Lower it to see the toolpath under the heat map. The height values stay readable.": ""
+  "Heightmap opacity:": "Непрозорість карти висот:",
+  "Heightmap opacity": "Непрозорість карти висот",
+  "Lower the opacity to see the toolpath more clearly. The Z-offset labels remain visible.": "Зменште непрозорість, щоб краще бачити траєкторію інструмента. Підписи зміщень уздовж осі Z залишаються видимими."
 }

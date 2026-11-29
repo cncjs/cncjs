@@ -452,19 +452,19 @@ class ApplyView extends PureComponent {
               </div>
               <div className="form-group">
                 <div className={styles.infoRow}>
-                  <span className={styles.infoLabel}>{i18n._('Heat map opacity:')}</span>
-                  <span className={styles.infoValue}>{state.heatmapOpacity}%</span>
+                  <span className={styles.infoLabel}>{i18n._('Heightmap opacity:')}</span>
+                  <span className={styles.infoValue}>{state.heightmapOpacity}%</span>
                 </div>
                 <Slider
-                  aria-label={i18n._('Heat map opacity')}
-                  value={state.heatmapOpacity}
+                  aria-label={i18n._('Heightmap opacity')}
+                  value={state.heightmapOpacity}
                   min={0}
                   max={100}
                   step={5}
-                  onChange={actions.changeHeatmapOpacity}
+                  onChange={actions.changeHeightmapOpacity}
                 />
                 <div className="help-block">
-                  {i18n._('Lower it to see the toolpath under the heat map. The height values stay readable.')}
+                  {i18n._('Lower the opacity to see the toolpath more clearly. The Z-offset labels remain visible.')}
                 </div>
               </div>
               <div className="form-group">

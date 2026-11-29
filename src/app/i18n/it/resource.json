@@ -685,7 +685,7 @@
   "Send": "Invia",
   "Hide command input": "Nascondi l'inserimento comandi",
   "Show command input": "Mostra l'inserimento comandi",
-  "Heat map opacity:": "",
-  "Heat map opacity": "",
-  "Lower it to see the toolpath under the heat map. The height values stay readable.": ""
+  "Heightmap opacity:": "Opacità della mappa delle altezze:",
+  "Heightmap opacity": "Opacità della mappa delle altezze",
+  "Lower the opacity to see the toolpath more clearly. The Z-offset labels remain visible.": "Riduci l’opacità per vedere meglio il percorso utensile. Le etichette degli scostamenti in Z rimangono visibili."
 }

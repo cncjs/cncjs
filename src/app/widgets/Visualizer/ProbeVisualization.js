@@ -26,7 +26,7 @@ class ProbeVisualization {
       scanPattern = 'raster',
       scanDirection = 'x',
       interactable = false, // Whether dragging/resizing is enabled
-      heatmapOpacity = 1, // 0 to 1: scales the heat map so the toolpath under it can be seen
+      heightmapOpacity = 1, // 0 to 1: scales the heightmap so the toolpath under it can be seen
     } = config;
 
     // Store config for later updates
@@ -43,7 +43,7 @@ class ProbeVisualization {
       scanPattern,
       scanDirection,
       interactable,
-      heatmapOpacity,
+      heightmapOpacity,
     };
 
     // Calculate text sizes based on units
@@ -220,8 +220,8 @@ class ProbeVisualization {
     });
     const sphere = new THREE.Mesh(geometry, material);
     sphere.position.set(x, y, z);
-    sphere.userData.heatmap = { baseOpacity: 0.9, transparent: false };
-    this.applyHeatmapOpacity(sphere);
+    sphere.userData.heightmap = { baseOpacity: 0.9, transparent: false };
+    this.applyHeightmapOpacity(sphere);
     this.group.add(sphere);
   }
 
@@ -249,17 +249,17 @@ class ProbeVisualization {
     });
     // Position label higher above the probe point for better visibility
     textSprite.position.set(x + 2, y + 1, z + 3);
-    // The height values stay readable however see-through the heat map is set
-    textSprite.userData.heatmap = { baseOpacity: 1.0, transparent: true, minFactor: 0.5 };
-    this.applyHeatmapOpacity(textSprite);
+    // The height values stay readable however see-through the heightmap is set
+    textSprite.userData.heightmap = { baseOpacity: 1.0, transparent: true, minFactor: 0.5 };
+    this.applyHeightmapOpacity(textSprite);
     this.group.add(textSprite);
   }
 
-  // Scale one heat map object (surface, probe point or height label) by config.heatmapOpacity.
-  // Below 1 it stops writing depth, so the toolpath under the heat map is drawn instead of hidden.
-  applyHeatmapOpacity(object) {
-    const { baseOpacity, transparent, minFactor = 0 } = object.userData.heatmap;
-    const value = Number(this.config.heatmapOpacity);
+  // Scale one heightmap object (surface, probe point or height label) by config.heightmapOpacity.
+  // Below 1 it stops writing depth, so the toolpath under the heightmap is drawn instead of hidden.
+  applyHeightmapOpacity(object) {
+    const { baseOpacity, transparent, minFactor = 0 } = object.userData.heightmap;
+    const value = Number(this.config.heightmapOpacity);
     const factor = Math.max(minFactor, Number.isFinite(value) ? Math.min(1, Math.max(0, value)) : 1);
     object.traverse((child) => {
       if (!child.material) {
@@ -272,13 +272,13 @@ class ProbeVisualization {
     });
   }
 
-  // Change how see-through the heat map is (0 to 1) without redrawing it.
-  setHeatmapOpacity(heatmapOpacity) {
-    const value = Number(heatmapOpacity);
-    this.config.heatmapOpacity = Number.isFinite(value) ? Math.min(1, Math.max(0, value)) : 1;
+  // Change how see-through the heightmap is (0 to 1) without redrawing it.
+  setHeightmapOpacity(heightmapOpacity) {
+    const value = Number(heightmapOpacity);
+    this.config.heightmapOpacity = Number.isFinite(value) ? Math.min(1, Math.max(0, value)) : 1;
     this.group.children.forEach((child) => {
-      if (child.userData && child.userData.heatmap) {
-        this.applyHeatmapOpacity(child);
+      if (child.userData && child.userData.heightmap) {
+        this.applyHeightmapOpacity(child);
       }
     });
   }
@@ -382,8 +382,8 @@ class ProbeVisualization {
     });
 
     const mesh = new THREE.Mesh(geometry, material);
-    mesh.userData.heatmap = { baseOpacity: 0.7, transparent: true };
-    this.applyHeatmapOpacity(mesh);
+    mesh.userData.heightmap = { baseOpacity: 0.7, transparent: true };
+    this.applyHeightmapOpacity(mesh);
     this.group.add(mesh);
   }
 

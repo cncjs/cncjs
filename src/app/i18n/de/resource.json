@@ -684,7 +684,7 @@
   "Send": "Senden",
   "Hide command input": "Befehlseingabe ausblenden",
   "Show command input": "Befehlseingabe einblenden",
-  "Heat map opacity:": "",
-  "Heat map opacity": "",
-  "Lower it to see the toolpath under the heat map. The height values stay readable.": ""
+  "Heightmap opacity:": "Deckkraft der Höhenkarte:",
+  "Heightmap opacity": "Deckkraft der Höhenkarte",
+  "Lower the opacity to see the toolpath more clearly. The Z-offset labels remain visible.": "Verringern Sie die Deckkraft, damit der Werkzeugweg besser sichtbar ist. Die Beschriftungen der Z-Abweichungen bleiben sichtbar."
 }

@@ -684,7 +684,7 @@
   "Send": "Verzenden",
   "Hide command input": "Opdrachtinvoer verbergen",
   "Show command input": "Opdrachtinvoer tonen",
-  "Heat map opacity:": "",
-  "Heat map opacity": "",
-  "Lower it to see the toolpath under the heat map. The height values stay readable.": ""
+  "Heightmap opacity:": "Dekking van de hoogtekaart:",
+  "Heightmap opacity": "Dekking van de hoogtekaart",
+  "Lower the opacity to see the toolpath more clearly. The Z-offset labels remain visible.": "Verlaag de dekking om het gereedschapspad beter te zien. De labels voor de Z-afwijkingen blijven zichtbaar."
 }

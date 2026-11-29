@@ -686,7 +686,7 @@
   "Send": "Odeslat",
   "Hide command input": "Skrýt pole pro příkazy",
   "Show command input": "Zobrazit pole pro příkazy",
-  "Heat map opacity:": "",
-  "Heat map opacity": "",
-  "Lower it to see the toolpath under the heat map. The height values stay readable.": ""
+  "Heightmap opacity:": "Neprůhlednost výškové mapy:",
+  "Heightmap opacity": "Neprůhlednost výškové mapy",
+  "Lower the opacity to see the toolpath more clearly. The Z-offset labels remain visible.": "Snižte neprůhlednost, aby byla dráha nástroje lépe vidět. Popisky odchylek v ose Z zůstanou viditelné."
 }

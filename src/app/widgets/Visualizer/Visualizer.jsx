@@ -462,9 +462,9 @@ class Visualizer extends Component {
         pubsub.subscribe('autolevel:hideProbeVisualization', (msg) => {
           this.hideProbeVisualization();
         }),
-        pubsub.subscribe('autolevel:setHeatmapOpacity', (msg, heatmapOpacity) => {
-          if (this.probeVisualization && typeof this.probeVisualization.setHeatmapOpacity === 'function') {
-            this.probeVisualization.setHeatmapOpacity(heatmapOpacity);
+        pubsub.subscribe('autolevel:setHeightmapOpacity', (msg, heightmapOpacity) => {
+          if (this.probeVisualization && typeof this.probeVisualization.setHeightmapOpacity === 'function') {
+            this.probeVisualization.setHeightmapOpacity(heightmapOpacity);
             this.updateScene({ forceUpdate: true });
           }
         }),
@@ -531,7 +531,7 @@ class Visualizer extends Component {
         // Update existing visualization with new config
         const {
           startX, startY, endX, endY, snapX, snapY, interactable, units,
-          stepX, stepY, scanPattern, scanDirection, heatmapOpacity,
+          stepX, stepY, scanPattern, scanDirection, heightmapOpacity,
         } = config;
 
         // Update all config values
@@ -560,8 +560,8 @@ class Visualizer extends Component {
           if (scanDirection !== undefined) {
             this.probeVisualization.config.scanDirection = scanDirection;
           }
-          if (heatmapOpacity !== undefined) {
-            this.probeVisualization.config.heatmapOpacity = heatmapOpacity;
+          if (heightmapOpacity !== undefined) {
+            this.probeVisualization.config.heightmapOpacity = heightmapOpacity;
           }
         }
 

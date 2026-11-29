@@ -2,4 +2,4 @@
 "cncjs": minor
 ---
 
-feat(autolevel): add a heat map opacity slider so the toolpath stays visible
+feat(autolevel): add a heightmap opacity slider so the toolpath stays visible

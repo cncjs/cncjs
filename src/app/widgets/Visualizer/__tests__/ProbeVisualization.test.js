@@ -23,14 +23,14 @@ const probeData = [
 const config = { startX: 0, startY: 0, endX: 10, endY: 10, stepX: 10, stepY: 10 };
 
 // The surface mesh, the probe point spheres and the height labels, as [{ kind, material }]
-const heatmapMaterials = (viz) => {
+const heightmapMaterials = (viz) => {
   const found = [];
   viz.group.children.forEach((child) => {
-    if (!child.userData || !child.userData.heatmap) {
+    if (!child.userData || !child.userData.heightmap) {
       return;
     }
     let kind = 'surface';
-    if (child.userData.heatmap.minFactor) {
+    if (child.userData.heightmap.minFactor) {
       kind = 'label';
     } else if (child.geometry && child.geometry.type === 'SphereGeometry') {
       kind = 'point';
@@ -44,10 +44,10 @@ const heatmapMaterials = (viz) => {
   return found;
 };
 
-describe('ProbeVisualization heat map opacity', () => {
-  it('draws the heat map as before when no opacity is given', () => {
+describe('ProbeVisualization heightmap opacity', () => {
+  it('draws the heightmap as before when no opacity is given', () => {
     const viz = new ProbeVisualization(probeData, config);
-    const materials = heatmapMaterials(viz);
+    const materials = heightmapMaterials(viz);
     const of = (kind) => materials.filter(m => m.kind === kind).map(m => m.material);
 
     expect(of('surface')).toHaveLength(1);
@@ -64,30 +64,30 @@ describe('ProbeVisualization heat map opacity', () => {
 
   it('makes the surface and points see-through and keeps the height labels readable', () => {
     const viz = new ProbeVisualization(probeData, config);
-    viz.setHeatmapOpacity(0.2);
-    heatmapMaterials(viz).forEach(({ kind, material }) => {
+    viz.setHeightmapOpacity(0.2);
+    heightmapMaterials(viz).forEach(({ kind, material }) => {
       const expected = { surface: 0.7 * 0.2, point: 0.9 * 0.2, label: 1.0 * 0.5 }[kind];
       expect(material.opacity).toBeCloseTo(expected);
       expect(material.transparent).toBe(true);
-      expect(material.depthWrite).toBe(false); // the toolpath under the heat map is drawn, not hidden
+      expect(material.depthWrite).toBe(false); // the toolpath under the heightmap is drawn, not hidden
     });
   });
 
   it('keeps the opacity when the probe data is redrawn, and clamps bad values', () => {
-    const viz = new ProbeVisualization(probeData, { ...config, heatmapOpacity: 0.5 });
+    const viz = new ProbeVisualization(probeData, { ...config, heightmapOpacity: 0.5 });
     viz.updateProbeData(probeData);
-    const surface = heatmapMaterials(viz).find(m => m.kind === 'surface').material;
+    const surface = heightmapMaterials(viz).find(m => m.kind === 'surface').material;
     expect(surface.opacity).toBeCloseTo(0.35);
 
-    viz.setHeatmapOpacity(3);
-    expect(viz.config.heatmapOpacity).toBe(1);
-    viz.setHeatmapOpacity('not a number');
-    expect(viz.config.heatmapOpacity).toBe(1);
-    viz.setHeatmapOpacity(-1);
-    expect(viz.config.heatmapOpacity).toBe(0);
+    viz.setHeightmapOpacity(3);
+    expect(viz.config.heightmapOpacity).toBe(1);
+    viz.setHeightmapOpacity('not a number');
+    expect(viz.config.heightmapOpacity).toBe(1);
+    viz.setHeightmapOpacity(-1);
+    expect(viz.config.heightmapOpacity).toBe(0);
 
-    viz.config.heatmapOpacity = undefined; // a config without the setting draws the heat map as before
+    viz.config.heightmapOpacity = undefined; // a config without the setting draws the heightmap as before
     viz.updateProbeData(probeData);
-    expect(heatmapMaterials(viz).find(m => m.kind === 'surface').material.opacity).toBeCloseTo(0.7);
+    expect(heightmapMaterials(viz).find(m => m.kind === 'surface').material.opacity).toBeCloseTo(0.7);
   });
 });
