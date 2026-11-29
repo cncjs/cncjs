@@ -90,4 +90,22 @@ describe('ProbeVisualization heightmap opacity', () => {
     viz.updateProbeData(probeData);
     expect(heightmapMaterials(viz).find(m => m.kind === 'surface').material.opacity).toBeCloseTo(0.7);
   });
+
+  it('creates a surface only when the probe data contains a complete cell', () => {
+    const sparse = [
+      ...probeData.slice(0, 3),
+      { x: 20, y: 0, z: 0.04 },
+    ];
+    const viz = new ProbeVisualization(sparse, config);
+    expect(viz.surface).toBeNull();
+    expect(heightmapMaterials(viz).filter(m => m.kind === 'point')).toHaveLength(4);
+
+    viz.setHeightmapOpacity(0.2);
+    viz.updateProbeData([...sparse, probeData[3]]);
+    expect(viz.surface.material.opacity).toBeCloseTo(0.14);
+
+    viz.updateProbeData([]);
+    expect(viz.surface).toBeNull();
+    expect(heightmapMaterials(viz)).toHaveLength(0);
+  });
 });

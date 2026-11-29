@@ -1,6 +1,5 @@
 import PropTypes from 'prop-types';
 import pubsub from 'pubsub-js';
-import Slider from 'rc-slider';
 import React, { PureComponent } from 'react';
 import i18n from 'app/lib/i18n';
 import controller from 'app/lib/controller';
@@ -448,23 +447,6 @@ class ApplyView extends PureComponent {
                     <span className={styles.infoLabel}>{i18n._('Max deviation:')}</span>
                     <span className={styles.infoValue}>{mapPositionToUnits(probeStats.maxDeviation, units)} {toDisplayUnits(units)}</span>
                   </div>
-                </div>
-              </div>
-              <div className="form-group">
-                <div className={styles.infoRow}>
-                  <span className={styles.infoLabel}>{i18n._('Heightmap opacity:')}</span>
-                  <span className={styles.infoValue}>{state.heightmapOpacity}%</span>
-                </div>
-                <Slider
-                  aria-label={i18n._('Heightmap opacity')}
-                  value={state.heightmapOpacity}
-                  min={0}
-                  max={100}
-                  step={5}
-                  onChange={actions.changeHeightmapOpacity}
-                />
-                <div className="help-block">
-                  {i18n._('Lower the opacity to see the toolpath more clearly. The Z-offset labels remain visible.')}
                 </div>
               </div>
               <div className="form-group">

@@ -8770,6 +8770,7 @@ __metadata:
     qs: "npm:~6.7.0"
     range_check: "npm:~1.4.0"
     rc-slider: "npm:~8.6.9"
+    rc-trigger: "npm:~2.3.3"
     react: "npm:~15.6.2"
     react-bootstrap: "npm:~0.32.1"
     react-dom: "npm:~15.6.2"

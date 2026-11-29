@@ -57,6 +57,7 @@ class ProbeVisualization {
     this.labels = [];
     this.pathStartLabel = null;
     this.pathEndLabel = null;
+    this.surface = null;
 
     // Interaction state (for drag/resize)
     this.camera = camera;
@@ -368,7 +369,8 @@ class ProbeVisualization {
     }
 
     if (geometry.faces.length === 0) {
-      return; // No faces created
+      geometry.dispose();
+      return;
     }
 
     geometry.computeFaceNormals();
@@ -384,6 +386,7 @@ class ProbeVisualization {
     const mesh = new THREE.Mesh(geometry, material);
     mesh.userData.heightmap = { baseOpacity: 0.7, transparent: true };
     this.applyHeightmapOpacity(mesh);
+    this.surface = mesh;
     this.group.add(mesh);
   }
 
@@ -489,6 +492,7 @@ class ProbeVisualization {
         obj.material.dispose();
       }
     });
+    this.surface = null;
 
     // Redraw probe points and surface if we have data
     if (probeData && probeData.length > 0) {

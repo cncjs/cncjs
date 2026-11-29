@@ -142,28 +142,12 @@ const GCodeName = ({ name, isProbeCompensationApplied, style, ...props }) => {
   }
 
   return (
-    <div>
-      <div
-        style={{
-          display: 'inline-block',
-          position: 'absolute',
-          bottom: 8,
-          left: 8,
-          fontSize: '1.5rem',
-          color: 'var(--color-icon-active)',
-          opacity: 0.5,
-          ...style,
-        }}
-        {...props}
-      >
-        {name}
-      </div>
+    <div style={{ position: 'absolute', bottom: 8, left: 8, pointerEvents: 'none' }}>
       {isProbeCompensationApplied && (
         <div
           style={{
-            position: 'absolute',
-            top: 8,
-            right: 8,
+            display: 'inline-block',
+            marginBottom: 4,
             fontSize: '1.2rem',
             color: '#d9534f',
             fontWeight: 'bold',
@@ -173,9 +157,20 @@ const GCodeName = ({ name, isProbeCompensationApplied, style, ...props }) => {
             boxShadow: '0 1px 3px rgba(0,0,0,0.2)',
           }}
         >
-          {i18n._('Probe Compensation Applied')}
+          {i18n._('Probe compensation applied')}
         </div>
       )}
+      <div
+        style={{
+          fontSize: '1.5rem',
+          color: 'var(--color-icon-active)',
+          opacity: 0.5,
+          ...style,
+        }}
+        {...props}
+      >
+        {name}
+      </div>
     </div>
   );
 };
@@ -187,9 +182,22 @@ class VisualizerWidget extends PureComponent {
 
     config = new WidgetConfig(this.props.widgetId);
 
-    state = this.getInitialState();
+    state = {
+      ...this.getInitialState(),
+      heightmapOpacity: this.config.get('heightmap.opacity', 100),
+      heightmapVisible: false
+    };
+
+    handleHeightmapVisibilityChange = (heightmapVisible) => {
+      if (heightmapVisible !== this.state.heightmapVisible) {
+        this.setState({ heightmapVisible });
+      }
+    };
 
     actions = {
+      changeHeightmapOpacity: (heightmapOpacity) => {
+        this.setState({ heightmapOpacity });
+      },
       dismissNotification: () => {
         this.setState((state) => ({
           notification: {
@@ -624,8 +632,10 @@ class VisualizerWidget extends PureComponent {
         this.setState((state) => ({ port: port }));
       },
       'serialport:close': (options) => {
+        if (this.visualizer) {
+          this.visualizer.hideProbeVisualization();
+        }
         this.actions.unloadGCode();
-
         const initialState = this.getInitialState();
         this.setState((state) => ({ ...initialState }));
       },
@@ -897,6 +907,9 @@ class VisualizerWidget extends PureComponent {
     }
 
     componentDidUpdate(prevProps, prevState) {
+      if (this.state.heightmapOpacity !== prevState.heightmapOpacity) {
+        this.config.set('heightmap.opacity', this.state.heightmapOpacity);
+      }
       if (this.state.disabled !== prevState.disabled) {
         this.config.set('disabled', this.state.disabled);
       }
@@ -1107,6 +1120,7 @@ class VisualizerWidget extends PureComponent {
               />
             )}
             <WorkflowControl
+              showHeightmap={showVisualizer && state.heightmapVisible}
               state={state}
               actions={actions}
             />
@@ -1117,6 +1131,7 @@ class VisualizerWidget extends PureComponent {
             {WebGL.isWebGLAvailable() && (
               <Visualizer
                 show={showVisualizer}
+                onHeightmapVisibilityChange={this.handleHeightmapVisibilityChange}
                 cameraPosition={state.cameraPosition}
                 ref={node => {
                   this.visualizer = node;

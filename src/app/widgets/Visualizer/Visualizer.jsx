@@ -59,6 +59,7 @@ class Visualizer extends Component {
     static propTypes = {
       show: PropTypes.bool,
       cameraPosition: PropTypes.oneOf(['top', '3d', 'front', 'left', 'right']),
+      onHeightmapVisibilityChange: PropTypes.func.isRequired,
       state: PropTypes.object
     };
 
@@ -302,6 +303,11 @@ class Visualizer extends Component {
       const prevState = prevProps.state;
       const state = this.props.state;
 
+      if (prevState.heightmapOpacity !== state.heightmapOpacity && this.probeVisualization) {
+        this.probeVisualization.setHeightmapOpacity(state.heightmapOpacity / 100);
+        needUpdateScene = true;
+      }
+
       // Enable or disable 3D view
       if ((prevProps.show !== this.props.show) && (this.props.show === true)) {
         this.viewport.update();
@@ -462,12 +468,6 @@ class Visualizer extends Component {
         pubsub.subscribe('autolevel:hideProbeVisualization', (msg) => {
           this.hideProbeVisualization();
         }),
-        pubsub.subscribe('autolevel:setHeightmapOpacity', (msg, heightmapOpacity) => {
-          if (this.probeVisualization && typeof this.probeVisualization.setHeightmapOpacity === 'function') {
-            this.probeVisualization.setHeightmapOpacity(heightmapOpacity);
-            this.updateScene({ forceUpdate: true });
-          }
-        }),
         pubsub.subscribe('autolevel:updateProbeVisualization', (msg, data) => {
           log.info('[Visualizer] Received updateProbeVisualization event:', data);
 
@@ -511,6 +511,7 @@ class Visualizer extends Component {
 
     showProbeVisualization(data) {
       const { probeData = [], config = {} } = data;
+      const heightmapOpacity = this.props.state.heightmapOpacity / 100;
 
       log.debug('[Visualizer] showProbeVisualization', { probeData: probeData.length, config });
 
@@ -518,7 +519,7 @@ class Visualizer extends Component {
       if (!this.probeVisualization) {
         this.probeVisualization = new ProbeVisualization(
           probeData,
-          config,
+          { ...config, heightmapOpacity },
           this.camera,
           this.renderer.domElement,
           this.controls,
@@ -531,7 +532,7 @@ class Visualizer extends Component {
         // Update existing visualization with new config
         const {
           startX, startY, endX, endY, snapX, snapY, interactable, units,
-          stepX, stepY, scanPattern, scanDirection, heightmapOpacity,
+          stepX, stepY, scanPattern, scanDirection,
         } = config;
 
         // Update all config values
@@ -560,9 +561,7 @@ class Visualizer extends Component {
           if (scanDirection !== undefined) {
             this.probeVisualization.config.scanDirection = scanDirection;
           }
-          if (heightmapOpacity !== undefined) {
-            this.probeVisualization.config.heightmapOpacity = heightmapOpacity;
-          }
+          this.probeVisualization.config.heightmapOpacity = heightmapOpacity;
         }
 
         // Update probe data (surface and points) - call with empty array to clear old data
@@ -588,6 +587,7 @@ class Visualizer extends Component {
 
       // Make visible
       this.probeVisualization.group.visible = true;
+      this.reportHeightmapVisibility();
       this.updateScene({ forceUpdate: true });
     }
 
@@ -597,7 +597,17 @@ class Visualizer extends Component {
 
         // Just hide, don't dispose (keeps events bound for next show)
         this.probeVisualization.group.visible = false;
+        this.reportHeightmapVisibility();
         this.updateScene({ forceUpdate: true });
+      }
+    }
+
+    reportHeightmapVisibility() {
+      const probe = this.probeVisualization;
+      const visible = !!(probe && probe.group.visible && probe.surface);
+      if (visible !== this.heightmapVisible) {
+        this.heightmapVisible = visible;
+        this.props.onHeightmapVisibilityChange(visible);
       }
     }
 
@@ -1074,7 +1084,8 @@ class Visualizer extends Component {
           startY: 0,
           endX: 10,
           endY: 10,
-          units: units
+          units,
+          heightmapOpacity: this.props.state.heightmapOpacity / 100,
         };
         this.probeVisualization = new ProbeVisualization(
           [], // No probe data initially
@@ -1090,6 +1101,7 @@ class Visualizer extends Component {
       }
 
       this.scene.add(this.group);
+      this.reportHeightmapVisibility();
     }
 
     // @param [options] The options object.

@@ -3,12 +3,53 @@
     top: 10px;
     left: 10px;
     right: 10px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    gap: 6px;
+    pointer-events: none;
+
+    > * {
+        pointer-events: auto;
+    }
 
     :global {
         .btn-group {
             background-color: var(--color-surface);
         }
     }
+}
+
+.heightmap-control {
+    margin-left: auto;
+}
+
+.heightmap-panel {
+    max-width: calc(100vw - 20px);
+    width: 256px;
+    padding: 12px 14px;
+    background-color: var(--color-surface);
+    border: 1px solid var(--color-border-strong);
+    border-radius: 4px;
+}
+
+.heightmap-range {
+    display: block;
+    width: 100%;
+    margin: 7px 0;
+}
+
+.heightmap-label {
+    display: flex;
+    justify-content: space-between;
+    gap: 8px;
+    font-weight: 600;
+}
+
+.heightmap-help {
+    margin: 0;
+    color: var(--color-text-muted);
+    font-size: 12px;
 }
 
 .icon {

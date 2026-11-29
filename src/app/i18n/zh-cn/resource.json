@@ -632,7 +632,7 @@
   "A single probe test will be performed at the current XY position.": "将在当前XY位置执行单次探针测试。",
   "Start Test Probe": "开始探针测试",
   "Workpiece": "工件",
-  "Probe Compensation Applied": "探针补偿已应用",
+  "Probe compensation applied": "探针补偿已应用",
   "Probe the work surface to generate Z-axis height compensation data for your G-code.": "探测工件表面以生成G代码的Z轴高度补偿数据。",
   "Clearance Z must be above Start Z": "安全高度Z必须高于起始Z",
   "Set up the probe area and probe the work surface to generate height compensation data.": "设置探测区域并探测工件表面以生成高度补偿数据。",
@@ -683,7 +683,7 @@
   "Send": "发送",
   "Hide command input": "隐藏命令输入",
   "Show command input": "显示命令输入",
-  "Heightmap opacity:": "高度图不透明度：",
   "Heightmap opacity": "高度图不透明度",
-  "Lower the opacity to see the toolpath more clearly. The Z-offset labels remain visible.": "降低不透明度可更清楚地查看刀具路径。Z 轴偏移量标签仍然可见。"
+  "Lower the opacity to see the toolpath more clearly. The Z-offset labels remain visible.": "降低不透明度可更清楚地查看刀具路径。Z 轴偏移量标签仍然可见。",
+  "Heightmap {{opacity}}%": "高度图 {{opacity}}%"
 }

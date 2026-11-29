@@ -28,10 +28,12 @@ import {
 import {
   MODAL_WATCH_DIRECTORY
 } from './constants';
+import HeightmapControl from './HeightmapControl';
 import styles from './workflow-control.styl';
 
 class WorkflowControl extends PureComponent {
     static propTypes = {
+      showHeightmap: PropTypes.bool,
       state: PropTypes.object,
       actions: PropTypes.object
     };
@@ -130,7 +132,7 @@ class WorkflowControl extends PureComponent {
     }
 
     render() {
-      const { state, actions } = this.props;
+      const { state, actions, showHeightmap } = this.props;
       const { port, gcode, workflow } = state;
       const canClick = !!port;
       const isReady = canClick && gcode.ready;
@@ -242,6 +244,12 @@ class WorkflowControl extends PureComponent {
               </Button>
             </ButtonGroup>
           </ButtonToolbar>
+          {showHeightmap && (
+            <HeightmapControl
+              opacity={state.heightmapOpacity}
+              onChange={actions.changeHeightmapOpacity}
+            />
+          )}
         </div>
       );
     }

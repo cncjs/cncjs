@@ -635,7 +635,7 @@
   "A single probe test will be performed at the current XY position.": "На поточній позиції XY буде виконано одиночний тест зонда.",
   "Start Test Probe": "Запустити тест зонда",
   "Workpiece": "Заготовка",
-  "Probe Compensation Applied": "Компенсацію зондування застосовано",
+  "Probe compensation applied": "Компенсацію зондування застосовано",
   "Probe the work surface to generate Z-axis height compensation data for your G-code.": "Виконайте зондування робочої поверхні для генерації даних компенсації висоти по осі Z для вашого G-коду.",
   "Clearance Z must be above Start Z": "Висота підйому Z повинна бути вище початкової Z",
   "Set up the probe area and probe the work surface to generate height compensation data.": "Налаштуйте зону зондування та виконайте зондування робочої поверхні для генерації даних компенсації висоти.",
@@ -686,7 +686,7 @@
   "Send": "Надіслати",
   "Hide command input": "Сховати поле введення команд",
   "Show command input": "Показати поле введення команд",
-  "Heightmap opacity:": "Непрозорість карти висот:",
   "Heightmap opacity": "Непрозорість карти висот",
-  "Lower the opacity to see the toolpath more clearly. The Z-offset labels remain visible.": "Зменште непрозорість, щоб краще бачити траєкторію інструмента. Підписи зміщень уздовж осі Z залишаються видимими."
+  "Lower the opacity to see the toolpath more clearly. The Z-offset labels remain visible.": "Зменште непрозорість, щоб краще бачити траєкторію інструмента. Підписи зміщень уздовж осі Z залишаються видимими.",
+  "Heightmap {{opacity}}%": "Карта висот {{opacity}} %"
 }
