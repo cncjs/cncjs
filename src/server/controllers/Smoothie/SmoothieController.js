@@ -48,6 +48,7 @@ import {
 import * as builtinCommand from '../utils/builtin-command';
 import { isM0, isM1, isM6, replaceM6 } from '../utils/gcode';
 import { in2mm, mapPositionToUnits, mapValueToUnits } from '../utils/units';
+import SmoothieReplyTracker from './SmoothieReplyTracker';
 import SmoothieRunner from './SmoothieRunner';
 import {
   SMOOTHIE,
@@ -69,6 +70,8 @@ class SmoothieController {
 
     // Connection
     connection = null;
+
+    replies = new SmoothieReplyTracker();
 
     connectionEventListener = {
       data: (data) => {
@@ -182,6 +185,7 @@ class SmoothieController {
 
       // Connection
       this.connection = new SerialConnection({
+        replies: this.replies,
         path: port,
         baudRate: baudrate,
         rtscts: rtscts,
@@ -332,7 +336,7 @@ class SmoothieController {
           source: WRITE_SOURCE_FEEDER
         });
 
-        this.connection.write(line + '\n');
+        this.connection.write(line + '\n', context);
         log.silly(`> ${line}`);
       });
       this.feeder.on('hold', noop);
@@ -469,7 +473,7 @@ class SmoothieController {
           return;
         }
 
-        this.connection.write(line + '\n');
+        this.connection.write(line + '\n', context);
         log.silly(`> ${line}`);
       });
       this.sender.on('hold', noop);
@@ -515,7 +519,11 @@ class SmoothieController {
       // Smoothie
       this.runner = new SmoothieRunner();
 
-      this.runner.on('raw', noop);
+      this.runner.on('raw', ({ raw }) => {
+        if (this.replies.phase === 'greeting' && raw !== 'ok') {
+          this.replies.invalidate();
+        }
+      });
 
       this.runner.on('status', (res) => {
         this.actionMask.queryStatusReport = false;
@@ -554,10 +562,11 @@ class SmoothieController {
       });
 
       this.runner.on('ok', (res) => {
+        const context = this.replies.ok();
         if (this.actionMask.queryParserState.reply) {
           if (this.actionMask.replyParserState) {
             this.actionMask.replyParserState = false;
-            this.emit('serialport:read', res.raw);
+            this.emit('serialport:read', res.raw, ...context);
           }
           this.actionMask.queryParserState.reply = false;
           return;
@@ -587,13 +596,14 @@ class SmoothieController {
           return;
         }
 
-        this.emit('serialport:read', res.raw);
+        this.emit('serialport:read', res.raw, ...context);
 
         // Feeder
         this.feeder.next();
       });
 
       this.runner.on('error', (res) => {
+        this.replies.error();
         if (this.workflow.state === WORKFLOW_STATE_RUNNING) {
           const ignoreErrors = config.get('state.controller.exception.ignoreErrors');
           const pauseError = !ignoreErrors;
@@ -624,6 +634,9 @@ class SmoothieController {
       });
 
       this.runner.on('alarm', (res) => {
+        if (/abort during cycle/i.test(res.raw)) {
+          this.replies.invalidate();
+        }
         this.emit('serialport:read', res.raw);
       });
 
@@ -654,6 +667,7 @@ class SmoothieController {
       });
 
       this.runner.on('parserstate', (res) => {
+        this.replies.parserStateReport();
         this.actionMask.queryParserState.state = false;
         this.actionMask.queryParserState.reply = true;
 
@@ -776,6 +790,7 @@ class SmoothieController {
       });
 
       this.runner.on('others', (res) => {
+        this.replies.observe(res.raw);
         this.emit('serialport:read', res.raw);
       });
 
@@ -1866,7 +1881,7 @@ class SmoothieController {
       handler();
     }
 
-    write(data, context) {
+    write(data, context, origin) {
       // Assertion check
       if (this.isClose()) {
         log.error(`Serial port "${this.options.port}" is not accessible`);
@@ -1881,15 +1896,15 @@ class SmoothieController {
         ...context,
         source: WRITE_SOURCE_CLIENT
       });
-      this.connection.write(data);
+      this.connection.write(data, context, origin);
       log.silly(`> ${data}`);
     }
 
-    writeln(data, context) {
+    writeln(data, context, origin) {
       if (_.includes(SMOOTHIE_REALTIME_COMMANDS, data)) {
-        this.write(data, context);
+        this.write(data, context, origin);
       } else {
-        this.write(data + '\n', context);
+        this.write(data + '\n', context, origin);
       }
     }
 }

@@ -44,9 +44,11 @@ class SerialConnection extends EventEmitter {
         this.emit('open');
       },
       close: (err) => {
+        this.replies?.invalidate();
         this.emit('close', err);
       },
       error: (err) => {
+        this.replies?.invalidate();
         this.emit('error', err);
       }
     };
@@ -54,7 +56,9 @@ class SerialConnection extends EventEmitter {
     constructor(options) {
       super();
 
-      const { writeFilter, ...rest } = { ...options };
+      const { writeFilter, replies, ...rest } = { ...options };
+
+      this.replies = replies;
 
       if (writeFilter) {
         if (typeof writeFilter !== 'function') {
@@ -139,12 +143,14 @@ class SerialConnection extends EventEmitter {
 
       this.parser = this.port.pipe(new ReadlineParser({ delimiter: '\n' }));
       this.parser.on('data', this.eventListener.data);
+      this.parser.on('error', this.eventListener.error);
 
       this.port.open(callback);
     }
 
     // @param {function} callback The error-first callback.
     close(callback) {
+      this.replies?.invalidate();
       if (!this.port) {
         const err = new Error(`Cannot close serial port "${this.settings.path}"`);
         callback && callback(err);
@@ -155,6 +161,7 @@ class SerialConnection extends EventEmitter {
       this.port.removeListener('close', this.eventListener.close);
       this.port.removeListener('error', this.eventListener.error);
       this.parser.removeListener('data', this.eventListener.data);
+      this.parser.removeListener('error', this.eventListener.error);
 
       this.port.close(callback);
 
@@ -162,14 +169,23 @@ class SerialConnection extends EventEmitter {
       this.parser = null;
     }
 
-    write(data, context) {
+    write(data, context, origin) {
       if (!this.port) {
         return;
       }
 
-      data = this.writeFilter(data, context);
-
-      this.port.write(data);
+      try {
+        data = this.writeFilter(data, context);
+        this.replies?.write(data, context, origin);
+        this.port.write(data, (err) => {
+          if (err) {
+            this.replies?.invalidate();
+          }
+        });
+      } catch (err) {
+        this.replies?.invalidate();
+        throw err;
+      }
     }
 }
 

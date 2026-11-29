@@ -48,6 +48,7 @@ import {
 import * as builtinCommand from '../utils/builtin-command';
 import { isM0, isM1, isM6, replaceM6 } from '../utils/gcode';
 import { in2mm, mapPositionToUnits, mapValueToUnits } from '../utils/units';
+import GrblReplyTracker from './GrblReplyTracker';
 import GrblRunner from './GrblRunner';
 import {
   GRBL,
@@ -73,6 +74,8 @@ class GrblController {
 
     // Connection
     connection = null;
+
+    replies = new GrblReplyTracker();
 
     connectionEventListener = {
       data: (data) => {
@@ -184,6 +187,7 @@ class GrblController {
 
       // Connection
       this.connection = new SerialConnection({
+        replies: this.replies,
         path: port,
         baudRate: baudrate,
         rtscts: rtscts,
@@ -356,7 +360,7 @@ class GrblController {
           source: WRITE_SOURCE_FEEDER
         });
 
-        this.connection.write(line + '\n');
+        this.connection.write(line + '\n', context);
         log.silly(`> ${line}`);
       });
       this.feeder.on('hold', noop);
@@ -491,7 +495,7 @@ class GrblController {
           return;
         }
 
-        this.connection.write(line + '\n');
+        this.connection.write(line + '\n', context);
         log.silly(`> ${line}`);
       });
       this.sender.on('hold', noop);
@@ -593,10 +597,11 @@ class GrblController {
       });
 
       this.runner.on('ok', (res) => {
+        const context = this.replies.complete(true);
         if (this.actionMask.queryParserState.reply) {
           if (this.actionMask.replyParserState) {
             this.actionMask.replyParserState = false;
-            this.emit('serialport:read', res.raw);
+            this.emit('serialport:read', res.raw, ...context);
           }
           this.actionMask.queryParserState.reply = false;
           return;
@@ -626,13 +631,19 @@ class GrblController {
           return;
         }
 
-        this.emit('serialport:read', res.raw);
+        this.emit('serialport:read', res.raw, ...context);
 
         // Feeder
         this.feeder.next();
       });
 
       this.runner.on('error', (res) => {
+        if (res.message === '7' || !/^\d+$/.test(res.message)) {
+          // An EEPROM read failure can also be followed by the command's ok.
+          this.replies.invalidate();
+        } else {
+          this.replies.complete(false);
+        }
         const code = Number(res.message) || undefined;
         const error = _.find(GRBL_ERRORS, { code: code });
 
@@ -685,6 +696,7 @@ class GrblController {
       });
 
       this.runner.on('alarm', (res) => {
+        this.replies.invalidate();
         const code = Number(res.message) || undefined;
         const alarm = _.find(GRBL_ALARMS, { code: code });
 
@@ -698,6 +710,7 @@ class GrblController {
       });
 
       this.runner.on('parserstate', (res) => {
+        this.replies.parserStateReport();
         this.actionMask.queryParserState.state = false;
         this.actionMask.queryParserState.reply = true;
 
@@ -834,6 +847,11 @@ class GrblController {
       });
 
       this.runner.on('startup', (res) => {
+        if (res.firmware === 'Grbl' && /^1\.1/.test(res.version)) {
+          this.replies.start();
+        } else {
+          this.replies.invalidate();
+        }
         this.emit('serialport:read', res.raw);
 
         if (!this.ready) {
@@ -854,6 +872,9 @@ class GrblController {
       });
 
       this.runner.on('others', (res) => {
+        if (!/^>.*:(ok|error:\d+)$/.test(res.raw)) {
+          this.replies.invalidate();
+        }
         this.emit('serialport:read', res.raw);
       });
 
@@ -1975,7 +1996,7 @@ class GrblController {
       handler();
     }
 
-    write(data, context) {
+    write(data, context, origin) {
       // Assertion check
       if (this.isClose()) {
         log.error(`Serial port "${this.options.port}" is not accessible`);
@@ -1990,20 +2011,20 @@ class GrblController {
         ...context,
         source: WRITE_SOURCE_CLIENT
       });
-      this.connection.write(data);
+      this.connection.write(data, context, origin);
       log.silly(`> ${data}`);
     }
 
-    writeln(data, context) {
+    writeln(data, context, origin) {
       // https://github.com/gnea/grbl/blob/master/doc/markdown/commands.md#grbl-v11-realtime-commands
       const isASCIIRealtimeCommand = _.includes(GRBL_REALTIME_COMMANDS, data);
       const isExtendedASCIIRealtimeCommand = String(data).match(/[\x80-\xff]/);
       const isRealtimeCommand = isASCIIRealtimeCommand || isExtendedASCIIRealtimeCommand;
 
       if (isRealtimeCommand) {
-        this.write(data, context);
+        this.write(data, context, origin);
       } else {
-        this.write(data + '\n', context);
+        this.write(data + '\n', context, origin);
       }
     }
 }

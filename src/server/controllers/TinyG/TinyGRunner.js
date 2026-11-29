@@ -138,15 +138,19 @@ class TinyGRunner extends events.EventEmitter {
         return;
       }
 
-      this.emit('raw', { raw: data });
-
-      if (data.match(/^{/)) {
+      let frame;
+      if (data.startsWith('{')) {
         try {
-          data = JSON.parse(data);
+          frame = JSON.parse(data);
         } catch (err) {
-          data = {};
+          frame = {};
         }
+      }
 
+      this.emit('raw', { raw: data }, frame);
+
+      if (frame) {
+        data = frame;
         const result = this.parser.parse(data) || {};
         const { type, payload } = result;
 

@@ -1,5 +1,6 @@
 /* eslint max-classes-per-file: 0 */
 import events from 'events';
+import { withCommandEcho } from './command-context';
 
 export const SP_TYPE_SEND_RESPONSE = 0;
 export const SP_TYPE_CHAR_COUNTING = 1;
@@ -187,7 +188,7 @@ class Sender extends events.EventEmitter {
             sp.line = '';
             sp.dataLength += line.length;
             sp.queue.push(line.length);
-            this.emit('data', line, this.state.context);
+            this.emit('data', line, withCommandEcho(this.state.context, this.echo));
           }
         });
       }
@@ -211,7 +212,7 @@ class Sender extends events.EventEmitter {
               continue;
             }
 
-            this.emit('data', line + '\n', this.state.context);
+            this.emit('data', line + '\n', withCommandEcho(this.state.context, this.echo));
             break;
           }
         });
@@ -277,6 +278,7 @@ class Sender extends events.EventEmitter {
       this.state.name = name;
       this.state.gcode = gcode;
       this.state.context = context;
+      this.echo = context?.echo;
       this.state.lines = lines;
       this.state.total = this.state.lines.length;
       this.state.sent = 0;
