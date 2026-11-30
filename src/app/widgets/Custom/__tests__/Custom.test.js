@@ -3,7 +3,6 @@ jest.mock('app/config/settings', () => ({ version: '1.2.3' }));
 jest.mock('app/store', () => ({
   get: jest.fn(key => (key === 'session.token' ? 'test-token' : undefined))
 }));
-jest.mock('app/components/Iframe', () => 'iframe');
 jest.mock('app/lib/ResizeObserver', () => jest.fn());
 jest.mock('app/lib/controller', () => ({ port: '/dev/ttyUSB0', type: 'Grbl' }));
 jest.mock('app/lib/i18n', () => ({ _: text => text }));
@@ -11,6 +10,7 @@ jest.mock('app/lib/log', () => ({ error: jest.fn() }));
 jest.mock('../index.styl', () => ({ inactiveContent: 'inactive-content' }));
 
 const pubsub = require('pubsub-js');
+const { renderToStaticMarkup } = require('react-dom/server');
 const controller = require('app/lib/controller');
 const Custom = require('../Custom').default;
 
@@ -250,5 +250,23 @@ describe('message:connect handshake', () => {
 
     expect(instance.iframe.style.height).toBe('200px');
     expect(postMessage).not.toHaveBeenCalled();
+  });
+});
+
+describe('iframe sandbox', () => {
+  test('allows popups to escape the sandbox while preserving existing permissions', () => {
+    const instance = new Custom(defaultProps);
+    const markup = renderToStaticMarkup(instance.render());
+
+    const sandbox = [
+      'allow-forms',
+      'allow-modals',
+      'allow-popups',
+      'allow-popups-to-escape-sandbox',
+      'allow-same-origin',
+      'allow-scripts'
+    ].join(' ');
+
+    expect(markup).toContain(`sandbox="${sandbox}"`);
   });
 });

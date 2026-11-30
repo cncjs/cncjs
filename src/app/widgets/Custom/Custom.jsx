@@ -13,6 +13,16 @@ import i18n from 'app/lib/i18n';
 import log from 'app/lib/log';
 import styles from './index.styl';
 
+// Allow new tabs to open without inheriting the iframe sandbox restrictions.
+const IFRAME_SANDBOX = [
+  'allow-forms',
+  'allow-modals',
+  'allow-popups',
+  'allow-popups-to-escape-sandbox',
+  'allow-same-origin',
+  'allow-scripts'
+].join(' ');
+
 class Custom extends PureComponent {
     static propTypes = {
       config: PropTypes.object,
@@ -200,6 +210,7 @@ class Custom extends PureComponent {
             });
           }}
           src={iframeSrc}
+          sandbox={IFRAME_SANDBOX}
           style={{
             verticalAlign: 'top'
           }}
