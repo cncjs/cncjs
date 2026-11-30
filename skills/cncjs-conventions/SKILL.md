@@ -1,12 +1,12 @@
 ---
-name: cncjs-patterns
-description: Apply CNCjs repository architecture and development conventions. Use when locating code, changing a frontend container, shared component, widget, server API, service, or test, or deciding which specialized CNCjs skill applies.
+name: cncjs-conventions
+description: Apply CNCjs architecture and development conventions when locating code, changing frontend or server code, or selecting a specialized skill.
 metadata:
   version: "1.0.0"
   source: "local-repository"
 ---
 
-# CNCjs patterns
+# CNCjs conventions
 
 Use this skill for general architecture and development decisions, not as a
 replacement for the controller, workspace, localization, or release procedures.
@@ -37,6 +37,7 @@ Reference links are relative to this skill directory.
 | User-facing strings, translation updates, or localization validation | `cncjs-i18n` |
 | Commit messages, PR descriptions, or changesets | `cncjs-pr` |
 | Dependencies, package versions, runtime support, or release maintenance | `cncjs-version` |
+| Writing or reviewing documentation | [cncjs-technical-writing](../cncjs-technical-writing/SKILL.md) |
 
 Cross-area changes use the relevant routes together; a UI-only change does not
 require reading the server or release procedures.

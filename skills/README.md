@@ -7,7 +7,8 @@ entry point; `CLAUDE.md` imports it.
 | --- | --- |
 | [cncjs-controller](cncjs-controller/SKILL.md) | Controller protocols, integration, simulator and safety verification |
 | [cncjs-i18n](cncjs-i18n/SKILL.md) | Extracting changed source strings, updating translations, or auditing completeness without extraction |
-| [cncjs-patterns](cncjs-patterns/SKILL.md) | Repository architecture and development patterns |
+| [cncjs-conventions](cncjs-conventions/SKILL.md) | Repository architecture and development patterns |
+| [cncjs-technical-writing](cncjs-technical-writing/SKILL.md) | English documentation, translation, and review |
 | [cncjs-pr](cncjs-pr/SKILL.md) | Drafting PR and commit text, deciding whether a changeset is needed, and drafting its content |
 | [cncjs-version](cncjs-version/SKILL.md) | Maintaining dependencies, runtime support, and packaging; inspecting or carrying out authorized release work |
 | [cncjs-workspace](cncjs-workspace/SKILL.md) | Workspace widgets, layout, state and browser behavior |
@@ -34,7 +35,7 @@ repository-relative; reference links are skill-relative.
 ## Use a local checkout without installation
 
 Start the client from the CNCjs checkout. Both discovery directories point to
-the same six contributor skills; edit the canonical files, not the adapters.
+the same contributor skills; edit the canonical files, not the adapters.
 
 - **Claude Code:** `.claude/skills/<name>` (for example, `/cncjs-pr`).
 - **Codex:** `.agents/skills/<name>` (for example, `$cncjs-pr`).
