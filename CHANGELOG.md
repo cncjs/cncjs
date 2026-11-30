@@ -1,5 +1,11 @@
 # cncjs
 
+## 1.14.1
+
+### Patch Changes
+
+- e5fbadf: feat(autolevel): add a heightmap opacity slider so the toolpath stays visible
+
 ## 1.14.0
 
 ### Minor Changes
