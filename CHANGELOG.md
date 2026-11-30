@@ -1,5 +1,11 @@
 # cncjs
 
+## 1.14.2
+
+### Patch Changes
+
+- 090a66d: feat(widget): allow Custom Widgets to open tabs without sandbox restrictions
+
 ## 1.14.1
 
 ### Patch Changes
