@@ -13,17 +13,15 @@ import i18n from 'app/lib/i18n';
 import log from 'app/lib/log';
 import styles from './index.styl';
 
-// The iframe sandbox: the library's default permissions, plus allowPopupsToEscapeSandbox so that a page the widget opens in a
-// new tab (window.open or a target="_blank" link) is an ordinary tab. Without it the tab keeps this sandbox, and Chromium then
-// blocks that tab's downloads. Top navigation stays off: the widget still cannot navigate the cncjs page itself.
-const IFRAME_SANDBOX = {
-  allowForms: true,
-  allowModals: true,
-  allowPopups: true,
-  allowPopupsToEscapeSandbox: true,
-  allowSameOrigin: true,
-  allowScripts: true
-};
+// Allow new tabs to open without inheriting the iframe sandbox restrictions.
+const IFRAME_SANDBOX = [
+  'allow-forms',
+  'allow-modals',
+  'allow-popups',
+  'allow-popups-to-escape-sandbox',
+  'allow-same-origin',
+  'allow-scripts'
+].join(' ');
 
 class Custom extends PureComponent {
     static propTypes = {

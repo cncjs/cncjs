@@ -2,4 +2,4 @@
 "cncjs": patch
 ---
 
-feat(widget): let a Custom Widget open ordinary tabs
+fix(widget): allow Custom Widgets to open tabs without sandbox restrictions
