@@ -22,7 +22,7 @@ Replace the response with `401`: show “Authentication required” instead. If
 the user already requested a terminal monitor, skip the template choice and
 use the same fixture responses to check terminal output.
 
-## Reviewed sources
+## Upstream examples
 
-- [CNCjs pendant boilerplate](https://github.com/cncjs/cncjs-pendant-boilerplate): [`README.md`](https://github.com/cncjs/cncjs-pendant-boilerplate/blob/c5cc35416ef3c7a514677d00ac2674032bafe160/README.md) on `master` at `c5cc35416ef3c7a514677d00ac2674032bafe160`.
-- [CNCjs Tinyweb](https://github.com/cncjs/cncjs-pendant-tinyweb): [`README.md`](https://github.com/cncjs/cncjs-pendant-tinyweb/blob/2ca0f613edf1654653e92383d74ce1fb55dc4525/README.md) at `2ca0f613edf1654653e92383d74ce1fb55dc4525`.
+- [CNCjs pendant boilerplate](https://github.com/cncjs/cncjs-pendant-boilerplate)
+- [CNCjs Tinyweb](https://github.com/cncjs/cncjs-pendant-tinyweb)

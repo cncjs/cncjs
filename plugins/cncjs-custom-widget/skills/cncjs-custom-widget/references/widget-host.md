@@ -26,7 +26,7 @@ Use CSS `prefers-color-scheme` for light and dark styling.
 
 ## Offline example
 
-Use envelopes with `token: 'fixture'`, `version: '1.14.2'` and an `action`.
+Use envelopes with `token: 'fixture'`, `version: '0.0.0'` and an `action`.
 Start with no selected port and `fullscreen: false`. Send these actions:
 
 1. `{type: 'widget:state', payload: {fullscreen: true}}`
@@ -38,7 +38,6 @@ actions; expect the same result. Send `{type: 'other', payload: {}}` and then
 the selection or fullscreen state. Send `change` with an empty payload to
 clear the selection without changing fullscreen.
 
-## Reviewed sources
+## Upstream example
 
-- CNCjs `master` (1.14.2) at `7a4a87b165d04f180c804acb129d09cef1875796`: [`src/app/widgets/Custom/Custom.jsx`](https://github.com/cncjs/cncjs/blob/7a4a87b165d04f180c804acb129d09cef1875796/src/app/widgets/Custom/Custom.jsx) and [`src/app/index.jsx`](https://github.com/cncjs/cncjs/blob/7a4a87b165d04f180c804acb129d09cef1875796/src/app/index.jsx).
-- [Official widget boilerplate `master`](https://github.com/cncjs/cncjs-widget-boilerplate/tree/master): [`src/main.js`](https://github.com/cncjs/cncjs-widget-boilerplate/blob/ea161df834cbd001d0745c7cc3b97ffb487c608a/src/main.js) at `ea161df834cbd001d0745c7cc3b97ffb487c608a`. Its wrapper and lifecycle are example code, not additional host APIs.
+- [Official widget boilerplate](https://github.com/cncjs/cncjs-widget-boilerplate). Its wrapper and lifecycle are example code, not additional host APIs.

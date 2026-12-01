@@ -7,10 +7,9 @@ description: Develop an external read-only CNCjs pendant display, dashboard, or 
 
 Start in the consumer's project. Use this skill for status display, not CNCjs
 core controller implementation, widget iframe lifecycle, or machine operation.
-This skill covers the reviewed CNCjs `master` revision. Identify the target
-CNCjs and Socket.IO versions before relying on an API or event. The references
-pin the reviewed sources, including the pendant boilerplate. Do not assume
-that the boilerplate uses the same protocol as the target server.
+This skill covers CNCjs `master`. Identify the target CNCjs and Socket.IO
+versions before relying on an API or event. Do not assume that the pendant
+boilerplate uses the same protocol as the target server.
 
 Prefer the HTTP snapshot when the client only needs controller status. Do not
 automatically open or close ports. `open` is not a passive subscription. Do not

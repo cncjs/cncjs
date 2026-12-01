@@ -21,7 +21,3 @@ Feed a fixture `200` response with JSON `[]` into the status decoder. Expect
 “Authentication required,” not “No active controllers.” A `403` response
 indicates denied access; a simulated timeout indicates unavailable status.
 None of these fixtures opens a port.
-
-## Reviewed sources
-
-- CNCjs 1.14.2 at `7a4a87b165d04f180c804acb129d09cef1875796`: [`src/server/api/api.controllers.js`](https://github.com/cncjs/cncjs/blob/7a4a87b165d04f180c804acb129d09cef1875796/src/server/api/api.controllers.js), [`src/server/app.js`](https://github.com/cncjs/cncjs/blob/7a4a87b165d04f180c804acb129d09cef1875796/src/server/app.js), and [`src/server/services/cncengine/CNCEngine.js`](https://github.com/cncjs/cncjs/blob/7a4a87b165d04f180c804acb129d09cef1875796/src/server/services/cncengine/CNCEngine.js).

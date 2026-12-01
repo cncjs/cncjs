@@ -1,6 +1,6 @@
 # Socket.IO lifecycle
 
-The inspected CNCjs 1.14.2 tree uses Socket.IO 2.x. Match the client to the
+The lifecycle below applies to CNCjs `master` with Socket.IO 2.x. Match the client to the
 target server. A new transport connection is not application readiness.
 Register listeners before connecting so they can receive the first `startup`.
 
@@ -32,8 +32,7 @@ Feed the following synthetic inputs in order. Do not connect a socket.
 | `disconnect` | Fixture position is stale. |
 | New `connect`, then new `startup`, but no fresh telemetry | Never show the old position as current. |
 
-## Reviewed sources
+## Upstream examples
 
-- CNCjs 1.14.2 at `7a4a87b165d04f180c804acb129d09cef1875796`: [`src/server/services/cncengine/CNCEngine.js`](https://github.com/cncjs/cncjs/blob/7a4a87b165d04f180c804acb129d09cef1875796/src/server/services/cncengine/CNCEngine.js), [`src/app/lib/controller/Controller.js`](https://github.com/cncjs/cncjs/blob/7a4a87b165d04f180c804acb129d09cef1875796/src/app/lib/controller/Controller.js), and `package.json`.
-- [Pendant boilerplate](https://github.com/cncjs/cncjs-pendant-boilerplate): [`README.md`](https://github.com/cncjs/cncjs-pendant-boilerplate/blob/c5cc35416ef3c7a514677d00ac2674032bafe160/README.md) at `c5cc35416ef3c7a514677d00ac2674032bafe160`.
-- [Tinyweb](https://github.com/cncjs/cncjs-pendant-tinyweb): [`src/controller.js`](https://github.com/cncjs/cncjs-pendant-tinyweb/blob/2ca0f613edf1654653e92383d74ce1fb55dc4525/src/controller.js) at `2ca0f613edf1654653e92383d74ce1fb55dc4525`. Its `Grbl:state` and `Grbl:settings` listeners are historical version-specific examples, not the generic events of the inspected CNCjs tree. Do not run example clients as read-only defaults.
+- [CNCjs pendant boilerplate](https://github.com/cncjs/cncjs-pendant-boilerplate)
+- [CNCjs Tinyweb](https://github.com/cncjs/cncjs-pendant-tinyweb) uses legacy `Grbl:state` and `Grbl:settings` listeners. Check the target version instead of assuming these match the generic events above. Do not run example clients as read-only defaults.

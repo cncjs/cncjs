@@ -34,7 +34,6 @@ check, serve the same fixture bundle under `/widget/` and verify that its
 relative `./app.js` loads as `/widget/app.js`. This does not exercise a CNCjs
 mount or Manage Widgets.
 
-## Reviewed sources
+## Upstream example
 
-- CNCjs 1.14.2 at `7a4a87b165d04f180c804acb129d09cef1875796`: [`src/server/index.js`](https://github.com/cncjs/cncjs/blob/7a4a87b165d04f180c804acb129d09cef1875796/src/server/index.js), [`src/app/widgets/Custom/Custom.jsx`](https://github.com/cncjs/cncjs/blob/7a4a87b165d04f180c804acb129d09cef1875796/src/app/widgets/Custom/Custom.jsx), and [`README.md`](https://github.com/cncjs/cncjs/blob/7a4a87b165d04f180c804acb129d09cef1875796/README.md).
-- Official widget boilerplate [`README.md`](https://github.com/cncjs/cncjs-widget-boilerplate/blob/ea161df834cbd001d0745c7cc3b97ffb487c608a/README.md) at `ea161df834cbd001d0745c7cc3b97ffb487c608a`. Use the build procedure for the consumer project, not the boilerplate's historical script by default.
+- [Official widget boilerplate](https://github.com/cncjs/cncjs-widget-boilerplate). Use your project's build procedure rather than assuming the example's build script applies.
