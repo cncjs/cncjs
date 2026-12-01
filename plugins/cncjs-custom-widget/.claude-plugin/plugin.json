@@ -1,0 +1,9 @@
+{
+  "name": "cncjs-custom-widget",
+  "version": "1.0.0",
+  "description": "Develop external custom widgets for CNCjs.",
+  "author": { "name": "CNCjs" },
+  "license": "MIT",
+  "repository": "https://github.com/cncjs/cncjs",
+  "skills": ["./skills/cncjs-custom-widget"]
+}
