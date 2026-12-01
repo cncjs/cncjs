@@ -66,12 +66,19 @@ port path in the server store:
   `controller:state`, feeder, sender, `gcode:load` (when a program is loaded),
   and workflow snapshots, so a late client does not need a refresh command.
   `Grbl:settings`/`Grbl:state` remain as backward-compatible emits.
+- `serialport:close` carries `lost: true` when the port closed on its own (power
+  loss, cable unplugged) instead of through `close`. The Connection widget
+  reopens only a lost port, and only when auto connect is enabled.
 
 On the app side, `src/app/lib/controller/Controller.js` is the connection
 authority. `serialport:open` sets `port` and `type`; `serialport:close` clears
 port, type, state, settings, and workflow state. Its `command`, `write`, and
 `writeln` are no-ops until `port` is set. Do not reimplement this gating in a
 widget or bypass it with a raw socket client.
+
+After a Socket.IO `reconnect`, `Controller` emits `open` again for the port it
+considers open, so `CNCEngine` attaches the new socket through `addConnection`.
+If that fails, `Controller` dispatches `serialport:close` with `lost: true`.
 
 ## Widget command contract
 
