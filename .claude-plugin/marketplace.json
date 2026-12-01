@@ -9,7 +9,7 @@
       "name": "cncjs-custom-widget",
       "source": "./plugins/cncjs-custom-widget",
       "description": "Develop external custom widgets for CNCjs.",
-      "version": "1.0.0",
+      "version": "0.1.0",
       "author": { "name": "CNCjs" },
       "category": "development"
     },
@@ -17,7 +17,7 @@
       "name": "cncjs-pendant",
       "source": "./plugins/cncjs-pendant",
       "description": "Develop read-only CNCjs pendants and status integrations.",
-      "version": "1.0.0",
+      "version": "0.1.0",
       "author": { "name": "CNCjs" },
       "category": "development"
     }

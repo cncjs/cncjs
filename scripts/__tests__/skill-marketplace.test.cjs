@@ -85,7 +85,7 @@ function checkPlugin(bundle, name) {
     const manifest = readJson(path.join(bundle, '.claude-plugin/plugin.json'));
     assert.deepEqual(manifest, {
         name,
-        version: '1.0.0',
+        version: '0.1.0',
         description: plugins[name],
         author,
         license: 'MIT',
@@ -118,7 +118,7 @@ test('both marketplaces expose exactly the two standalone plugins', () => {
             name,
             source: sourceFor(name),
             description: plugins[name],
-            version: '1.0.0',
+            version: '0.1.0',
             author,
             category: 'development'
         }))

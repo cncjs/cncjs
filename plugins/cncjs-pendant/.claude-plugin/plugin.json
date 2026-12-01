@@ -1,6 +1,6 @@
 {
   "name": "cncjs-pendant",
-  "version": "1.0.0",
+  "version": "0.1.0",
   "description": "Develop read-only CNCjs pendants and status integrations.",
   "author": { "name": "CNCjs" },
   "license": "MIT",

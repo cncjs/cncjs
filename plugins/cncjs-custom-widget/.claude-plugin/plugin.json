@@ -1,6 +1,6 @@
 {
   "name": "cncjs-custom-widget",
-  "version": "1.0.0",
+  "version": "0.1.0",
   "description": "Develop external custom widgets for CNCjs.",
   "author": { "name": "CNCjs" },
   "license": "MIT",
