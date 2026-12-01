@@ -8,11 +8,8 @@ description: Develop, mount, or troubleshoot an external CNCjs iframe widget and
 Start in the consumer's widget project. An external widget is a static web
 bundle loaded into an iframe. Do not change the CNCjs core widget registry.
 
-This skill covers CNCjs `master` with the official widget boilerplate
-`master` branch. The boilerplate's `v2` branch targets CNCjs `next` and is
-not covered. Identify the exact target CNCjs version before relying on a host
-message or mount behavior. Do not assume the reviewed behavior on older hosts
-or on `next`.
+This skill covers CNCjs v1. Check the target CNCjs version before relying on a
+host message or mount behavior.
 
 Use a fake parent and dummy data for verification. Do not attach to a physical
 port or send machine commands. Never print, store, or request real session

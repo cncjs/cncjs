@@ -1,6 +1,6 @@
 # Socket.IO lifecycle
 
-The lifecycle below applies to CNCjs `master` with Socket.IO 2.x. Match the client to the
+This lifecycle applies to CNCjs v1 with Socket.IO 2.x. Match the client to the
 target server. A new transport connection is not application readiness.
 Register listeners before connecting so they can receive the first `startup`.
 
