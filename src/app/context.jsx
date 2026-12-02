@@ -60,13 +60,14 @@ export function GlobalProvider({ children }) {
     return {
       useSystemColorMode,
       defaultValue,
+      value: useSystemColorMode ? undefined : defaultValue,
     };
   });
   const [colorModeState, setColorModeState] = useState(initialColorModeState);
 
   useEffectOnce(() => {
     const onChange = () => {
-      // This callback is used to update the "useSystemColorMode" state
+      // This callback synchronizes the appearance with the color mode provider
       //
       // | appearance | useSystemColorMode |
       // | :--------- | :----------------- |
@@ -75,13 +76,16 @@ export function GlobalProvider({ children }) {
       // | 'dark'     | false              |
       const appearance = config.get('settings.appearance') ?? 'auto';
       const useSystemColorMode = (appearance === 'auto');
+      const explicitColorMode = appearance === 'dark' ? 'dark' : 'light';
+      const value = useSystemColorMode ? undefined : explicitColorMode;
       setColorModeState(prevState => (
-        prevState.useSystemColorMode === useSystemColorMode
+        prevState.useSystemColorMode === useSystemColorMode && prevState.value === value
           ? prevState
-          : { ...prevState, useSystemColorMode }
+          : { ...prevState, useSystemColorMode, value }
       ));
     };
     config.on('change', onChange);
+    onChange();
     return () => {
       config.off('change', onChange);
     };
