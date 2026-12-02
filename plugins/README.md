@@ -1,13 +1,18 @@
 # CNCjs plugin marketplace
 
-| Plugin | Audience | Use it for |
-| --- | --- | --- |
-| [cncjs-custom-widget](cncjs-custom-widget/skills/cncjs-custom-widget/SKILL.md) | External widget authors | Develop, mount, and test an iframe widget. |
-| [cncjs-pendant](cncjs-pendant/skills/cncjs-pendant/SKILL.md) | External pendant and dashboard authors | Develop a read-only status display. |
+The `cncjs` marketplace offers AI skills for developing external widgets and
+read-only pendants for CNCjs v1. Install only the plugins you need.
+
+| Plugin | Use it for |
+| --- | --- |
+| [cncjs-custom-widget](cncjs-custom-widget/skills/cncjs-custom-widget/SKILL.md) | Develop, mount, and test an external iframe widget |
+| [cncjs-pendant](cncjs-pendant/skills/cncjs-pendant/SKILL.md) | Develop a read-only pendant display or dashboard |
+
+For work on CNCjs core, see the [contributor skills](../internal/skills/README.md).
 
 ## Installation
 
-Add the marketplace for your client. Install only the plugins you need.
+Add the marketplace once in your client, then install the plugins you need.
 
 ```sh
 # Claude Code
@@ -32,7 +37,8 @@ omp plugin install cncjs-pendant@cncjs
 
 ## Upgrade
 
-Replace `<plugin-name>` with `cncjs-custom-widget` or `cncjs-pendant`.
+Refresh the marketplace, then update the plugins you use. Replace
+`<plugin-name>` with a plugin name from the table.
 
 ```sh
 # Claude Code

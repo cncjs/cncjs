@@ -1,6 +1,6 @@
 # CNCjs contributor skills
 
-These checkout-native skills are for CNCjs core contributors.
+These skills support work on CNCjs core.
 
 | Skill | Use it for |
 | --- | --- |
@@ -11,5 +11,16 @@ These checkout-native skills are for CNCjs core contributors.
 | [cncjs-technical-writing](cncjs-technical-writing/SKILL.md) | English documentation, translation, and review |
 | [cncjs-version](cncjs-version/SKILL.md) | Maintaining dependencies, runtime support, and packaging; inspecting or carrying out authorized release work |
 | [cncjs-workspace](cncjs-workspace/SKILL.md) | Workspace widgets, layout, state and browser behavior |
+
+## Use in a checkout
+
+Start your AI client from the CNCjs checkout. The `.claude/skills/` and
+`.agents/skills/` directories link to the contributor skills:
+
+- **Claude Code:** `.claude/skills/<name>`; for example, `/cncjs-conventions`.
+- **Codex:** `.agents/skills/<name>`; for example, `$cncjs-conventions`.
+
+Use a checkout that preserves symbolic links. Edit skills in
+`internal/skills/`, not through the links.
 
 For external widgets and read-only pendants, see the [CNCjs plugin marketplace](../../plugins/README.md).

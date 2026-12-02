@@ -69,11 +69,11 @@ Two simple options are [Caddy](https://caddyserver.com/docs/quick-starts/reverse
 
 ### AI plugin marketplace
 
-Use the [plugin marketplace](plugins/README.md) to install skills for developing external CNCjs widgets and read-only pendants.
+Use the [plugin marketplace](plugins/README.md) to install and update AI skills for developing external CNCjs widgets and read-only pendants.
 
 ### Contributor skills
 
-Use the [contributor skills](internal/skills/README.md) from a CNCjs checkout when working on CNCjs core.
+Use the [contributor skills](internal/skills/README.md) when contributing to CNCjs core.
 
 ## Tablet UI
 
