@@ -1,0 +1,25 @@
+{
+  "name": "cncjs",
+  "owner": { "name": "CNCjs" },
+  "metadata": {
+    "description": "AI skills for external CNCjs widgets and read-only status integrations."
+  },
+  "plugins": [
+    {
+      "name": "cncjs-custom-widget",
+      "source": "./plugins/cncjs-custom-widget",
+      "description": "Develop external custom widgets for CNCjs.",
+      "version": "0.1.0",
+      "author": { "name": "CNCjs" },
+      "category": "development"
+    },
+    {
+      "name": "cncjs-pendant",
+      "source": "./plugins/cncjs-pendant",
+      "description": "Develop read-only CNCjs pendants and status integrations.",
+      "version": "0.1.0",
+      "author": { "name": "CNCjs" },
+      "category": "development"
+    }
+  ]
+}

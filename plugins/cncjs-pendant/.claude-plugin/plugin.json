@@ -1,0 +1,9 @@
+{
+  "name": "cncjs-pendant",
+  "version": "0.1.0",
+  "description": "Develop read-only CNCjs pendants and status integrations.",
+  "author": { "name": "CNCjs" },
+  "license": "MIT",
+  "repository": "https://github.com/cncjs/cncjs",
+  "skills": ["./skills/cncjs-pendant"]
+}

@@ -31,7 +31,7 @@ yarn test         # Jest (Node env, 10s timeout)
 - i18next for all user-facing strings (frontend and server)
 - ESLint extends `trendmicro` config
 
-Task-specific contributor skills are listed in [skills/README.md](skills/README.md).
+Task-specific contributor skills are listed in [internal/skills/README.md](internal/skills/README.md).
 
 ---
 
