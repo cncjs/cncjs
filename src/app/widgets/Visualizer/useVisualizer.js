@@ -9,6 +9,7 @@ const readMachineProfile = () => config.get('workspace.machineProfile');
 /**
  * @param {{
  *   onError?: (error: Error) => void,
+ *   onHeightmapVisibilityChange?: (visible: boolean) => void,
  *   viewState?: object,
  * }} options
  * @returns {{
@@ -17,7 +18,7 @@ const readMachineProfile = () => config.get('workspace.machineProfile');
  *   isReady: boolean,
  * }}
  */
-function useVisualizer({ onError, viewState = {} } = {}) {
+function useVisualizer({ onError, onHeightmapVisibilityChange, viewState = {} } = {}) {
   const [container, setContainer] = useState(null);
   const [isReady, setIsReady] = useState(false);
   const engineRef = useRef(null);
@@ -71,6 +72,7 @@ function useVisualizer({ onError, viewState = {} } = {}) {
     try {
       engine = createVisualizerEngine({
         container,
+        onHeightmapVisibilityChange,
         onError: error => {
           if (typeof onErrorRef.current === 'function') {
             onErrorRef.current(error);
@@ -100,7 +102,7 @@ function useVisualizer({ onError, viewState = {} } = {}) {
         engine.dispose();
       }
     };
-  }, [container]);
+  }, [container, onHeightmapVisibilityChange]);
 
   useEffect(() => {
     if (engineRef.current) {

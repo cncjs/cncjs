@@ -123,6 +123,72 @@ test('simulator: autolevel zigzag scans the selected grid', async ({ page, simul
   await capture(root, testInfo, 'zigzag-probe-results');
 });
 
+test('simulator: heightmap opacity changes the compensated toolpath view and persists across reload', async ({ page, simulator }, testInfo) => {
+  const visualizer = widget(page, 'visualizer');
+  const autolevel = widget(page, 'autolevel');
+  const canvas = visualizer.locator('canvas');
+  const trigger = visualizer.getByRole('button', { name: /^Heightmap opacity:/ });
+  const slider = page.getByRole('slider', { name: 'Heightmap opacity', exact: true });
+  const loadProbeData = async () => {
+    const [chooser] = await Promise.all([
+      page.waitForEvent('filechooser'),
+      autolevel.getByRole('button', { name: 'Load Probe Data', exact: true }).click(),
+    ]);
+    await chooser.setFiles({
+      name: 'grid.probe', mimeType: 'text/plain', buffer: Buffer.from('0 0 0\n10 0 0.02\n0 10 0.01\n10 10 0.03\n'),
+    });
+  };
+
+  await expect(trigger).toHaveCount(0);
+  await loadProbeData();
+  await expect(trigger).toHaveText('Heightmap opacity: 50%');
+  await autolevel.locator('input[type="file"]').setInputFiles({
+    name: 'toolpath.nc', mimeType: 'text/plain', buffer: Buffer.from(toolpath),
+  });
+  const badge = visualizer.getByText('Probe compensation applied', { exact: true });
+  const filename = visualizer.getByText('AL_toolpath.nc', { exact: true }).filter({ visible: true });
+  await expect(badge).toBeVisible();
+  await expect(filename).toBeVisible();
+  const badgeBox = await badge.boundingBox();
+  expect(badgeBox.y + badgeBox.height).toBeLessThanOrEqual((await filename.boundingBox()).y);
+  const canvasBox = await canvas.boundingBox();
+  const clip = { ...canvasBox, y: canvasBox.y + 48, height: canvasBox.height - 96 };
+  const defaultCanvas = await page.screenshot({ clip });
+  await capture(visualizer, testInfo, 'heightmap-50');
+
+  await trigger.click();
+  await expect(slider).toBeFocused();
+  await expect(slider).toHaveValue('50');
+  await slider.press('Home');
+  for (let i = 0; i < 4; i++) {
+    await slider.press('ArrowRight');
+  }
+  await expect(trigger).toHaveText('Heightmap opacity: 20%');
+  await capture(visualizer, testInfo, 'heightmap-20-popup');
+  await slider.press('Escape');
+  await expect(slider).toHaveCount(0);
+  await expect(trigger).toBeFocused();
+  expect((await page.screenshot({ clip })).equals(defaultCanvas)).toBe(false);
+  await capture(visualizer, testInfo, 'heightmap-20');
+  expect(simulator.commands.filter(line => / CMD: \$J=/.test(line))).toEqual([]);
+
+  await trigger.click();
+  await expect(slider).toBeFocused();
+  await canvas.click({ position: { x: 10, y: 10 } });
+  await expect(slider).toHaveCount(0);
+
+  await widget(page, 'connection').getByRole('button', { name: 'Close', exact: true }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'OK', exact: true }).click();
+  await expect(trigger).toHaveCount(0);
+  await expect(filename).toHaveCount(0);
+  await page.reload();
+  await expect(trigger).toHaveCount(0);
+  await loadProbeData();
+  await expect(trigger).toHaveText('Heightmap opacity: 20%');
+  await autolevel.getByRole('button', { name: 'Back', exact: true }).click();
+  await expect(trigger).toHaveCount(0);
+});
+
 test('simulator: quick access toolbar sends controller commands to the isolated simulator', async ({ page, simulator }) => {
   const toolbar = page.getByRole('toolbar', { name: 'Quick access toolbar' });
   for (const [name, output] of [

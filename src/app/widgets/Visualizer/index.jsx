@@ -53,6 +53,7 @@ import WidgetConfigProvider from '@app/widgets/shared/WidgetConfigProvider';
 import PrimaryToolbar from './PrimaryToolbar';
 import SecondaryToolbar from './SecondaryToolbar';
 import WorkflowControl from './WorkflowControl';
+import HeightmapControl from './HeightmapControl';
 import Visualizer from './Visualizer';
 import Dashboard from './Dashboard';
 import Notifications from './Notifications';
@@ -164,27 +165,12 @@ function GCodeName({ name, isProbeCompensationApplied, style, ...props }) {
   }
 
   return (
-    <Box>
-      <Box
-        color="text.secondary"
-        sx={{
-          display: 'inline-block',
-          position: 'absolute',
-          bottom: 8,
-          left: 8,
-          fontSize: '1.5rem',
-        }}
-        style={style}
-        {...props}
-      >
-        {name}
-      </Box>
+    <Box style={{ position: 'absolute', bottom: 8, left: 8, pointerEvents: 'none' }}>
       {isProbeCompensationApplied && (
         <Box
           sx={{
-            position: 'absolute',
-            top: 8,
-            right: 8,
+            display: 'inline-block',
+            marginBottom: '4px',
             fontSize: '1.2rem',
             color: 'warning._onOverlay.text',
             fontWeight: 'bold',
@@ -194,10 +180,18 @@ function GCodeName({ name, isProbeCompensationApplied, style, ...props }) {
           }}
         >
           <Box sx={{ backgroundColor: 'warning._overlay', borderRadius: 'inherit', padding: '4px 8px' }}>
-            {i18n._('Probe Compensation Applied')}
+            {i18n._('Probe compensation applied')}
           </Box>
         </Box>
       )}
+      <Box
+        color="text.secondary"
+        fontSize="1.5rem"
+        style={style}
+        {...props}
+      >
+        {name}
+      </Box>
     </Box>
   );
 }
@@ -333,6 +327,8 @@ function VisualizerWidget({ widgetId }) {
   const visualizerColors = useMemo(() => getVisualizerColors(theme), [theme]);
   const config = useMemo(() => new WidgetConfig(widgetId), [widgetId]);
   const [state, setState] = useState(() => getInitialState(config));
+  const [heightmapOpacity, setHeightmapOpacity] = useState(() => config.get('probe.heightmapOpacity', 50));
+  const [heightmapVisible, setHeightmapVisible] = useState(false);
   const stateRef = useRef(state);
   const isReadyRef = useRef(false);
   const pendingLoadRef = useRef(null);
@@ -361,6 +357,7 @@ function VisualizerWidget({ widgetId }) {
     cameraPosition: state.cameraPosition,
     cameraMode: state.cameraMode,
     isAgitated,
+    heightmapOpacity,
     machinePosition: state.machinePosition,
     objects: state.objects,
     projection: state.projection,
@@ -374,6 +371,7 @@ function VisualizerWidget({ widgetId }) {
   }, []);
   const { actions: visualizerActions, containerRef, isReady } = useVisualizer({
     onError: onVisualizerError,
+    onHeightmapVisibilityChange: setHeightmapVisible,
     viewState,
   });
   isReadyRef.current = isReady;
@@ -416,7 +414,7 @@ function VisualizerWidget({ widgetId }) {
     }));
   }, [setCurrentState]);
 
-  const completeLoadWithoutEngine = useCallback((content, isProbeCompensationApplied, error) => {
+  const completeLoadWithoutEngine = useCallback((content, error) => {
     setCurrentState(current => ({
       ...current,
       gcode: {
@@ -425,7 +423,6 @@ function VisualizerWidget({ widgetId }) {
         rendering: false,
         ready: true,
         content,
-        isProbeCompensationApplied,
         bbox: zeroBoundingBox(),
       },
       notification: error
@@ -438,13 +435,13 @@ function VisualizerWidget({ widgetId }) {
     }));
   }, [setCurrentState]);
 
-  const loadReadyDocument = useCallback((document, metadata = {}) => {
+  const loadReadyDocument = useCallback((document) => {
     const { name, content } = document;
     try {
       const result = visualizerActions.load({ name, content });
       const bbox = result && result.bbox;
       if (!bbox) {
-        completeLoadWithoutEngine(content, !!metadata.isProbeCompensationApplied);
+        completeLoadWithoutEngine(content);
         return;
       }
 
@@ -461,22 +458,20 @@ function VisualizerWidget({ widgetId }) {
           rendering: false,
           ready: true,
           content,
-          isProbeCompensationApplied: !!metadata.isProbeCompensationApplied,
           bbox,
         },
       }));
     } catch (error) {
       log.error('[Visualizer] G-code loading failed:', error);
-      completeLoadWithoutEngine(content, !!metadata.isProbeCompensationApplied, error);
+      completeLoadWithoutEngine(content, error);
     }
   }, [completeLoadWithoutEngine, setCurrentState, visualizerActions]);
 
-  const loadGCode = useCallback(({ name, content, isProbeCompensationApplied = false }) => {
+  const loadGCode = useCallback(({ name, content, isProbeCompensationApplied }) => {
     const document = {
       id: ++loadIdRef.current,
       name,
       content,
-      isProbeCompensationApplied,
     };
 
     clearControllerBoundingBox();
@@ -488,21 +483,21 @@ function VisualizerWidget({ widgetId }) {
         rendering: engineAvailableRef.current,
         ready: !engineAvailableRef.current,
         content,
-        isProbeCompensationApplied,
+        isProbeCompensationApplied: isProbeCompensationApplied ?? current.gcode.isProbeCompensationApplied,
         bbox: zeroBoundingBox(),
       },
     }));
 
     if (!engineAvailableRef.current) {
       pendingLoadRef.current = null;
-      completeLoadWithoutEngine(content, isProbeCompensationApplied);
+      completeLoadWithoutEngine(content);
       return;
     }
     if (!isReadyRef.current) {
       pendingLoadRef.current = document;
       return;
     }
-    loadReadyDocument(document, document);
+    loadReadyDocument(document);
   }, [completeLoadWithoutEngine, loadReadyDocument, setCurrentState]);
 
   const unloadGCode = useCallback(() => {
@@ -531,7 +526,7 @@ function VisualizerWidget({ widgetId }) {
     }
     const document = pendingLoadRef.current;
     pendingLoadRef.current = null;
-    loadReadyDocument(document, document);
+    loadReadyDocument(document);
   }, [isReady, loadReadyDocument]);
 
   const loadFile = useCallback((file) => {
@@ -805,12 +800,13 @@ function VisualizerWidget({ widgetId }) {
 
   const onConnectionChange = useCallback((connectionState, connected) => {
     if (!connected) {
+      visualizerActions.hideProbe();
       unloadGCode();
       setCurrentState({ ...getInitialState(config), connected: false });
       return;
     }
     setCurrentState(current => ({ ...current, connected: true }));
-  }, [config, setCurrentState, unloadGCode]);
+  }, [config, setCurrentState, unloadGCode, visualizerActions]);
 
   const onSenderLoad = useCallback((meta, context) => {
     const { name, content } = meta;
@@ -818,7 +814,6 @@ function VisualizerWidget({ widgetId }) {
     loadGCode({
       name,
       content: modifiedContent,
-      isProbeCompensationApplied: stateRef.current.gcode.isProbeCompensationApplied,
     });
   }, [loadGCode]);
 
@@ -1013,6 +1008,11 @@ function VisualizerWidget({ widgetId }) {
     config.set('objects.cuttingTool.visible', state.objects.cuttingTool.visible);
   }, [config, state.objects.cuttingTool.visible]);
 
+  const changeHeightmapOpacity = (opacity) => {
+    setHeightmapOpacity(opacity);
+    config.set('probe.heightmapOpacity', opacity);
+  };
+
   const stateForRender = { ...state, isAgitated };
   const showDashboard = !capable.view3D && !showLoader;
   const showNotifications = !!state.notification.type;
@@ -1050,6 +1050,9 @@ function VisualizerWidget({ widgetId }) {
           <Dashboard show={showDashboard} state={stateForRender} />
           {engineAvailable && (
             <Visualizer containerRef={containerRef} show={showVisualizer} />
+          )}
+          {showVisualizer && heightmapVisible && (
+            <HeightmapControl opacity={heightmapOpacity} onChange={changeHeightmapOpacity} />
           )}
           {(showVisualizer && state.gcode.displayName) && (
             <GCodeName

@@ -751,7 +751,7 @@
   "A single probe test will be performed at the current XY position.": "Az aktuális XY pozícióban egyetlen tapintó teszt kerül végrehajtásra.",
   "Start Test Probe": "Tapintó teszt indítása",
   "Workpiece": "Munkadarab",
-  "Probe Compensation Applied": "Tapintó kompenzáció alkalmazva",
+  "Probe compensation applied": "Tapintó kompenzáció alkalmazva",
   "Probe the work surface to generate Z-axis height compensation data for your G-code.": "Tapintsa le a munkafelületet a Z-tengelyes magasságkompenzációs adatok generálásához a G-kódhoz.",
   "Clearance Z must be above Start Z": "A Z biztonsági magasságnak a kezdeti Z felett kell lennie",
   "Set up the probe area and probe the work surface to generate height compensation data.": "Állítsa be a tapintási területet, és tapintsa le a munkafelületet a magasságkompenzációs adatok generálásához.",
@@ -877,5 +877,8 @@
   "Enter a command": "Adjon meg egy parancsot",
   "Send": "Küldés",
   "Hide command input": "Parancsbevitel elrejtése",
-  "Show command input": "Parancsbevitel megjelenítése"
+  "Show command input": "Parancsbevitel megjelenítése",
+  "Heightmap opacity": "A magasságtérkép fedettsége",
+  "Lower the opacity to see the toolpath more clearly. The Z-offset labels remain visible.": "Csökkentse a fedettséget, hogy jobban lássa a szerszámpályát. A Z irányú eltérések feliratai láthatók maradnak.",
+  "Heightmap opacity: {{opacity}}%": "A magasságtérkép fedettsége: {{opacity}}%"
 }
