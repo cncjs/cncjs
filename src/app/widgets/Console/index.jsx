@@ -156,10 +156,9 @@ class ConsoleWidget extends PureComponent {
         this.setState({ ...initialState });
       },
       'serialport:write': (data, context) => {
-        const { source, __sender__ } = { ...context };
+        const { source, __sender__, echo } = { ...context };
 
-        if (__sender__ === this.senderId) {
-          // Do not write to the terminal console if the sender is the widget itself
+        if (echo === false || __sender__ === this.senderId) {
           return;
         }
 
@@ -175,8 +174,8 @@ class ConsoleWidget extends PureComponent {
           this.terminal.writeln(chalk.white(this.terminal.prompt + data));
         }
       },
-      'serialport:read': (data) => {
-        if (!this.terminal) {
+      'serialport:read': (data, context) => {
+        if (!this.terminal || context?.echo === false) {
           return;
         }
 

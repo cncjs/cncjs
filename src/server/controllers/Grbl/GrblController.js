@@ -74,6 +74,18 @@ class GrblController {
     // Connection
     connection = null;
 
+    // One boolean per dispatched line. Null means an anonymous reply can no
+    // longer be associated safely for this connection.
+    pendingAcks = [];
+
+    takeAck() {
+      if (!this.pendingAcks?.length) {
+        this.pendingAcks = null;
+        return [];
+      }
+      return this.pendingAcks.shift() ? [{ echo: false }] : [];
+    }
+
     connectionEventListener = {
       data: (data) => {
         log.silly(`< ${data}`);
@@ -187,7 +199,21 @@ class GrblController {
         path: port,
         baudRate: baudrate,
         rtscts: rtscts,
-        writeFilter: (data) => {
+        onTransportError: () => {
+          this.pendingAcks = null;
+        },
+        writeFilter: (data, context) => {
+          // An ordinary LF-terminated dispatch has one terminal response.
+          // Realtime writes have none. Raw fragments/compound writes lack a
+          // command boundary, so subsequent anonymous acks cannot be assigned.
+          if (typeof data === 'string' && /^[ -~]*\n$/.test(data)) {
+            if (!this.ready || this.pendingAcks?.length >= 1024) {
+              this.pendingAcks = null;
+            }
+            this.pendingAcks?.push(context?.echo === false);
+          } else if (!GRBL_REALTIME_COMMANDS.includes(data) || data === '\x18') {
+            this.pendingAcks = null;
+          }
           const line = data.trim();
 
           if (!line) {
@@ -356,7 +382,7 @@ class GrblController {
           source: WRITE_SOURCE_FEEDER
         });
 
-        this.connection.write(line + '\n');
+        this.connection.write(line + '\n', context);
         log.silly(`> ${line}`);
       });
       this.feeder.on('hold', noop);
@@ -491,7 +517,7 @@ class GrblController {
           return;
         }
 
-        this.connection.write(line + '\n');
+        this.connection.write(line + '\n', context);
         log.silly(`> ${line}`);
       });
       this.sender.on('hold', noop);
@@ -545,6 +571,7 @@ class GrblController {
          * A status query (?) will be issued in the `queryActivity` function.
          */
         if (!this.ready) {
+          this.pendingAcks = null; // warm port without a startup boundary
           this.ready = true;
 
           // Reset the state
@@ -593,10 +620,11 @@ class GrblController {
       });
 
       this.runner.on('ok', (res) => {
+        const context = this.takeAck();
         if (this.actionMask.queryParserState.reply) {
           if (this.actionMask.replyParserState) {
             this.actionMask.replyParserState = false;
-            this.emit('serialport:read', res.raw);
+            this.emit('serialport:read', res.raw, ...context);
           }
           this.actionMask.queryParserState.reply = false;
           return;
@@ -626,13 +654,20 @@ class GrblController {
           return;
         }
 
-        this.emit('serialport:read', res.raw);
+        this.emit('serialport:read', res.raw, ...context);
 
         // Feeder
         this.feeder.next();
       });
 
       this.runner.on('error', (res) => {
+        // Grbl can emit error 7 during a report followed by its normal ok.
+        const terminal = /^\d+$/.test(res.message) && res.message !== '7';
+        if (terminal) {
+          this.takeAck();
+        } else {
+          this.pendingAcks = null;
+        }
         const code = Number(res.message) || undefined;
         const error = _.find(GRBL_ERRORS, { code: code });
 
@@ -685,6 +720,7 @@ class GrblController {
       });
 
       this.runner.on('alarm', (res) => {
+        this.pendingAcks = null;
         const code = Number(res.message) || undefined;
         const alarm = _.find(GRBL_ALARMS, { code: code });
 
@@ -834,6 +870,9 @@ class GrblController {
       });
 
       this.runner.on('startup', (res) => {
+        if (this.ready || res.firmware !== 'Grbl' || !/^1\.1/.test(res.version)) {
+          this.pendingAcks = null;
+        }
         this.emit('serialport:read', res.raw);
 
         if (!this.ready) {
@@ -854,6 +893,9 @@ class GrblController {
       });
 
       this.runner.on('others', (res) => {
+        if (this.pendingAcks?.length) {
+          this.pendingAcks = null;
+        }
         this.emit('serialport:read', res.raw);
       });
 
@@ -1990,7 +2032,7 @@ class GrblController {
         ...context,
         source: WRITE_SOURCE_CLIENT
       });
-      this.connection.write(data);
+      this.connection.write(data, context);
       log.silly(`> ${data}`);
     }
 

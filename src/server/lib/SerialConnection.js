@@ -44,9 +44,11 @@ class SerialConnection extends EventEmitter {
         this.emit('open');
       },
       close: (err) => {
+        this.onTransportError?.();
         this.emit('close', err);
       },
       error: (err) => {
+        this.onTransportError?.();
         this.emit('error', err);
       }
     };
@@ -54,7 +56,14 @@ class SerialConnection extends EventEmitter {
     constructor(options) {
       super();
 
-      const { writeFilter, ...rest } = { ...options };
+      const { writeFilter, onTransportError, ...rest } = { ...options };
+
+      this.onTransportError = onTransportError;
+      this.writeCallback = onTransportError && ((err) => {
+        if (err) {
+          onTransportError();
+        }
+      });
 
       if (writeFilter) {
         if (typeof writeFilter !== 'function') {
@@ -139,12 +148,14 @@ class SerialConnection extends EventEmitter {
 
       this.parser = this.port.pipe(new ReadlineParser({ delimiter: '\n' }));
       this.parser.on('data', this.eventListener.data);
+      this.parser.on('error', this.eventListener.error);
 
       this.port.open(callback);
     }
 
     // @param {function} callback The error-first callback.
     close(callback) {
+      this.onTransportError?.();
       if (!this.port) {
         const err = new Error(`Cannot close serial port "${this.settings.path}"`);
         callback && callback(err);
@@ -155,6 +166,7 @@ class SerialConnection extends EventEmitter {
       this.port.removeListener('close', this.eventListener.close);
       this.port.removeListener('error', this.eventListener.error);
       this.parser.removeListener('data', this.eventListener.data);
+      this.parser.removeListener('error', this.eventListener.error);
 
       this.port.close(callback);
 
@@ -167,9 +179,13 @@ class SerialConnection extends EventEmitter {
         return;
       }
 
-      data = this.writeFilter(data, context);
-
-      this.port.write(data);
+      try {
+        data = this.writeFilter(data, context);
+        this.port.write(data, this.writeCallback);
+      } catch (err) {
+        this.onTransportError?.();
+        throw err;
+      }
     }
 }
 
