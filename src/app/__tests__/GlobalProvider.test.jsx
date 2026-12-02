@@ -158,3 +158,31 @@ test('resolves semantic foreground colors after the automatic theme changes', ()
   expect(probe.getAttribute('data-text-color')).toContain('#ffffff');
   expect(probe.getAttribute('data-text-color')).not.toBe(lightColor);
 });
+
+test.each([['dark', false], ['light', true]])(
+  'applies hydrated %s appearance when the system differs', (appearance, systemDark) => {
+    mockAppearance = 'auto';
+    const changeSystemTheme = installSystemTheme();
+    changeSystemTheme(systemDark);
+    render(<GlobalProvider><ThemeControls /></GlobalProvider>);
+
+    act(() => config.set('settings.appearance', appearance));
+    expect(screen.getByLabelText('Current theme')).toHaveTextContent(appearance);
+    expect(document.documentElement).toHaveAttribute('data-color-scheme', appearance);
+    changeSystemTheme(!systemDark);
+    changeSystemTheme(systemDark);
+    expect(screen.getByLabelText('Current theme')).toHaveTextContent(appearance);
+  }
+);
+
+test('continues following the system after automatic appearance hydration', () => {
+  mockAppearance = 'auto';
+  const changeSystemTheme = installSystemTheme();
+  render(<GlobalProvider><ThemeControls /></GlobalProvider>);
+
+  act(() => config.set('settings.appearance', 'auto'));
+  changeSystemTheme(true);
+  expect(screen.getByLabelText('Current theme')).toHaveTextContent('dark');
+  changeSystemTheme(false);
+  expect(screen.getByLabelText('Current theme')).toHaveTextContent('light');
+});
