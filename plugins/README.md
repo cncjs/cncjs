@@ -8,8 +8,6 @@ read-only pendants for CNCjs v1. Install only the plugins you need.
 | [cncjs-custom-widget](cncjs-custom-widget/skills/cncjs-custom-widget/SKILL.md) | Develop, mount, and test an external iframe widget |
 | [cncjs-pendant](cncjs-pendant/skills/cncjs-pendant/SKILL.md) | Develop a read-only pendant display or dashboard |
 
-For work on CNCjs core, see the [contributor skills](../internal/skills/README.md).
-
 ## Installation
 
 Add the marketplace once in your client, then install the plugins you need.
