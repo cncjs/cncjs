@@ -53,7 +53,6 @@ import WidgetConfigProvider from '@app/widgets/shared/WidgetConfigProvider';
 import PrimaryToolbar from './PrimaryToolbar';
 import SecondaryToolbar from './SecondaryToolbar';
 import WorkflowControl from './WorkflowControl';
-import HeightmapControl from './HeightmapControl';
 import Visualizer from './Visualizer';
 import Dashboard from './Dashboard';
 import Notifications from './Notifications';
@@ -1013,7 +1012,7 @@ function VisualizerWidget({ widgetId }) {
     config.set('probe.heightmapOpacity', opacity);
   };
 
-  const stateForRender = { ...state, isAgitated };
+  const stateForRender = { ...state, isAgitated, heightmapOpacity };
   const showDashboard = !capable.view3D && !showLoader;
   const showNotifications = !!state.notification.type;
 
@@ -1033,7 +1032,12 @@ function VisualizerWidget({ widgetId }) {
         <Widget.Header flex="none" padding="5px 10px" fixed>
           <PrimaryToolbar state={stateForRender} actions={actions} />
         </Widget.Header>
-        <WorkflowControl state={stateForRender} actions={actions} />
+        <WorkflowControl
+          state={stateForRender}
+          actions={actions}
+          showHeightmap={showVisualizer && heightmapVisible}
+          onHeightmapOpacityChange={changeHeightmapOpacity}
+        />
         <Widget.Content
           backgroundColor="background.highest"
           style={{
@@ -1050,9 +1054,6 @@ function VisualizerWidget({ widgetId }) {
           <Dashboard show={showDashboard} state={stateForRender} />
           {engineAvailable && (
             <Visualizer containerRef={containerRef} show={showVisualizer} />
-          )}
-          {showVisualizer && heightmapVisible && (
-            <HeightmapControl opacity={heightmapOpacity} onChange={changeHeightmapOpacity} />
           )}
           {(showVisualizer && state.gcode.displayName) && (
             <GCodeName

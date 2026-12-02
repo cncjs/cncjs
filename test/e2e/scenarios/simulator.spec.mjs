@@ -142,6 +142,10 @@ test('simulator: heightmap opacity changes the compensated toolpath view and per
   await expect(trigger).toHaveCount(0);
   await loadProbeData();
   await expect(trigger).toHaveText('Heightmap opacity: 50%');
+  const uploadBox = await visualizer.getByRole('button', { name: 'Upload G-code', exact: true }).boundingBox();
+  const triggerBox = await trigger.boundingBox();
+  expect(Math.abs(triggerBox.y - uploadBox.y)).toBeLessThanOrEqual(1);
+  expect(Math.abs(triggerBox.height - uploadBox.height)).toBeLessThanOrEqual(1);
   await autolevel.locator('input[type="file"]').setInputFiles({
     name: 'toolpath.nc', mimeType: 'text/plain', buffer: Buffer.from(toolpath),
   });
@@ -171,6 +175,11 @@ test('simulator: heightmap opacity changes the compensated toolpath view and per
   expect((await page.screenshot({ clip })).equals(defaultCanvas)).toBe(false);
   await capture(visualizer, testInfo, 'heightmap-20');
   expect(simulator.commands.filter(line => / CMD: \$J=/.test(line))).toEqual([]);
+  await page.setViewportSize({ width: 1024, height: 1000 });
+  await expect(trigger).toBeVisible();
+  const narrowToolbar = visualizer.getByRole('toolbar', { name: 'G-code workflow toolbar' });
+  expect(await narrowToolbar.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
+  await page.setViewportSize({ width: 1440, height: 1000 });
 
   await trigger.click();
   await expect(slider).toBeFocused();
