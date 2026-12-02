@@ -14,11 +14,12 @@ These skills support work on CNCjs core.
 
 ## Use in a checkout
 
-Start your AI client from the CNCjs checkout. The `.claude/skills/` and
-`.agents/skills/` directories link to the contributor skills:
+Start the client from the CNCjs checkout or a subdirectory. The
+`.claude/skills/` and `.agents/skills/` directories link to these contributor skills:
 
 - **Claude Code:** `.claude/skills/<name>`; for example, `/cncjs-conventions`.
 - **Codex:** `.agents/skills/<name>`; for example, `$cncjs-conventions`.
+- **omp:** for example, `skill://cncjs-conventions`.
 
 Use a checkout that preserves symbolic links. Edit skills in
 `internal/skills/`, not through the links.

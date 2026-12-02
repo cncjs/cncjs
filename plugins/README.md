@@ -1,7 +1,7 @@
 # CNCjs plugin marketplace
 
-The `cncjs` marketplace offers AI skills for developing external widgets and
-read-only pendants for CNCjs v1. Install only the plugins you need.
+The `cncjs` marketplace offers independent plugins for applications that use
+CNCjs v1. Install only the plugins you need; none installs another.
 
 | Plugin | Use it for |
 | --- | --- |
@@ -10,7 +10,8 @@ read-only pendants for CNCjs v1. Install only the plugins you need.
 
 ## Installation
 
-Add the marketplace once in your client, then install the plugins you need.
+Add the marketplace once, then install the plugins you need. These commands
+change your client's marketplace and plugin registry.
 
 ```sh
 # Claude Code
@@ -35,7 +36,7 @@ omp plugin install cncjs-pendant@cncjs
 
 ## Upgrade
 
-Refresh the marketplace, then update the plugins you use. Replace
+Refresh the marketplace, then update each installed plugin you use. Replace
 `<plugin-name>` with a plugin name from the table.
 
 ```sh
