@@ -161,6 +161,9 @@ test('simulator: heightmap opacity changes the compensated toolpath view and per
   await capture(visualizer, testInfo, 'heightmap-50');
 
   await trigger.click();
+  await expect(slider).toBeVisible();
+  await expect(page.getByRole('menu')).toBeFocused();
+  await page.keyboard.press('Tab');
   await expect(slider).toBeFocused();
   await expect(slider).toHaveValue('50');
   await slider.press('Home');
@@ -182,6 +185,9 @@ test('simulator: heightmap opacity changes the compensated toolpath view and per
   await page.setViewportSize({ width: 1440, height: 1000 });
 
   await trigger.click();
+  await expect(slider).toBeVisible();
+  await expect(page.getByRole('menu')).toBeFocused();
+  await page.keyboard.press('Tab');
   await expect(slider).toBeFocused();
   await canvas.click({ position: { x: 10, y: 10 } });
   await expect(slider).toHaveCount(0);

@@ -1,4 +1,4 @@
-import { Box, Dropdown, DropdownButton, Flex } from '@tonic-ui/react';
+import { Box, Flex, Menu, MenuButton, MenuContent } from '@tonic-ui/react';
 import React, { useEffect, useRef, useState } from 'react';
 import i18n from '@app/lib/i18n';
 
@@ -7,7 +7,6 @@ import i18n from '@app/lib/i18n';
  */
 function HeightmapControl({ opacity, onChange }) {
   const [open, setOpen] = useState(false);
-  const slider = useRef(null);
   const trigger = useRef(null);
 
   useEffect(() => {
@@ -25,43 +24,34 @@ function HeightmapControl({ opacity, onChange }) {
     return () => document.removeEventListener('mousedown', handleCanvasPointerDown, true);
   }, [open]);
 
-  useEffect(() => {
-    if (open) {
-      const timer = setTimeout(() => slider.current?.focus(), 50);
-      return () => clearTimeout(timer);
-    }
-    return undefined;
-  }, [open]);
-
-  const handleKeyDown = (event) => {
-    if (open && event.key === 'Escape') {
-      event.preventDefault();
-      event.stopPropagation();
-      setOpen(false);
-      trigger.current?.querySelector('button')?.focus();
-    }
-  };
-
   const handleOpacityChange = (event) => {
     onChange(event.currentTarget.valueAsNumber);
   };
 
   return (
     <Box ref={trigger} marginLeft="auto">
-      <Dropdown
+      <Menu
         isOpen={open}
         onClose={() => setOpen(false)}
         onOpen={() => setOpen(true)}
         placement="bottom-end"
         portalled
-        closeOnSelect={false}
-        slotProps={{ content: { width: '256px', maxWidth: 'calc(100vw - 20px)', padding: '12px 14px', onKeyDownCapture: handleKeyDown } }}
-        renderToggle={() => (
-          <DropdownButton>
-            {i18n._('Heightmap opacity: {{opacity}}%', { opacity })}
-          </DropdownButton>
-        )}
-        renderContent={() => (
+      >
+        <MenuButton variant="secondary">
+          {i18n._('Heightmap opacity: {{opacity}}%', { opacity })}
+        </MenuButton>
+        <MenuContent
+          onKeyDownCapture={event => {
+            if (event.key === 'Tab') {
+              event.stopPropagation();
+            }
+          }}
+          backgroundColor="background.highest"
+          boxShadow="high"
+          width="256px"
+          maxWidth="calc(100vw - 20px)"
+          padding="12px 14px"
+        >
           <Box>
             <Flex justifyContent="space-between" columnGap="16px">
               <span>{i18n._('Heightmap opacity')}</span>
@@ -74,13 +64,16 @@ function HeightmapControl({ opacity, onChange }) {
               margin="7px 0"
               type="range"
               aria-label={i18n._('Heightmap opacity')}
-              ref={slider}
               min={0}
               max={100}
               step={5}
               value={opacity}
               onChange={handleOpacityChange}
-              onKeyDown={event => event.stopPropagation()}
+              onKeyDown={event => {
+                if (event.key !== 'Escape') {
+                  event.stopPropagation();
+                }
+              }}
             />
             <Box
               as="p"
@@ -91,8 +84,8 @@ function HeightmapControl({ opacity, onChange }) {
               {i18n._('Lower the opacity to see the toolpath more clearly. The Z-offset labels remain visible.')}
             </Box>
           </Box>
-        )}
-      />
+        </MenuContent>
+      </Menu>
     </Box>
   );
 }
