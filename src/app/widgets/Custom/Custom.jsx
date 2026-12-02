@@ -13,6 +13,16 @@ import { WidgetConfigContext } from '@app/widgets/shared/context';
 import useWidgetConfig from '@app/widgets/shared/useWidgetConfig';
 import useWidgetEvent from '@app/widgets/shared/useWidgetEvent';
 
+// Allow new tabs to open without inheriting the iframe sandbox restrictions.
+const IFRAME_SANDBOX = [
+  'allow-forms',
+  'allow-modals',
+  'allow-popups',
+  'allow-popups-to-escape-sandbox',
+  'allow-same-origin',
+  'allow-scripts'
+].join(' ');
+
 function Custom({
   disabled,
   isFullscreen,
@@ -189,6 +199,7 @@ function Custom({
     <Iframe
       ref={iframeRef}
       src={iframeSrc}
+      sandbox={IFRAME_SANDBOX}
       sx={{ verticalAlign: 'top' }}
     />
   );
