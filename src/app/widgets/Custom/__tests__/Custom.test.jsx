@@ -653,3 +653,23 @@ test('authoritative host events deduplicate local and external fullscreen transi
   });
   expect(first).not.toHaveBeenCalled();
 });
+
+describe('iframe sandbox', () => {
+  test('allows popups to escape the sandbox while preserving existing permissions', () => {
+    setCustomConfig('custom:sandbox', { disabled: false, url: '/widget/' });
+    const { container } = renderAppUI(<CustomWidget {...widgetProps('custom:sandbox')} />);
+    const markup = container.innerHTML;
+
+    const sandbox = [
+      'allow-forms',
+      'allow-modals',
+      'allow-popups',
+      'allow-popups-to-escape-sandbox',
+      'allow-same-origin',
+      'allow-scripts'
+    ].join(' ');
+
+    config.unset(['widgets', 'custom:sandbox']);
+    expect(markup).toContain(`sandbox="${sandbox}"`);
+  });
+});
