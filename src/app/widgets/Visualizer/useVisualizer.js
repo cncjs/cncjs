@@ -8,18 +8,43 @@ import { createVisualizerEngine } from './VisualizerEngine';
 const readMachineProfile = () => config.get('workspace.machineProfile');
 
 /**
- * @param {{
- *   onError?: (error: Error) => void,
- *   viewState?: object,
- * }} options
- * @returns {{
- *   camera: object,
- *   gcode: object,
- *   probe: object,
- *   containerRef: (node: HTMLElement | null) => void,
- *   isReady: boolean,
- *   resize: () => void,
- * }}
+ * Manage a Visualizer engine for a host element and its widget configuration.
+ *
+ * @param {object} [options]
+ * @param {(error: Error) => void} [options.onError] Receives engine creation and asset-loading errors.
+ * @param {object} [options.viewState={}] Current display state, including show, colorMode,
+ *   visualizerColors, cameraPosition, cameraMode, projection, units, objects,
+ *   machinePosition, workPosition, isAgitated and sent (the G-code frame index).
+ *   The widget configuration supplies heightmap opacity as a percentage from 0 to 100.
+ * @returns {object} Engine controls. Calls made before readiness or after disposal are no-ops
+ *   and return undefined. Engine operation errors propagate to the caller.
+ * @returns {(node: HTMLElement|null) => void} returns.containerRef Attach to the engine host.
+ * @returns {boolean} returns.isReady True while an engine is attached to the host.
+ * @returns {() => void} returns.resize Recalculate the canvas and camera for the host size.
+ * @returns {object} returns.camera Camera controls.
+ * @returns {() => void} returns.camera.lookAtCenter Reset controls and restore the selected camera view.
+ * @returns {() => void} returns.camera.panDown Pan down by the configured pan speed.
+ * @returns {() => void} returns.camera.panLeft Pan left by the configured pan speed.
+ * @returns {() => void} returns.camera.panRight Pan right by the configured pan speed.
+ * @returns {() => void} returns.camera.panUp Pan up by the configured pan speed.
+ * @returns {() => void} returns.camera.zoomFit Fit the camera to the current viewport.
+ * @returns {(delta?: number) => void} returns.camera.zoomIn Zoom in by a dimensionless delta
+ *   (default 0.1), scaled by the controls' zoom speed.
+ * @returns {(delta?: number) => void} returns.camera.zoomOut Zoom out by a dimensionless delta
+ *   (default 0.1), scaled by the controls' zoom speed.
+ * @returns {object} returns.gcode G-code rendering controls.
+ * @returns {(document: {name: string, content: string}) => ({bbox: object}|undefined)}
+ *   returns.gcode.load Render the supplied G-code and return its bounding box.
+ * @returns {() => void} returns.gcode.unload Remove the rendered G-code.
+ * @returns {object} returns.probe Probe overlay controls.
+ * @returns {boolean} returns.probe.heightmapVisible True when the overlay is visible and has a surface.
+ * @returns {(data?: {probeData?: Array<object>, config?: object}) => void} returns.probe.show
+ *   Show the overlay with the supplied points and configuration. An explicit empty probeData array
+ *   clears old points and the surface; omitting probeData leaves them unchanged.
+ * @returns {(data?: {probeData?: Array<object>, config?: object}) => void} returns.probe.update
+ *   Update the overlay without changing its visibility. Empty or omitted probeData leaves points unchanged.
+ * @returns {() => void} returns.probe.hide Synchronously hide the overlay without clearing its data.
+ *   On disconnect the widget calls hide before unloading G-code.
  */
 function useVisualizer({ onError, viewState = {} } = {}) {
   const widgetId = useContext(WidgetConfigContext);
