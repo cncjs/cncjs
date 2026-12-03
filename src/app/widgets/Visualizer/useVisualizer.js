@@ -1,7 +1,8 @@
 import _throttle from 'lodash/throttle';
 import pubsub from 'pubsub-js';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import config from '@app/store/config';
+import { WidgetConfigContext } from '@app/widgets/shared/context';
 import { createVisualizerEngine } from './VisualizerEngine';
 
 const readMachineProfile = () => config.get('workspace.machineProfile');
@@ -19,6 +20,8 @@ const readMachineProfile = () => config.get('workspace.machineProfile');
  * }}
  */
 function useVisualizer({ onError, onHeightmapVisibilityChange, viewState = {} } = {}) {
+  const widgetId = useContext(WidgetConfigContext);
+  const readHeightmapOpacity = useCallback(() => config.get(['widgets', widgetId, 'probe', 'heightmapOpacity'], 50), [widgetId]);
   const [container, setContainer] = useState(null);
   const [isReady, setIsReady] = useState(false);
   const engineRef = useRef(null);
@@ -80,6 +83,7 @@ function useVisualizer({ onError, onHeightmapVisibilityChange, viewState = {} } 
         },
         viewState: {
           ...viewStateRef.current,
+          heightmapOpacity: readHeightmapOpacity(),
           machineProfile: readMachineProfile(),
         },
       });
@@ -102,7 +106,7 @@ function useVisualizer({ onError, onHeightmapVisibilityChange, viewState = {} } 
         engine.dispose();
       }
     };
-  }, [container, onHeightmapVisibilityChange]);
+  }, [container, onHeightmapVisibilityChange, readHeightmapOpacity]);
 
   useEffect(() => {
     if (engineRef.current) {
@@ -116,7 +120,10 @@ function useVisualizer({ onError, onHeightmapVisibilityChange, viewState = {} } 
   useEffect(() => {
     const onConfigChange = () => {
       if (engineRef.current) {
-        engineRef.current.update({ machineProfile: readMachineProfile() });
+        engineRef.current.update({
+          heightmapOpacity: readHeightmapOpacity(),
+          machineProfile: readMachineProfile(),
+        });
       }
     };
     const resize = _throttle(() => {
@@ -141,7 +148,7 @@ function useVisualizer({ onError, onHeightmapVisibilityChange, viewState = {} } 
       window.removeEventListener('resize', resize);
       resize.cancel();
     };
-  }, [actions]);
+  }, [actions, readHeightmapOpacity]);
 
   return { containerRef, isReady, actions };
 }

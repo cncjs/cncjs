@@ -326,7 +326,6 @@ function VisualizerWidget({ widgetId }) {
   const visualizerColors = useMemo(() => getVisualizerColors(theme), [theme]);
   const config = useMemo(() => new WidgetConfig(widgetId), [widgetId]);
   const [state, setState] = useState(() => getInitialState(config));
-  const [heightmapOpacity, setHeightmapOpacity] = useState(() => config.get('probe.heightmapOpacity', 50));
   const [heightmapVisible, setHeightmapVisible] = useState(false);
   const stateRef = useRef(state);
   const isReadyRef = useRef(false);
@@ -356,7 +355,6 @@ function VisualizerWidget({ widgetId }) {
     cameraPosition: state.cameraPosition,
     cameraMode: state.cameraMode,
     isAgitated,
-    heightmapOpacity,
     machinePosition: state.machinePosition,
     objects: state.objects,
     projection: state.projection,
@@ -1007,82 +1005,82 @@ function VisualizerWidget({ widgetId }) {
     config.set('objects.cuttingTool.visible', state.objects.cuttingTool.visible);
   }, [config, state.objects.cuttingTool.visible]);
 
-  const changeHeightmapOpacity = (opacity) => {
-    setHeightmapOpacity(opacity);
-    config.set('probe.heightmapOpacity', opacity);
-  };
-
-  const stateForRender = { ...state, isAgitated, heightmapOpacity };
+  const stateForRender = { ...state, isAgitated };
   const showDashboard = !capable.view3D && !showLoader;
   const showNotifications = !!state.notification.type;
 
   return (
-    <WidgetConfigProvider widgetId={widgetId}>
-      <Widget
-        aria-label="3D Visualizer widget"
-        borderless
-        position="absolute"
-        top={0}
-        right={0}
-        bottom={0}
-        left={0}
-        display="flex"
-        flexDirection="column"
+    <Widget
+      aria-label="3D Visualizer widget"
+      borderless
+      position="absolute"
+      top={0}
+      right={0}
+      bottom={0}
+      left={0}
+      display="flex"
+      flexDirection="column"
+    >
+      <Widget.Header flex="none" padding="5px 10px" fixed>
+        <PrimaryToolbar state={stateForRender} actions={actions} />
+      </Widget.Header>
+      <WorkflowControl
+        state={stateForRender}
+        actions={actions}
+        showHeightmap={showVisualizer && heightmapVisible}
+      />
+      <Widget.Content
+        backgroundColor="background.highest"
+        style={{
+          position: 'relative',
+          flex: '1 1 auto',
+          minHeight: 0,
+        }}
       >
-        <Widget.Header flex="none" padding="5px 10px" fixed>
-          <PrimaryToolbar state={stateForRender} actions={actions} />
-        </Widget.Header>
-        <WorkflowControl
-          state={stateForRender}
-          actions={actions}
-          showHeightmap={showVisualizer && heightmapVisible}
-          onHeightmapOpacityChange={changeHeightmapOpacity}
-        />
-        <Widget.Content
-          backgroundColor="background.highest"
-          style={{
-            position: 'relative',
-            flex: '1 1 auto',
-            minHeight: 0,
-          }}
-        >
-          {state.gcode.loading && <Loading />}
-          {state.gcode.rendering && <Rendering />}
-          {state.modal.name === MODAL_WATCH_DIRECTORY && (
-            <WatchDirectory state={stateForRender} actions={actions} />
-          )}
-          <Dashboard show={showDashboard} state={stateForRender} />
-          {engineAvailable && (
-            <Visualizer containerRef={containerRef} show={showVisualizer} />
-          )}
-          {(showVisualizer && state.gcode.displayName) && (
-            <GCodeName
-              name={state.gcode.name}
-              isProbeCompensationApplied={state.gcode.isProbeCompensationApplied}
-            />
-          )}
-          {showNotifications && (
-            <Notifications
-              show={showNotifications}
-              type={state.notification.type}
-              data={state.notification.data}
-              onDismiss={actions.dismissNotification}
-            />
-          )}
-        </Widget.Content>
-        {showVisualizer && (
-          <Widget.Footer flex="none" padding="5px 10px">
-            <SecondaryToolbar
-              is3DView={capable.view3D && isReady}
-              cameraMode={state.cameraMode}
-              cameraPosition={state.cameraPosition}
-              camera={actions.camera}
-            />
-          </Widget.Footer>
+        {state.gcode.loading && <Loading />}
+        {state.gcode.rendering && <Rendering />}
+        {state.modal.name === MODAL_WATCH_DIRECTORY && (
+          <WatchDirectory state={stateForRender} actions={actions} />
         )}
-      </Widget>
+        <Dashboard show={showDashboard} state={stateForRender} />
+        {engineAvailable && (
+          <Visualizer containerRef={containerRef} show={showVisualizer} />
+        )}
+        {(showVisualizer && state.gcode.displayName) && (
+          <GCodeName
+            name={state.gcode.name}
+            isProbeCompensationApplied={state.gcode.isProbeCompensationApplied}
+          />
+        )}
+        {showNotifications && (
+          <Notifications
+            show={showNotifications}
+            type={state.notification.type}
+            data={state.notification.data}
+            onDismiss={actions.dismissNotification}
+          />
+        )}
+      </Widget.Content>
+      {showVisualizer && (
+        <Widget.Footer flex="none" padding="5px 10px">
+          <SecondaryToolbar
+            is3DView={capable.view3D && isReady}
+            cameraMode={state.cameraMode}
+            cameraPosition={state.cameraPosition}
+            camera={actions.camera}
+          />
+        </Widget.Footer>
+      )}
+    </Widget>
+  );
+}
+
+function VisualizerWidgetWithConfig({ widgetId }) {
+  return (
+    <WidgetConfigProvider widgetId={widgetId}>
+      <VisualizerWidget widgetId={widgetId} />
     </WidgetConfigProvider>
   );
 }
 
-export default VisualizerWidget;
+export default VisualizerWidgetWithConfig;

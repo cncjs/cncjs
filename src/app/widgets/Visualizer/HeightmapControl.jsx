@@ -1,11 +1,11 @@
 import { Box, Flex, Menu, MenuButton, MenuContent } from '@tonic-ui/react';
 import React, { useEffect, useRef, useState } from 'react';
 import i18n from '@app/lib/i18n';
+import useWidgetConfig from '@app/widgets/shared/useWidgetConfig';
 
-/**
- * @param {{opacity: number, onChange: (opacity: number) => void}} props
- */
-function HeightmapControl({ opacity, onChange }) {
+function HeightmapControl() {
+  const config = useWidgetConfig();
+  const opacity = config.get('probe.heightmapOpacity', 50);
   const [open, setOpen] = useState(false);
   const trigger = useRef(null);
 
@@ -25,7 +25,7 @@ function HeightmapControl({ opacity, onChange }) {
   }, [open]);
 
   const handleOpacityChange = (event) => {
-    onChange(event.currentTarget.valueAsNumber);
+    config.set('probe.heightmapOpacity', event.currentTarget.valueAsNumber);
   };
 
   return (

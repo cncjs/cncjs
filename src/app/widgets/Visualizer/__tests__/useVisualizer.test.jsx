@@ -207,9 +207,9 @@ describe('useVisualizer', () => {
     expect(windowAddEventListener).toHaveBeenCalledWith('resize', expect.any(Function));
 
     const configListener = config.on.mock.calls[0][1];
-    config.get.mockReturnValue({ id: 'profile-b' });
+    config.get.mockImplementation((path, defaultValue) => (path === 'workspace.machineProfile' ? { id: 'profile-b' } : defaultValue));
     act(() => configListener());
-    expect(mockEngine.update).toHaveBeenCalledWith({ machineProfile: { id: 'profile-b' } });
+    expect(mockEngine.update).toHaveBeenCalledWith({ heightmapOpacity: 50, machineProfile: { id: 'profile-b' } });
 
     act(() => {
       pubsubSubscriptions.find(item => item.eventName === 'resize').listener();

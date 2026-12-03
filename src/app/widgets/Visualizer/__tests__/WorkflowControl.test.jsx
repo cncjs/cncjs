@@ -315,7 +315,7 @@ describe('WorkflowControl command acceptance', () => {
           .filter(([eventName]) => eventName === 'change')
           .forEach(([, listener]) => listener());
       });
-      expect(mockVisualizerEngine.update).toHaveBeenCalledWith({ machineProfile: mockMachineProfile });
+      expect(mockVisualizerEngine.update).toHaveBeenCalledWith({ heightmapOpacity: 50, machineProfile: mockMachineProfile });
       act(() => pubsub.publishSync('resize'));
       act(() => window.dispatchEvent(new Event('resize')));
       act(() => jest.advanceTimersByTime(32));

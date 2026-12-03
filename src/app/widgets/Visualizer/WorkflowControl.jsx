@@ -40,9 +40,9 @@ import {
 } from './constants';
 
 /**
- * @param {{ state?: object, actions?: object, showHeightmap?: boolean, onHeightmapOpacityChange?: Function }} props
+ * @param {{ state?: object, actions?: object, showHeightmap?: boolean }} props
  */
-function WorkflowControl({ state = {}, actions = {}, showHeightmap = false, onHeightmapOpacityChange }) {
+function WorkflowControl({ state = {}, actions = {}, showHeightmap = false }) {
   const fileInputRef = useRef(null);
   const { connected = false, gcode = {}, workflow = {} } = state;
   const canClick = Boolean(connected);
@@ -220,7 +220,7 @@ function WorkflowControl({ state = {}, actions = {}, showHeightmap = false, onHe
           </Button>
         </ButtonGroup>
         {showHeightmap && (
-          <HeightmapControl opacity={state.heightmapOpacity} onChange={onHeightmapOpacityChange} />
+          <HeightmapControl />
         )}
       </Flex>
     </Box>
