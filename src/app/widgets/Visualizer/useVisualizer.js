@@ -18,6 +18,7 @@ const readMachineProfile = () => config.get('workspace.machineProfile');
  *   probe: object,
  *   containerRef: (node: HTMLElement | null) => void,
  *   isReady: boolean,
+ *   resize: () => void,
  * }}
  */
 function useVisualizer({ onError, viewState = {} } = {}) {
@@ -45,8 +46,13 @@ function useVisualizer({ onError, viewState = {} } = {}) {
     return engine[method](...args);
   }, []);
 
-  const hideProbe = useCallback(() => callEngine('hideProbe'), [callEngine]);
-  const probe = useMemo(() => ({ heightmapVisible, hide: hideProbe }), [heightmapVisible, hideProbe]);
+  const resize = useCallback(() => callEngine('resize'), [callEngine]);
+  const probeActions = useMemo(() => ({
+    show: data => callEngine('showProbe', data),
+    update: data => callEngine('updateProbe', data),
+    hide: () => callEngine('hideProbe'),
+  }), [callEngine]);
+  const probe = useMemo(() => ({ heightmapVisible, ...probeActions }), [heightmapVisible, probeActions]);
   const gcode = useMemo(() => ({
     load: document => callEngine('load', document),
     unload: () => callEngine('unload'),
@@ -123,31 +129,31 @@ function useVisualizer({ onError, viewState = {} } = {}) {
         });
       }
     };
-    const resize = _throttle(() => {
+    const resizeOnWindowChange = _throttle(() => {
       if (engineRef.current) {
         engineRef.current.resize();
       }
     }, 32);
 
     const subscriptions = [
-      pubsub.subscribe('resize', () => callEngine('resize')),
-      pubsub.subscribe('autolevel:showProbeVisualization', (_message, data) => callEngine('showProbe', data)),
-      pubsub.subscribe('autolevel:hideProbeVisualization', () => callEngine('hideProbe')),
-      pubsub.subscribe('autolevel:updateProbeVisualization', (_message, data) => callEngine('updateProbe', data)),
+      pubsub.subscribe('resize', resize),
+      pubsub.subscribe('autolevel:showProbeVisualization', (_message, data) => probeActions.show(data)),
+      pubsub.subscribe('autolevel:hideProbeVisualization', probeActions.hide),
+      pubsub.subscribe('autolevel:updateProbeVisualization', (_message, data) => probeActions.update(data)),
     ];
 
     config.on('change', onConfigChange);
-    window.addEventListener('resize', resize);
+    window.addEventListener('resize', resizeOnWindowChange);
 
     return () => {
       config.removeListener('change', onConfigChange);
       subscriptions.forEach(token => pubsub.unsubscribe(token));
-      window.removeEventListener('resize', resize);
-      resize.cancel();
+      window.removeEventListener('resize', resizeOnWindowChange);
+      resizeOnWindowChange.cancel();
     };
-  }, [callEngine, readHeightmapOpacity]);
+  }, [probeActions, readHeightmapOpacity, resize]);
 
-  return { containerRef, isReady, camera, gcode, probe };
+  return { containerRef, isReady, resize, camera, gcode, probe };
 }
 
 export default useVisualizer;

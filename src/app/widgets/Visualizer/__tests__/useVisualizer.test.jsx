@@ -32,6 +32,7 @@ const mockEngine = {
   toTopView: jest.fn(),
   unload: jest.fn(),
   update: jest.fn(),
+  updateProbe: jest.fn(),
   zoomFit: jest.fn(),
   zoomIn: jest.fn(),
   zoomOut: jest.fn(),
@@ -197,10 +198,14 @@ describe('useVisualizer', () => {
   test('tracks heightmap visibility and resets it when the engine host is replaced', () => {
     const { rerender } = render(<Harness />);
     const reportVisibility = createVisualizerEngine.mock.calls[0][0].onHeightmapVisibilityChange;
+    const { show, update, hide } = latestHook.probe;
+    const subscriptionCount = pubsub.subscribe.mock.calls.length;
 
     expect(latestHook.probe.heightmapVisible).toBe(false);
     act(() => reportVisibility(true));
     expect(latestHook.probe.heightmapVisible).toBe(true);
+    expect(latestHook.probe).toEqual({ heightmapVisible: true, show, update, hide });
+    expect(pubsub.subscribe).toHaveBeenCalledTimes(subscriptionCount);
     act(() => reportVisibility(false));
     expect(latestHook.probe.heightmapVisible).toBe(false);
     act(() => reportVisibility(true));
@@ -353,12 +358,23 @@ describe('useVisualizer', () => {
     }
 
     const { getByRole } = render(<StatefulHarness />);
-    const { camera, gcode, probe } = latestHook;
+    const { camera, gcode, probe, resize } = latestHook;
     act(() => getByRole('button', { name: 'update' }).click());
 
     expect(latestHook.camera).toBe(camera);
     expect(latestHook.gcode).toBe(gcode);
     expect(latestHook.probe.hide).toBe(probe.hide);
+    expect(latestHook.probe.show).toBe(probe.show);
+    expect(latestHook.probe.update).toBe(probe.update);
+    expect(latestHook.resize).toBe(resize);
+    latestHook.resize();
+    latestHook.probe.show({ probeData: [] });
+    latestHook.probe.update({ config: {} });
+    latestHook.probe.hide();
+    expect(mockEngine.resize).toHaveBeenCalledTimes(1);
+    expect(mockEngine.showProbe).toHaveBeenCalledWith({ probeData: [] });
+    expect(mockEngine.updateProbe).toHaveBeenCalledWith({ config: {} });
+    expect(mockEngine.hideProbe).toHaveBeenCalledTimes(1);
     latestHook.camera.zoomIn(0.2);
     expect(mockEngine.zoomIn).toHaveBeenCalledWith(0.2);
   });
