@@ -326,7 +326,6 @@ function VisualizerWidget({ widgetId }) {
   const visualizerColors = useMemo(() => getVisualizerColors(theme), [theme]);
   const config = useMemo(() => new WidgetConfig(widgetId), [widgetId]);
   const [state, setState] = useState(() => getInitialState(config));
-  const [heightmapVisible, setHeightmapVisible] = useState(false);
   const stateRef = useRef(state);
   const isReadyRef = useRef(false);
   const pendingLoadRef = useRef(null);
@@ -366,9 +365,8 @@ function VisualizerWidget({ widgetId }) {
   const onVisualizerError = useCallback(error => {
     log.error('[Visualizer] Asset loading failed:', error);
   }, []);
-  const { actions: visualizerActions, containerRef, isReady } = useVisualizer({
+  const { actions: visualizerActions, containerRef, isReady, heightmapVisible } = useVisualizer({
     onError: onVisualizerError,
-    onHeightmapVisibilityChange: setHeightmapVisible,
     viewState,
   });
   isReadyRef.current = isReady;

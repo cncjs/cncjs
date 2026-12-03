@@ -194,6 +194,26 @@ describe('useVisualizer', () => {
     expect(mockEngine.dispose).toHaveBeenCalledTimes(1);
   });
 
+  test('tracks heightmap visibility and resets it when the engine host is replaced', () => {
+    const { rerender } = render(<Harness />);
+    const reportVisibility = createVisualizerEngine.mock.calls[0][0].onHeightmapVisibilityChange;
+
+    expect(latestHook.heightmapVisible).toBe(false);
+    act(() => reportVisibility(true));
+    expect(latestHook.heightmapVisible).toBe(true);
+    act(() => reportVisibility(false));
+    expect(latestHook.heightmapVisible).toBe(false);
+    act(() => reportVisibility(true));
+
+    rerender(<Harness mount={false} />);
+    expect(latestHook.heightmapVisible).toBe(false);
+    rerender(<Harness />);
+    expect(createVisualizerEngine).toHaveBeenCalledTimes(2);
+    expect(latestHook.heightmapVisible).toBe(false);
+    act(() => createVisualizerEngine.mock.calls[1][0].onHeightmapVisibilityChange(true));
+    expect(latestHook.heightmapVisible).toBe(true);
+  });
+
   test('subscribes to the profile and four visualizer events, then pairs every cleanup', () => {
     const { unmount } = render(<Harness />);
 

@@ -10,20 +10,21 @@ const readMachineProfile = () => config.get('workspace.machineProfile');
 /**
  * @param {{
  *   onError?: (error: Error) => void,
- *   onHeightmapVisibilityChange?: (visible: boolean) => void,
  *   viewState?: object,
  * }} options
  * @returns {{
  *   actions: object,
  *   containerRef: (node: HTMLElement | null) => void,
  *   isReady: boolean,
+ *   heightmapVisible: boolean,
  * }}
  */
-function useVisualizer({ onError, onHeightmapVisibilityChange, viewState = {} } = {}) {
+function useVisualizer({ onError, viewState = {} } = {}) {
   const widgetId = useContext(WidgetConfigContext);
   const readHeightmapOpacity = useCallback(() => config.get(['widgets', widgetId, 'probe', 'heightmapOpacity'], 50), [widgetId]);
   const [container, setContainer] = useState(null);
   const [isReady, setIsReady] = useState(false);
+  const [heightmapVisible, setHeightmapVisible] = useState(false);
   const engineRef = useRef(null);
   const onErrorRef = useRef(onError);
   const viewStateRef = useRef(viewState);
@@ -75,7 +76,7 @@ function useVisualizer({ onError, onHeightmapVisibilityChange, viewState = {} } 
     try {
       engine = createVisualizerEngine({
         container,
-        onHeightmapVisibilityChange,
+        onHeightmapVisibilityChange: setHeightmapVisible,
         onError: error => {
           if (typeof onErrorRef.current === 'function') {
             onErrorRef.current(error);
@@ -101,12 +102,13 @@ function useVisualizer({ onError, onHeightmapVisibilityChange, viewState = {} } 
       if (engineRef.current === engine) {
         engineRef.current = null;
         setIsReady(false);
+        setHeightmapVisible(false);
       }
       if (engine && typeof engine.dispose === 'function') {
         engine.dispose();
       }
     };
-  }, [container, onHeightmapVisibilityChange, readHeightmapOpacity]);
+  }, [container, readHeightmapOpacity]);
 
   useEffect(() => {
     if (engineRef.current) {
@@ -150,7 +152,7 @@ function useVisualizer({ onError, onHeightmapVisibilityChange, viewState = {} } 
     };
   }, [actions, readHeightmapOpacity]);
 
-  return { containerRef, isReady, actions };
+  return { containerRef, isReady, heightmapVisible, actions };
 }
 
 export default useVisualizer;
