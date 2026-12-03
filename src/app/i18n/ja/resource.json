@@ -748,7 +748,7 @@
   "A single probe test will be performed at the current XY position.": "現在のXY位置で単一のプローブテストが実行されます。",
   "Start Test Probe": "プローブテスト開始",
   "Workpiece": "ワーク",
-  "Probe Compensation Applied": "プローブ補正適用済み",
+  "Probe compensation applied": "プローブ補正適用済み",
   "Probe the work surface to generate Z-axis height compensation data for your G-code.": "ワーク表面をプローブして、GコードのZ軸高さ補正データを生成します。",
   "Clearance Z must be above Start Z": "クリアランスZは開始Zより上に設定する必要があります",
   "Set up the probe area and probe the work surface to generate height compensation data.": "プローブ領域を設定し、ワーク表面をプローブして高さ補正データを生成します。",
@@ -874,5 +874,8 @@
   "Enter a command": "コマンドを入力",
   "Send": "送信",
   "Hide command input": "コマンド入力を隠す",
-  "Show command input": "コマンド入力を表示"
+  "Show command input": "コマンド入力を表示",
+  "Heightmap opacity": "ハイトマップの不透明度",
+  "Lower the opacity to see the toolpath more clearly. The Z-offset labels remain visible.": "不透明度を下げると、ツールパスが見やすくなります。Zオフセットのラベルは引き続き表示されます。",
+  "Heightmap opacity: {{opacity}}%": "ハイトマップの不透明度：{{opacity}}%"
 }

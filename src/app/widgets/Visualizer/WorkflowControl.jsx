@@ -34,14 +34,15 @@ import {
   WORKFLOW_STATE_PAUSED,
   WORKFLOW_STATE_RUNNING,
 } from '@app/constants/workflow';
+import HeightmapControl from './HeightmapControl';
 import {
   MODAL_WATCH_DIRECTORY,
 } from './constants';
 
 /**
- * @param {{ state?: object, actions?: object }} props
+ * @param {{ state?: object, actions?: object, showHeightmap?: boolean }} props
  */
-function WorkflowControl({ state = {}, actions = {} }) {
+function WorkflowControl({ state = {}, actions = {}, showHeightmap = false }) {
   const fileInputRef = useRef(null);
   const { connected = false, gcode = {}, workflow = {} } = state;
   const canClick = Boolean(connected);
@@ -218,6 +219,9 @@ function WorkflowControl({ state = {}, actions = {} }) {
             <CloseIcon aria-hidden="true" size="1em" />
           </Button>
         </ButtonGroup>
+        {showHeightmap && (
+          <HeightmapControl />
+        )}
       </Flex>
     </Box>
   );

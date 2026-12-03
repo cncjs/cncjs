@@ -27,6 +27,7 @@ class ProbeVisualization {
       scanPattern = 'raster',
       scanDirection = 'x',
       interactable = false, // Whether dragging/resizing is enabled
+      heightmapOpacity = 1, // 0 to 1: scales the heightmap so the toolpath under it can be seen
     } = config;
 
     // Store config for later updates
@@ -43,6 +44,7 @@ class ProbeVisualization {
       scanPattern,
       scanDirection,
       interactable,
+      heightmapOpacity,
     };
 
     // Calculate text sizes based on units
@@ -57,6 +59,7 @@ class ProbeVisualization {
     this.pathStartLabel = null;
     this.pathEndLabel = null;
     this.pathEndpointsValid = false;
+    this.surface = null;
 
     // Interaction state (for drag/resize)
     this.camera = camera;
@@ -231,6 +234,8 @@ class ProbeVisualization {
     });
     const sphere = new THREE.Mesh(geometry, material);
     sphere.position.set(x, y, z);
+    sphere.userData.heightmap = { baseOpacity: 0.9, transparent: false };
+    this.applyHeightmapOpacity(sphere);
     this.group.add(sphere);
   }
 
@@ -258,7 +263,38 @@ class ProbeVisualization {
     });
     // Position label higher above the probe point for better visibility
     textSprite.position.set(x + 2, y + 1, z + 3);
+    // The height values stay readable however see-through the heightmap is set
+    textSprite.userData.heightmap = { baseOpacity: 1.0, transparent: true, minFactor: 0.5 };
+    this.applyHeightmapOpacity(textSprite);
     this.group.add(textSprite);
+  }
+
+  // Scale one heightmap object (surface, probe point or height label) by config.heightmapOpacity.
+  // Below 1 it stops writing depth, so the toolpath under the heightmap is drawn instead of hidden.
+  applyHeightmapOpacity(object) {
+    const { baseOpacity, transparent, minFactor = 0 } = object.userData.heightmap;
+    const value = Number(this.config.heightmapOpacity);
+    const factor = Math.max(minFactor, Number.isFinite(value) ? Math.min(1, Math.max(0, value)) : 1);
+    object.traverse((child) => {
+      if (!child.material) {
+        return;
+      }
+      child.material.opacity = baseOpacity * factor;
+      child.material.transparent = transparent || factor < 1;
+      child.material.depthWrite = factor >= 1;
+      child.material.needsUpdate = true;
+    });
+  }
+
+  // Change how see-through the heightmap is (0 to 1) without redrawing it.
+  setHeightmapOpacity(heightmapOpacity) {
+    const value = Number(heightmapOpacity);
+    this.config.heightmapOpacity = Number.isFinite(value) ? Math.min(1, Math.max(0, value)) : 1;
+    this.group.children.forEach((child) => {
+      if (child.userData && child.userData.heightmap) {
+        this.applyHeightmapOpacity(child);
+      }
+    });
   }
 
   drawProbeSurface(probeData, minZ, maxZ, zRange, startX, endX, startY, endY) {
@@ -346,7 +382,8 @@ class ProbeVisualization {
     }
 
     if (geometry.faces.length === 0) {
-      return; // No faces created
+      geometry.dispose();
+      return;
     }
 
     geometry.computeFaceNormals();
@@ -360,6 +397,9 @@ class ProbeVisualization {
     });
 
     const mesh = new THREE.Mesh(geometry, material);
+    mesh.userData.heightmap = { baseOpacity: 0.7, transparent: true };
+    this.applyHeightmapOpacity(mesh);
+    this.surface = mesh;
     this.group.add(mesh);
   }
 
@@ -465,6 +505,7 @@ class ProbeVisualization {
         obj.material.dispose();
       }
     });
+    this.surface = null;
 
     // Redraw probe points and surface if we have data
     if (probeData && probeData.length > 0) {

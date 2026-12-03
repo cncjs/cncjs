@@ -27,7 +27,9 @@ const mockActions = {
   hideProbe: jest.fn(),
 };
 const mockUseVisualizer = jest.fn(() => ({
-  actions: mockActions,
+  camera: mockActions,
+  gcode: mockActions,
+  probe: { heightmapVisible: false, hide: mockActions.hideProbe },
   containerRef: jest.fn(),
   isReady: true,
 }));
@@ -102,7 +104,9 @@ describe('VisualizerWidget G-code loading characterization', () => {
     model = parser;
     mockLoad.mockReturnValue({ bbox: getBoundingBox(object) });
     mockUseVisualizer.mockReturnValue({
-      actions: mockActions,
+      camera: mockActions,
+      gcode: mockActions,
+      probe: { heightmapVisible: false, hide: mockActions.hideProbe },
       containerRef: jest.fn(),
       isReady: true,
     });

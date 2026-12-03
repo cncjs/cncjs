@@ -1,4 +1,5 @@
 import _get from 'lodash/get';
+import { CONTROLLER_COMMAND_SENDER_LOAD } from '../controllers/constants';
 import controllers from '../store/controllers';
 import {
   ERR_BAD_REQUEST,
@@ -16,7 +17,8 @@ const api = {
       return;
     }
 
-    if (!meta) {
+    const content = meta?.content ?? meta?.gcode;
+    if (typeof content !== 'string' || !content) {
       res.status(ERR_BAD_REQUEST).send({
         msg: 'Malformed metadata.',
       });
@@ -32,7 +34,7 @@ const api = {
     }
 
     // Load G-code
-    controller.command('sender:load', meta, context, (err, state) => {
+    controller.command(CONTROLLER_COMMAND_SENDER_LOAD, { ...meta, content }, context, (err, state) => {
       if (err) {
         res.status(ERR_INTERNAL_SERVER_ERROR).send({
           msg: `Failed to load the file: ${err}`,

@@ -751,7 +751,7 @@
   "A single probe test will be performed at the current XY position.": "An der aktuellen XY-Position wird ein einzelner Tastertest durchgeführt.",
   "Start Test Probe": "Tastertest starten",
   "Workpiece": "Werkstück",
-  "Probe Compensation Applied": "Taster-Kompensation angewendet",
+  "Probe compensation applied": "Taster-Kompensation angewendet",
   "Probe the work surface to generate Z-axis height compensation data for your G-code.": "Tasten Sie die Werkstückoberfläche ab, um Z-Achsen-Höhenkompensationsdaten für Ihren G-Code zu erzeugen.",
   "Clearance Z must be above Start Z": "Freifahrhöhe Z muss über der Start-Z-Position liegen",
   "Set up the probe area and probe the work surface to generate height compensation data.": "Richten Sie den Tastbereich ein und tasten Sie die Werkstückoberfläche ab, um Höhenkompensationsdaten zu erzeugen.",
@@ -877,5 +877,8 @@
   "Enter a command": "Befehl eingeben",
   "Send": "Senden",
   "Hide command input": "Befehlseingabe ausblenden",
-  "Show command input": "Befehlseingabe einblenden"
+  "Show command input": "Befehlseingabe einblenden",
+  "Heightmap opacity": "Deckkraft der Höhenkarte",
+  "Lower the opacity to see the toolpath more clearly. The Z-offset labels remain visible.": "Verringern Sie die Deckkraft, damit der Werkzeugweg besser sichtbar ist. Die Beschriftungen der Z-Abweichungen bleiben sichtbar.",
+  "Heightmap opacity: {{opacity}}%": "Deckkraft der Höhenkarte: {{opacity}} %"
 }

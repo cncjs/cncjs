@@ -28,7 +28,9 @@ const mockActions = {
   hideProbe: jest.fn(),
 };
 const mockUseVisualizer = jest.fn(() => ({
-  actions: mockActions,
+  camera: mockActions,
+  gcode: mockActions,
+  probe: { heightmapVisible: false, hide: mockActions.hideProbe },
   containerRef: jest.fn(),
   isReady: true,
 }));
@@ -115,7 +117,9 @@ describe('VisualizerWidget G-code loading', () => {
       return defaultValue;
     });
     mockUseVisualizer.mockReturnValue({
-      actions: mockActions,
+      camera: mockActions,
+      gcode: mockActions,
+      probe: { heightmapVisible: false, hide: mockActions.hideProbe },
       containerRef: jest.fn(),
       isReady: true,
     });
@@ -147,7 +151,9 @@ describe('VisualizerWidget G-code loading', () => {
 
   test('consumes only the latest pending document once the visualizer is ready', () => {
     mockUseVisualizer.mockReturnValue({
-      actions: mockActions,
+      camera: mockActions,
+      gcode: mockActions,
+      probe: { heightmapVisible: false, hide: mockActions.hideProbe },
       containerRef: jest.fn(),
       isReady: false,
     });
@@ -160,7 +166,9 @@ describe('VisualizerWidget G-code loading', () => {
 
     expect(mockLoad).not.toHaveBeenCalled();
     mockUseVisualizer.mockReturnValue({
-      actions: mockActions,
+      camera: mockActions,
+      gcode: mockActions,
+      probe: { heightmapVisible: false, hide: mockActions.hideProbe },
       containerRef: jest.fn(),
       isReady: true,
     });
@@ -176,7 +184,9 @@ describe('VisualizerWidget G-code loading', () => {
 
   test('clears a pending document when unload arrives before readiness', () => {
     mockUseVisualizer.mockReturnValue({
-      actions: mockActions,
+      camera: mockActions,
+      gcode: mockActions,
+      probe: { heightmapVisible: false, hide: mockActions.hideProbe },
       containerRef: jest.fn(),
       isReady: false,
     });
@@ -188,7 +198,9 @@ describe('VisualizerWidget G-code loading', () => {
     });
 
     mockUseVisualizer.mockReturnValue({
-      actions: mockActions,
+      camera: mockActions,
+      gcode: mockActions,
+      probe: { heightmapVisible: false, hide: mockActions.hideProbe },
       containerRef: jest.fn(),
       isReady: true,
     });
@@ -290,7 +302,9 @@ describe('VisualizerWidget G-code loading', () => {
 
   test('hides camera actions until the visualizer engine is ready', () => {
     mockUseVisualizer.mockReturnValue({
-      actions: mockActions,
+      camera: mockActions,
+      gcode: mockActions,
+      probe: { heightmapVisible: false, hide: mockActions.hideProbe },
       containerRef: jest.fn(),
       isReady: false,
     });
@@ -299,7 +313,9 @@ describe('VisualizerWidget G-code loading', () => {
     expect(screen.queryByRole('button', { name: 'Top View' })).not.toBeInTheDocument();
 
     mockUseVisualizer.mockReturnValue({
-      actions: mockActions,
+      camera: mockActions,
+      gcode: mockActions,
+      probe: { heightmapVisible: false, hide: mockActions.hideProbe },
       containerRef: jest.fn(),
       isReady: true,
     });

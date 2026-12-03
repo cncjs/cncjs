@@ -1,25 +1,63 @@
 import _throttle from 'lodash/throttle';
 import pubsub from 'pubsub-js';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import config from '@app/store/config';
+import { WidgetConfigContext } from '@app/widgets/shared/context';
 import { createVisualizerEngine } from './VisualizerEngine';
 
 const readMachineProfile = () => config.get('workspace.machineProfile');
 
 /**
- * @param {{
- *   onError?: (error: Error) => void,
- *   viewState?: object,
- * }} options
- * @returns {{
- *   actions: object,
- *   containerRef: (node: HTMLElement | null) => void,
- *   isReady: boolean,
- * }}
+ * Engine controls. Calls made before readiness or after disposal are no-ops
+ * and return undefined. Engine operation errors propagate to the caller.
+ *
+ * @typedef {object} VisualizerControls
+ * @property {(node: HTMLElement|null) => void} containerRef Attach to the engine host.
+ * @property {boolean} isReady True while an engine is attached to the host.
+ * @property {() => void} resize Recalculate the canvas and camera for the host size.
+ * @property {object} camera Camera controls.
+ * @property {() => void} camera.lookAtCenter Reset controls and restore the selected camera view.
+ * @property {() => void} camera.panDown Pan down by the configured pan speed.
+ * @property {() => void} camera.panLeft Pan left by the configured pan speed.
+ * @property {() => void} camera.panRight Pan right by the configured pan speed.
+ * @property {() => void} camera.panUp Pan up by the configured pan speed.
+ * @property {() => void} camera.zoomFit Fit the camera to the current viewport.
+ * @property {(delta?: number) => void} camera.zoomIn Zoom in by a dimensionless delta
+ *   (default 0.1), scaled by the controls' zoom speed.
+ * @property {(delta?: number) => void} camera.zoomOut Zoom out by a dimensionless delta
+ *   (default 0.1), scaled by the controls' zoom speed.
+ * @property {object} gcode G-code rendering controls.
+ * @property {(document: {name: string, content: string}) => ({bbox: object}|undefined)}
+ *   gcode.load Render the supplied G-code and return its bounding box.
+ * @property {() => void} gcode.unload Remove the rendered G-code.
+ * @property {object} probe Probe overlay controls.
+ * @property {boolean} probe.heightmapVisible True when the overlay is visible and has a surface.
+ * @property {(data?: {probeData?: Array<object>, config?: object}) => void} probe.show
+ *   Show the overlay with the supplied points and configuration. An explicit empty probeData array
+ *   clears old points and the surface; omitting probeData leaves them unchanged.
+ * @property {(data?: {probeData?: Array<object>, config?: object}) => void} probe.update
+ *   Update the overlay without changing its visibility. Empty or omitted probeData leaves points unchanged.
+ * @property {() => void} probe.hide Synchronously hide the overlay without clearing its data.
+ *   On disconnect the widget calls hide before unloading G-code.
+ */
+
+/**
+ * Manage a Visualizer engine for a host element and its widget configuration.
+ *
+ * @param {object} [options]
+ * @param {(error: Error) => void} [options.onError] Receives engine creation and asset-loading errors.
+ * @param {object} [options.viewState={}] Current display state, including show, colorMode,
+ *   visualizerColors, cameraPosition, cameraMode, projection, units, objects,
+ *   machinePosition, workPosition, isAgitated and sent (the G-code frame index).
+ *   The widget configuration supplies heightmap opacity as a percentage from 0 to 100.
+ * @returns {VisualizerControls} Engine controls.
  */
 function useVisualizer({ onError, viewState = {} } = {}) {
+  const widgetId = useContext(WidgetConfigContext);
+  const readHeightmapOpacity = useCallback(() => config.get(['widgets', widgetId, 'probe', 'heightmapOpacity'], 50), [widgetId]);
   const [container, setContainer] = useState(null);
   const [isReady, setIsReady] = useState(false);
+  const [heightmapVisible, setHeightmapVisible] = useState(false);
   const engineRef = useRef(null);
   const onErrorRef = useRef(onError);
   const viewStateRef = useRef(viewState);
@@ -39,24 +77,23 @@ function useVisualizer({ onError, viewState = {} } = {}) {
     return engine[method](...args);
   }, []);
 
-  const actions = useMemo(() => ({
-    hideProbe: () => callEngine('hideProbe'),
+  const resize = useCallback(() => callEngine('resize'), [callEngine]);
+  const probeActions = useMemo(() => ({
+    show: data => callEngine('showProbe', data),
+    update: data => callEngine('updateProbe', data),
+    hide: () => callEngine('hideProbe'),
+  }), [callEngine]);
+  const probe = useMemo(() => ({ heightmapVisible, ...probeActions }), [heightmapVisible, probeActions]);
+  const gcode = useMemo(() => ({
     load: document => callEngine('load', document),
+    unload: () => callEngine('unload'),
+  }), [callEngine]);
+  const camera = useMemo(() => ({
     lookAtCenter: () => callEngine('lookAtCenter'),
     panDown: () => callEngine('panDown'),
     panLeft: () => callEngine('panLeft'),
     panRight: () => callEngine('panRight'),
     panUp: () => callEngine('panUp'),
-    resize: () => callEngine('resize'),
-    showProbe: data => callEngine('showProbe', data),
-    to3DView: () => callEngine('to3DView'),
-    toFrontView: () => callEngine('toFrontView'),
-    toLeftSideView: () => callEngine('toLeftSideView'),
-    toRightSideView: () => callEngine('toRightSideView'),
-    toTopView: () => callEngine('toTopView'),
-    unload: () => callEngine('unload'),
-    update: nextViewState => callEngine('update', nextViewState),
-    updateProbe: data => callEngine('updateProbe', data),
     zoomFit: () => callEngine('zoomFit'),
     zoomIn: delta => callEngine('zoomIn', delta),
     zoomOut: delta => callEngine('zoomOut', delta),
@@ -71,6 +108,7 @@ function useVisualizer({ onError, viewState = {} } = {}) {
     try {
       engine = createVisualizerEngine({
         container,
+        onHeightmapVisibilityChange: setHeightmapVisible,
         onError: error => {
           if (typeof onErrorRef.current === 'function') {
             onErrorRef.current(error);
@@ -78,6 +116,7 @@ function useVisualizer({ onError, viewState = {} } = {}) {
         },
         viewState: {
           ...viewStateRef.current,
+          heightmapOpacity: readHeightmapOpacity(),
           machineProfile: readMachineProfile(),
         },
       });
@@ -95,12 +134,13 @@ function useVisualizer({ onError, viewState = {} } = {}) {
       if (engineRef.current === engine) {
         engineRef.current = null;
         setIsReady(false);
+        setHeightmapVisible(false);
       }
       if (engine && typeof engine.dispose === 'function') {
         engine.dispose();
       }
     };
-  }, [container]);
+  }, [container, readHeightmapOpacity]);
 
   useEffect(() => {
     if (engineRef.current) {
@@ -114,34 +154,37 @@ function useVisualizer({ onError, viewState = {} } = {}) {
   useEffect(() => {
     const onConfigChange = () => {
       if (engineRef.current) {
-        engineRef.current.update({ machineProfile: readMachineProfile() });
+        engineRef.current.update({
+          heightmapOpacity: readHeightmapOpacity(),
+          machineProfile: readMachineProfile(),
+        });
       }
     };
-    const resize = _throttle(() => {
+    const resizeOnWindowChange = _throttle(() => {
       if (engineRef.current) {
         engineRef.current.resize();
       }
     }, 32);
 
     const subscriptions = [
-      pubsub.subscribe('resize', () => actions.resize()),
-      pubsub.subscribe('autolevel:showProbeVisualization', (_message, data) => actions.showProbe(data)),
-      pubsub.subscribe('autolevel:hideProbeVisualization', () => actions.hideProbe()),
-      pubsub.subscribe('autolevel:updateProbeVisualization', (_message, data) => actions.updateProbe(data)),
+      pubsub.subscribe('resize', resize),
+      pubsub.subscribe('autolevel:showProbeVisualization', (_message, data) => probeActions.show(data)),
+      pubsub.subscribe('autolevel:hideProbeVisualization', probeActions.hide),
+      pubsub.subscribe('autolevel:updateProbeVisualization', (_message, data) => probeActions.update(data)),
     ];
 
     config.on('change', onConfigChange);
-    window.addEventListener('resize', resize);
+    window.addEventListener('resize', resizeOnWindowChange);
 
     return () => {
       config.removeListener('change', onConfigChange);
       subscriptions.forEach(token => pubsub.unsubscribe(token));
-      window.removeEventListener('resize', resize);
-      resize.cancel();
+      window.removeEventListener('resize', resizeOnWindowChange);
+      resizeOnWindowChange.cancel();
     };
-  }, [actions]);
+  }, [probeActions, readHeightmapOpacity, resize]);
 
-  return { containerRef, isReady, actions };
+  return { containerRef, isReady, resize, camera, gcode, probe };
 }
 
 export default useVisualizer;

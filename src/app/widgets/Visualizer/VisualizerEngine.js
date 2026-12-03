@@ -90,6 +90,7 @@ const normalizeObjects = objects => ({
 
 const normalizeViewState = (viewState = {}) => ({
   show: viewState.show !== false,
+  heightmapOpacity: viewState.heightmapOpacity ?? 50,
   colorMode: viewState.colorMode === 'dark' ? 'dark' : 'light',
   visualizerColors: viewState.visualizerColors || getDefaultVisualizerColors(viewState.colorMode === 'dark' ? 'dark' : 'light'),
   cameraPosition: viewState.cameraPosition,
@@ -111,8 +112,9 @@ const emptyViewState = () => normalizeViewState({
 });
 
 class VisualizerEngine {
-  constructor({ container, viewState, onError } = {}) {
+  constructor({ container, viewState, onError, onHeightmapVisibilityChange } = {}) {
     this.container = container;
+    this.onHeightmapVisibilityChange = onHeightmapVisibilityChange;
     this.onError = typeof onError === 'function' ? onError : () => {};
     this.disposed = false;
     this.assetGeneration = 0;
@@ -262,6 +264,11 @@ class VisualizerEngine {
 
     let forceUpdate = false;
     let needUpdateScene = false;
+
+    if (previousState.heightmapOpacity !== state.heightmapOpacity && this.probeVisualization) {
+      this.probeVisualization.setHeightmapOpacity(state.heightmapOpacity / 100);
+      needUpdateScene = true;
+    }
 
     if (previousState.show !== state.show) {
       if (state.show === true) {
@@ -477,7 +484,8 @@ class VisualizerEngine {
       startY: 0,
       endX: 10,
       endY: 10,
-      units
+      units,
+      heightmapOpacity: this.viewState.heightmapOpacity / 100,
     };
     this.probeVisualization = new ProbeVisualization(
       [],
@@ -493,6 +501,7 @@ class VisualizerEngine {
     this.group.add(this.probeVisualization.group);
 
     this.scene.add(this.group);
+    this.reportHeightmapVisibility();
   }
 
   disposeResource(resource) {
@@ -1458,6 +1467,7 @@ class VisualizerEngine {
     if (!this.probeVisualization) {
       return;
     }
+    const heightmapOpacity = this.viewState.heightmapOpacity / 100;
     const { stepX, stepY, scanPattern, scanDirection } = config;
     const hasPathUpdate = this.probeVisualization.config &&
       (stepX !== undefined || stepY !== undefined ||
@@ -1489,19 +1499,18 @@ class VisualizerEngine {
       if (scanDirection !== undefined) {
         this.probeVisualization.config.scanDirection = scanDirection;
       }
+      this.probeVisualization.config.heightmapOpacity = heightmapOpacity;
     }
 
-    if (probeData.length > 0 || config.startX !== undefined || hasPathUpdate) {
-      if (probeData.length > 0 && this.probeVisualization.config) {
-        this.probeVisualization.updateProbeData(probeData);
-      }
-      if (typeof this.probeVisualization.updateBounds === 'function' &&
-          (config.startX !== undefined || hasPathUpdate)) {
-        const { startX, startY, endX, endY } = config.startX !== undefined
-          ? config
-          : this.probeVisualization.config;
-        this.probeVisualization.updateBounds(startX, startY, endX, endY);
-      }
+    if (data.probeData !== undefined) {
+      this.probeVisualization.updateProbeData(probeData);
+    }
+    if (typeof this.probeVisualization.updateBounds === 'function' &&
+        (config.startX !== undefined || hasPathUpdate)) {
+      const { startX, startY, endX, endY } = config.startX !== undefined
+        ? config
+        : this.probeVisualization.config;
+      this.probeVisualization.updateBounds(startX, startY, endX, endY);
     }
 
     if (typeof this.probeVisualization.recreateInteractiveElements === 'function') {
@@ -1513,6 +1522,7 @@ class VisualizerEngine {
 
     this.updateProbeVisualizationPosition();
     this.probeVisualization.group.visible = true;
+    this.reportHeightmapVisibility();
     this.updateScene({ forceUpdate: true });
   }
 
@@ -1557,13 +1567,24 @@ class VisualizerEngine {
       this.probeVisualization.setInteractable(config.interactable);
     }
     this.updateProbeVisualizationPosition();
+    this.reportHeightmapVisibility();
     this.updateScene({ forceUpdate: true });
   }
 
   hideProbe() {
     if (this.probeVisualization) {
       this.probeVisualization.group.visible = false;
+      this.reportHeightmapVisibility();
       this.updateScene({ forceUpdate: true });
+    }
+  }
+
+  reportHeightmapVisibility() {
+    const probe = this.probeVisualization;
+    const visible = !!(probe && probe.group.visible && probe.surface);
+    if (visible !== this.heightmapVisible) {
+      this.heightmapVisible = visible;
+      this.onHeightmapVisibilityChange?.(visible);
     }
   }
 

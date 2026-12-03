@@ -751,7 +751,7 @@
   "A single probe test will be performed at the current XY position.": "En enkelt sondetest vil bli utført ved gjeldende XY-posisjon.",
   "Start Test Probe": "Start sondetest",
   "Workpiece": "Arbeidsstykke",
-  "Probe Compensation Applied": "Sondekompensasjon anvendt",
+  "Probe compensation applied": "Sondekompensasjon anvendt",
   "Probe the work surface to generate Z-axis height compensation data for your G-code.": "Sond arbeidsflaten for å generere Z-akse høydekompensasjonsdata for G-koden din.",
   "Clearance Z must be above Start Z": "Frihøyde Z må være over start-Z",
   "Set up the probe area and probe the work surface to generate height compensation data.": "Sett opp sondeområdet og sond arbeidsflaten for å generere høydekompensasjonsdata.",
@@ -877,5 +877,8 @@
   "Enter a command": "Skriv inn en kommando",
   "Send": "Send",
   "Hide command input": "Skjul kommandofeltet",
-  "Show command input": "Vis kommandofeltet"
+  "Show command input": "Vis kommandofeltet",
+  "Heightmap opacity": "Høydekartets opasitet",
+  "Lower the opacity to see the toolpath more clearly. The Z-offset labels remain visible.": "Reduser opasiteten for å se verktøybanen tydeligere. Etikettene for Z-avvikene forblir synlige.",
+  "Heightmap opacity: {{opacity}}%": "Høydekartets opasitet: {{opacity}} %"
 }

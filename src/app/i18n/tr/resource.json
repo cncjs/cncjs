@@ -751,7 +751,7 @@
   "A single probe test will be performed at the current XY position.": "Mevcut XY konumunda tek bir prob testi yapılacaktır.",
   "Start Test Probe": "Prob testini başlat",
   "Workpiece": "İş parçası",
-  "Probe Compensation Applied": "Prob Telafisi Uygulandı",
+  "Probe compensation applied": "Prob telafisi uygulandı",
   "Probe the work surface to generate Z-axis height compensation data for your G-code.": "G-kodunuz için Z ekseni yükseklik telafisi verileri oluşturmak üzere çalışma yüzeyini prob ile tarayın.",
   "Clearance Z must be above Start Z": "Güvenlik Z değeri Başlangıç Z değerinin üzerinde olmalıdır",
   "Set up the probe area and probe the work surface to generate height compensation data.": "Prob alanını ayarlayın ve yükseklik telafisi verileri oluşturmak için çalışma yüzeyini prob ile tarayın.",
@@ -877,5 +877,8 @@
   "Enter a command": "Bir komut girin",
   "Send": "Gönder",
   "Hide command input": "Komut girişini gizle",
-  "Show command input": "Komut girişini göster"
+  "Show command input": "Komut girişini göster",
+  "Heightmap opacity": "Yükseklik haritası opaklığı",
+  "Lower the opacity to see the toolpath more clearly. The Z-offset labels remain visible.": "Takım yolunu daha net görmek için opaklığı azaltın. Z ofseti etiketleri görünür kalır.",
+  "Heightmap opacity: {{opacity}}%": "Yükseklik haritası opaklığı: %{{opacity}}"
 }

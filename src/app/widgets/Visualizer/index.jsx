@@ -164,27 +164,12 @@ function GCodeName({ name, isProbeCompensationApplied, style, ...props }) {
   }
 
   return (
-    <Box>
-      <Box
-        color="text.secondary"
-        sx={{
-          display: 'inline-block',
-          position: 'absolute',
-          bottom: 8,
-          left: 8,
-          fontSize: '1.5rem',
-        }}
-        style={style}
-        {...props}
-      >
-        {name}
-      </Box>
+    <Box style={{ position: 'absolute', bottom: 8, left: 8, pointerEvents: 'none' }}>
       {isProbeCompensationApplied && (
         <Box
           sx={{
-            position: 'absolute',
-            top: 8,
-            right: 8,
+            display: 'inline-block',
+            marginBottom: '4px',
             fontSize: '1.2rem',
             color: 'warning._onOverlay.text',
             fontWeight: 'bold',
@@ -194,10 +179,18 @@ function GCodeName({ name, isProbeCompensationApplied, style, ...props }) {
           }}
         >
           <Box sx={{ backgroundColor: 'warning._overlay', borderRadius: 'inherit', padding: '4px 8px' }}>
-            {i18n._('Probe Compensation Applied')}
+            {i18n._('Probe compensation applied')}
           </Box>
         </Box>
       )}
+      <Box
+        color="text.secondary"
+        fontSize="1.5rem"
+        style={style}
+        {...props}
+      >
+        {name}
+      </Box>
     </Box>
   );
 }
@@ -372,11 +365,12 @@ function VisualizerWidget({ widgetId }) {
   const onVisualizerError = useCallback(error => {
     log.error('[Visualizer] Asset loading failed:', error);
   }, []);
-  const { actions: visualizerActions, containerRef, isReady } = useVisualizer({
+  const { containerRef, isReady, camera: visualizerCamera, gcode: visualizerGcode, probe } = useVisualizer({
     onError: onVisualizerError,
     viewState,
   });
   isReadyRef.current = isReady;
+  const { hide: hideProbe, heightmapVisible } = probe;
 
   const dismissNotification = useCallback(() => {
     setCurrentState(current => ({
@@ -416,7 +410,7 @@ function VisualizerWidget({ widgetId }) {
     }));
   }, [setCurrentState]);
 
-  const completeLoadWithoutEngine = useCallback((content, isProbeCompensationApplied, error) => {
+  const completeLoadWithoutEngine = useCallback((content, error) => {
     setCurrentState(current => ({
       ...current,
       gcode: {
@@ -425,7 +419,6 @@ function VisualizerWidget({ widgetId }) {
         rendering: false,
         ready: true,
         content,
-        isProbeCompensationApplied,
         bbox: zeroBoundingBox(),
       },
       notification: error
@@ -438,13 +431,13 @@ function VisualizerWidget({ widgetId }) {
     }));
   }, [setCurrentState]);
 
-  const loadReadyDocument = useCallback((document, metadata = {}) => {
+  const loadReadyDocument = useCallback((document) => {
     const { name, content } = document;
     try {
-      const result = visualizerActions.load({ name, content });
+      const result = visualizerGcode.load({ name, content });
       const bbox = result && result.bbox;
       if (!bbox) {
-        completeLoadWithoutEngine(content, !!metadata.isProbeCompensationApplied);
+        completeLoadWithoutEngine(content);
         return;
       }
 
@@ -461,22 +454,20 @@ function VisualizerWidget({ widgetId }) {
           rendering: false,
           ready: true,
           content,
-          isProbeCompensationApplied: !!metadata.isProbeCompensationApplied,
           bbox,
         },
       }));
     } catch (error) {
       log.error('[Visualizer] G-code loading failed:', error);
-      completeLoadWithoutEngine(content, !!metadata.isProbeCompensationApplied, error);
+      completeLoadWithoutEngine(content, error);
     }
-  }, [completeLoadWithoutEngine, setCurrentState, visualizerActions]);
+  }, [completeLoadWithoutEngine, setCurrentState, visualizerGcode]);
 
-  const loadGCode = useCallback(({ name, content, isProbeCompensationApplied = false }) => {
+  const loadGCode = useCallback(({ name, content, isProbeCompensationApplied }) => {
     const document = {
       id: ++loadIdRef.current,
       name,
       content,
-      isProbeCompensationApplied,
     };
 
     clearControllerBoundingBox();
@@ -488,27 +479,27 @@ function VisualizerWidget({ widgetId }) {
         rendering: engineAvailableRef.current,
         ready: !engineAvailableRef.current,
         content,
-        isProbeCompensationApplied,
+        isProbeCompensationApplied: isProbeCompensationApplied ?? current.gcode.isProbeCompensationApplied,
         bbox: zeroBoundingBox(),
       },
     }));
 
     if (!engineAvailableRef.current) {
       pendingLoadRef.current = null;
-      completeLoadWithoutEngine(content, isProbeCompensationApplied);
+      completeLoadWithoutEngine(content);
       return;
     }
     if (!isReadyRef.current) {
       pendingLoadRef.current = document;
       return;
     }
-    loadReadyDocument(document, document);
+    loadReadyDocument(document);
   }, [completeLoadWithoutEngine, loadReadyDocument, setCurrentState]);
 
   const unloadGCode = useCallback(() => {
     pendingLoadRef.current = null;
     if (isReadyRef.current) {
-      visualizerActions.unload();
+      visualizerGcode.unload();
     }
     clearControllerBoundingBox();
     setCurrentState(current => ({
@@ -523,7 +514,7 @@ function VisualizerWidget({ widgetId }) {
         bbox: zeroBoundingBox(),
       },
     }));
-  }, [setCurrentState, visualizerActions]);
+  }, [setCurrentState, visualizerGcode]);
 
   useEffect(() => {
     if (!isReady || !pendingLoadRef.current) {
@@ -531,7 +522,7 @@ function VisualizerWidget({ widgetId }) {
     }
     const document = pendingLoadRef.current;
     pendingLoadRef.current = null;
-    loadReadyDocument(document, document);
+    loadReadyDocument(document);
   }, [isReady, loadReadyDocument]);
 
   const loadFile = useCallback((file) => {
@@ -736,20 +727,20 @@ function VisualizerWidget({ widgetId }) {
   const camera = useMemo(() => ({
     toRotateMode: () => setCurrentState(current => ({ ...current, cameraMode: CAMERA_MODE_ROTATE })),
     toPanMode: () => setCurrentState(current => ({ ...current, cameraMode: CAMERA_MODE_PAN })),
-    zoomFit: () => visualizerActions.zoomFit(),
-    zoomIn: () => visualizerActions.zoomIn(),
-    zoomOut: () => visualizerActions.zoomOut(),
-    panUp: () => visualizerActions.panUp(),
-    panDown: () => visualizerActions.panDown(),
-    panLeft: () => visualizerActions.panLeft(),
-    panRight: () => visualizerActions.panRight(),
-    lookAtCenter: () => visualizerActions.lookAtCenter(),
+    zoomFit: () => visualizerCamera.zoomFit(),
+    zoomIn: () => visualizerCamera.zoomIn(),
+    zoomOut: () => visualizerCamera.zoomOut(),
+    panUp: () => visualizerCamera.panUp(),
+    panDown: () => visualizerCamera.panDown(),
+    panLeft: () => visualizerCamera.panLeft(),
+    panRight: () => visualizerCamera.panRight(),
+    lookAtCenter: () => visualizerCamera.lookAtCenter(),
     toTopView: () => setCurrentState(current => ({ ...current, cameraPosition: 'top' })),
     to3DView: () => setCurrentState(current => ({ ...current, cameraPosition: '3d' })),
     toFrontView: () => setCurrentState(current => ({ ...current, cameraPosition: 'front' })),
     toLeftSideView: () => setCurrentState(current => ({ ...current, cameraPosition: 'left' })),
     toRightSideView: () => setCurrentState(current => ({ ...current, cameraPosition: 'right' })),
-  }), [setCurrentState, visualizerActions]);
+  }), [setCurrentState, visualizerCamera]);
 
   const actions = useMemo(() => ({
     dismissNotification,
@@ -805,12 +796,13 @@ function VisualizerWidget({ widgetId }) {
 
   const onConnectionChange = useCallback((connectionState, connected) => {
     if (!connected) {
+      hideProbe();
       unloadGCode();
       setCurrentState({ ...getInitialState(config), connected: false });
       return;
     }
     setCurrentState(current => ({ ...current, connected: true }));
-  }, [config, setCurrentState, unloadGCode]);
+  }, [config, setCurrentState, unloadGCode, hideProbe]);
 
   const onSenderLoad = useCallback((meta, context) => {
     const { name, content } = meta;
@@ -818,7 +810,6 @@ function VisualizerWidget({ widgetId }) {
     loadGCode({
       name,
       content: modifiedContent,
-      isProbeCompensationApplied: stateRef.current.gcode.isProbeCompensationApplied,
     });
   }, [loadGCode]);
 
@@ -1018,67 +1009,77 @@ function VisualizerWidget({ widgetId }) {
   const showNotifications = !!state.notification.type;
 
   return (
-    <WidgetConfigProvider widgetId={widgetId}>
-      <Widget
-        aria-label="3D Visualizer widget"
-        borderless
-        position="absolute"
-        top={0}
-        right={0}
-        bottom={0}
-        left={0}
-        display="flex"
-        flexDirection="column"
+    <Widget
+      aria-label="3D Visualizer widget"
+      borderless
+      position="absolute"
+      top={0}
+      right={0}
+      bottom={0}
+      left={0}
+      display="flex"
+      flexDirection="column"
+    >
+      <Widget.Header flex="none" padding="5px 10px" fixed>
+        <PrimaryToolbar state={stateForRender} actions={actions} />
+      </Widget.Header>
+      <WorkflowControl
+        state={stateForRender}
+        actions={actions}
+        showHeightmap={showVisualizer && heightmapVisible}
+      />
+      <Widget.Content
+        backgroundColor="background.highest"
+        style={{
+          position: 'relative',
+          flex: '1 1 auto',
+          minHeight: 0,
+        }}
       >
-        <Widget.Header flex="none" padding="5px 10px" fixed>
-          <PrimaryToolbar state={stateForRender} actions={actions} />
-        </Widget.Header>
-        <WorkflowControl state={stateForRender} actions={actions} />
-        <Widget.Content
-          backgroundColor="background.highest"
-          style={{
-            position: 'relative',
-            flex: '1 1 auto',
-            minHeight: 0,
-          }}
-        >
-          {state.gcode.loading && <Loading />}
-          {state.gcode.rendering && <Rendering />}
-          {state.modal.name === MODAL_WATCH_DIRECTORY && (
-            <WatchDirectory state={stateForRender} actions={actions} />
-          )}
-          <Dashboard show={showDashboard} state={stateForRender} />
-          {engineAvailable && (
-            <Visualizer containerRef={containerRef} show={showVisualizer} />
-          )}
-          {(showVisualizer && state.gcode.displayName) && (
-            <GCodeName
-              name={state.gcode.name}
-              isProbeCompensationApplied={state.gcode.isProbeCompensationApplied}
-            />
-          )}
-          {showNotifications && (
-            <Notifications
-              show={showNotifications}
-              type={state.notification.type}
-              data={state.notification.data}
-              onDismiss={actions.dismissNotification}
-            />
-          )}
-        </Widget.Content>
-        {showVisualizer && (
-          <Widget.Footer flex="none" padding="5px 10px">
-            <SecondaryToolbar
-              is3DView={capable.view3D && isReady}
-              cameraMode={state.cameraMode}
-              cameraPosition={state.cameraPosition}
-              camera={actions.camera}
-            />
-          </Widget.Footer>
+        {state.gcode.loading && <Loading />}
+        {state.gcode.rendering && <Rendering />}
+        {state.modal.name === MODAL_WATCH_DIRECTORY && (
+          <WatchDirectory state={stateForRender} actions={actions} />
         )}
-      </Widget>
+        <Dashboard show={showDashboard} state={stateForRender} />
+        {engineAvailable && (
+          <Visualizer containerRef={containerRef} show={showVisualizer} />
+        )}
+        {(showVisualizer && state.gcode.displayName) && (
+          <GCodeName
+            name={state.gcode.name}
+            isProbeCompensationApplied={state.gcode.isProbeCompensationApplied}
+          />
+        )}
+        {showNotifications && (
+          <Notifications
+            show={showNotifications}
+            type={state.notification.type}
+            data={state.notification.data}
+            onDismiss={actions.dismissNotification}
+          />
+        )}
+      </Widget.Content>
+      {showVisualizer && (
+        <Widget.Footer flex="none" padding="5px 10px">
+          <SecondaryToolbar
+            is3DView={capable.view3D && isReady}
+            cameraMode={state.cameraMode}
+            cameraPosition={state.cameraPosition}
+            camera={actions.camera}
+          />
+        </Widget.Footer>
+      )}
+    </Widget>
+  );
+}
+
+function VisualizerWidgetWithConfig({ widgetId }) {
+  return (
+    <WidgetConfigProvider widgetId={widgetId}>
+      <VisualizerWidget widgetId={widgetId} />
     </WidgetConfigProvider>
   );
 }
 
-export default VisualizerWidget;
+export default VisualizerWidgetWithConfig;
