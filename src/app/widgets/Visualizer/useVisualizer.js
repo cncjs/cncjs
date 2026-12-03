@@ -52,16 +52,7 @@ function useVisualizer({ onError, viewState = {} } = {}) {
     panLeft: () => callEngine('panLeft'),
     panRight: () => callEngine('panRight'),
     panUp: () => callEngine('panUp'),
-    resize: () => callEngine('resize'),
-    showProbe: data => callEngine('showProbe', data),
-    to3DView: () => callEngine('to3DView'),
-    toFrontView: () => callEngine('toFrontView'),
-    toLeftSideView: () => callEngine('toLeftSideView'),
-    toRightSideView: () => callEngine('toRightSideView'),
-    toTopView: () => callEngine('toTopView'),
     unload: () => callEngine('unload'),
-    update: nextViewState => callEngine('update', nextViewState),
-    updateProbe: data => callEngine('updateProbe', data),
     zoomFit: () => callEngine('zoomFit'),
     zoomIn: delta => callEngine('zoomIn', delta),
     zoomOut: delta => callEngine('zoomOut', delta),
@@ -135,10 +126,10 @@ function useVisualizer({ onError, viewState = {} } = {}) {
     }, 32);
 
     const subscriptions = [
-      pubsub.subscribe('resize', () => actions.resize()),
-      pubsub.subscribe('autolevel:showProbeVisualization', (_message, data) => actions.showProbe(data)),
-      pubsub.subscribe('autolevel:hideProbeVisualization', () => actions.hideProbe()),
-      pubsub.subscribe('autolevel:updateProbeVisualization', (_message, data) => actions.updateProbe(data)),
+      pubsub.subscribe('resize', () => callEngine('resize')),
+      pubsub.subscribe('autolevel:showProbeVisualization', (_message, data) => callEngine('showProbe', data)),
+      pubsub.subscribe('autolevel:hideProbeVisualization', () => callEngine('hideProbe')),
+      pubsub.subscribe('autolevel:updateProbeVisualization', (_message, data) => callEngine('updateProbe', data)),
     ];
 
     config.on('change', onConfigChange);
@@ -150,7 +141,7 @@ function useVisualizer({ onError, viewState = {} } = {}) {
       window.removeEventListener('resize', resize);
       resize.cancel();
     };
-  }, [actions, readHeightmapOpacity]);
+  }, [callEngine, readHeightmapOpacity]);
 
   return { containerRef, isReady, heightmapVisible, actions };
 }
