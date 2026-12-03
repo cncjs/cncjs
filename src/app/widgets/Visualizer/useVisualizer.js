@@ -13,10 +13,11 @@ const readMachineProfile = () => config.get('workspace.machineProfile');
  *   viewState?: object,
  * }} options
  * @returns {{
- *   actions: object,
+ *   camera: object,
+ *   gcode: object,
+ *   probe: object,
  *   containerRef: (node: HTMLElement | null) => void,
  *   isReady: boolean,
- *   heightmapVisible: boolean,
  * }}
  */
 function useVisualizer({ onError, viewState = {} } = {}) {
@@ -44,15 +45,18 @@ function useVisualizer({ onError, viewState = {} } = {}) {
     return engine[method](...args);
   }, []);
 
-  const actions = useMemo(() => ({
-    hideProbe: () => callEngine('hideProbe'),
+  const hideProbe = useCallback(() => callEngine('hideProbe'), [callEngine]);
+  const probe = useMemo(() => ({ heightmapVisible, hide: hideProbe }), [heightmapVisible, hideProbe]);
+  const gcode = useMemo(() => ({
     load: document => callEngine('load', document),
+    unload: () => callEngine('unload'),
+  }), [callEngine]);
+  const camera = useMemo(() => ({
     lookAtCenter: () => callEngine('lookAtCenter'),
     panDown: () => callEngine('panDown'),
     panLeft: () => callEngine('panLeft'),
     panRight: () => callEngine('panRight'),
     panUp: () => callEngine('panUp'),
-    unload: () => callEngine('unload'),
     zoomFit: () => callEngine('zoomFit'),
     zoomIn: delta => callEngine('zoomIn', delta),
     zoomOut: delta => callEngine('zoomOut', delta),
@@ -143,7 +147,7 @@ function useVisualizer({ onError, viewState = {} } = {}) {
     };
   }, [callEngine, readHeightmapOpacity]);
 
-  return { containerRef, isReady, heightmapVisible, actions };
+  return { containerRef, isReady, camera, gcode, probe };
 }
 
 export default useVisualizer;

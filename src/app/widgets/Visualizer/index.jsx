@@ -365,11 +365,12 @@ function VisualizerWidget({ widgetId }) {
   const onVisualizerError = useCallback(error => {
     log.error('[Visualizer] Asset loading failed:', error);
   }, []);
-  const { actions: visualizerActions, containerRef, isReady, heightmapVisible } = useVisualizer({
+  const { containerRef, isReady, camera: visualizerCamera, gcode: visualizerGcode, probe } = useVisualizer({
     onError: onVisualizerError,
     viewState,
   });
   isReadyRef.current = isReady;
+  const { hide: hideProbe, heightmapVisible } = probe;
 
   const dismissNotification = useCallback(() => {
     setCurrentState(current => ({
@@ -433,7 +434,7 @@ function VisualizerWidget({ widgetId }) {
   const loadReadyDocument = useCallback((document) => {
     const { name, content } = document;
     try {
-      const result = visualizerActions.load({ name, content });
+      const result = visualizerGcode.load({ name, content });
       const bbox = result && result.bbox;
       if (!bbox) {
         completeLoadWithoutEngine(content);
@@ -460,7 +461,7 @@ function VisualizerWidget({ widgetId }) {
       log.error('[Visualizer] G-code loading failed:', error);
       completeLoadWithoutEngine(content, error);
     }
-  }, [completeLoadWithoutEngine, setCurrentState, visualizerActions]);
+  }, [completeLoadWithoutEngine, setCurrentState, visualizerGcode]);
 
   const loadGCode = useCallback(({ name, content, isProbeCompensationApplied }) => {
     const document = {
@@ -498,7 +499,7 @@ function VisualizerWidget({ widgetId }) {
   const unloadGCode = useCallback(() => {
     pendingLoadRef.current = null;
     if (isReadyRef.current) {
-      visualizerActions.unload();
+      visualizerGcode.unload();
     }
     clearControllerBoundingBox();
     setCurrentState(current => ({
@@ -513,7 +514,7 @@ function VisualizerWidget({ widgetId }) {
         bbox: zeroBoundingBox(),
       },
     }));
-  }, [setCurrentState, visualizerActions]);
+  }, [setCurrentState, visualizerGcode]);
 
   useEffect(() => {
     if (!isReady || !pendingLoadRef.current) {
@@ -726,20 +727,20 @@ function VisualizerWidget({ widgetId }) {
   const camera = useMemo(() => ({
     toRotateMode: () => setCurrentState(current => ({ ...current, cameraMode: CAMERA_MODE_ROTATE })),
     toPanMode: () => setCurrentState(current => ({ ...current, cameraMode: CAMERA_MODE_PAN })),
-    zoomFit: () => visualizerActions.zoomFit(),
-    zoomIn: () => visualizerActions.zoomIn(),
-    zoomOut: () => visualizerActions.zoomOut(),
-    panUp: () => visualizerActions.panUp(),
-    panDown: () => visualizerActions.panDown(),
-    panLeft: () => visualizerActions.panLeft(),
-    panRight: () => visualizerActions.panRight(),
-    lookAtCenter: () => visualizerActions.lookAtCenter(),
+    zoomFit: () => visualizerCamera.zoomFit(),
+    zoomIn: () => visualizerCamera.zoomIn(),
+    zoomOut: () => visualizerCamera.zoomOut(),
+    panUp: () => visualizerCamera.panUp(),
+    panDown: () => visualizerCamera.panDown(),
+    panLeft: () => visualizerCamera.panLeft(),
+    panRight: () => visualizerCamera.panRight(),
+    lookAtCenter: () => visualizerCamera.lookAtCenter(),
     toTopView: () => setCurrentState(current => ({ ...current, cameraPosition: 'top' })),
     to3DView: () => setCurrentState(current => ({ ...current, cameraPosition: '3d' })),
     toFrontView: () => setCurrentState(current => ({ ...current, cameraPosition: 'front' })),
     toLeftSideView: () => setCurrentState(current => ({ ...current, cameraPosition: 'left' })),
     toRightSideView: () => setCurrentState(current => ({ ...current, cameraPosition: 'right' })),
-  }), [setCurrentState, visualizerActions]);
+  }), [setCurrentState, visualizerCamera]);
 
   const actions = useMemo(() => ({
     dismissNotification,
@@ -795,13 +796,13 @@ function VisualizerWidget({ widgetId }) {
 
   const onConnectionChange = useCallback((connectionState, connected) => {
     if (!connected) {
-      visualizerActions.hideProbe();
+      hideProbe();
       unloadGCode();
       setCurrentState({ ...getInitialState(config), connected: false });
       return;
     }
     setCurrentState(current => ({ ...current, connected: true }));
-  }, [config, setCurrentState, unloadGCode, visualizerActions]);
+  }, [config, setCurrentState, unloadGCode, hideProbe]);
 
   const onSenderLoad = useCallback((meta, context) => {
     const { name, content } = meta;

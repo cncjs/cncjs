@@ -72,7 +72,9 @@ const mockVisualizerEngine = {
   zoomOut: jest.fn(),
 };
 const mockUseVisualizer = jest.fn(() => ({
-  actions: mockActions,
+  camera: mockActions,
+  gcode: mockActions,
+  probe: { heightmapVisible: false, hide: mockActions.hideProbe },
   containerRef: jest.fn(),
   isReady: true,
 }));
@@ -156,7 +158,9 @@ describe('WorkflowControl command acceptance', () => {
     mockController.type = GRBL;
     mockController.workflow = { state: WORKFLOW_STATE_IDLE };
     mockUseVisualizer.mockImplementation(() => ({
-      actions: mockActions,
+      camera: mockActions,
+      gcode: mockActions,
+      probe: { heightmapVisible: false, hide: mockActions.hideProbe },
       containerRef: jest.fn(),
       isReady: true,
     }));
@@ -290,6 +294,33 @@ describe('WorkflowControl command acceptance', () => {
       fireEvent.keyDown(button, { key: 'Enter' });
       expect(actions.handlePause).not.toHaveBeenCalled();
       expect(actions.handleStop).not.toHaveBeenCalled();
+    } finally {
+      view.dispose();
+    }
+  });
+
+  test('keeps the disconnect handler stable across visibility changes and hides before unloading', () => {
+    mockUseVisualizer.mockImplementation(options => actualUseVisualizer(options));
+    const { createVisualizerEngine } = require('../VisualizerEngine');
+    const view = renderAppUI(<VisualizerWidget widgetId="visualizer" />);
+
+    try {
+      const listener = controllerListeners['connection:change'];
+      const reportVisibility = createVisualizerEngine.mock.calls.at(-1)[0].onHeightmapVisibilityChange;
+      act(() => reportVisibility(true));
+      expect(controllerListeners['connection:change']).toBe(listener);
+
+      mockVisualizerEngine.hideProbe.mockClear();
+      mockVisualizerEngine.unload.mockClear();
+      act(() => {
+        listener('closed', false);
+        expect(mockVisualizerEngine.hideProbe).toHaveBeenCalledTimes(1);
+        expect(mockVisualizerEngine.unload).toHaveBeenCalledTimes(1);
+        expect(mockVisualizerEngine.hideProbe.mock.invocationCallOrder[0])
+          .toBeLessThan(mockVisualizerEngine.unload.mock.invocationCallOrder[0]);
+        listener('open', true);
+      });
+      expect(mockVisualizerEngine.hideProbe).toHaveBeenCalledTimes(1);
     } finally {
       view.dispose();
     }
