@@ -61,6 +61,10 @@ const defaultState = {
       mdi: {
         disabled: false
       },
+      positionColor: {
+        machine: 'default',
+        work: 'default'
+      },
       shuttle: {
         feedrateMin: 500,
         feedrateMax: 2000,
