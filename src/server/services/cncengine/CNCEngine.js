@@ -238,6 +238,35 @@ class CNCEngine {
             });
         });
 
+        // Attach to an existing open serial port without opening it
+        socket.on('attach', (port, callback = noop) => {
+          if (typeof callback !== 'function') {
+            callback = noop;
+          }
+          if (typeof port !== 'string' || !port) {
+            callback(new Error('Invalid serial port'));
+            return;
+          }
+
+          log.debug(`socket.attach("${port}"): id=${socket.id}`);
+
+          const controllers = store.get('controllers', {});
+          const controller = Object.prototype.hasOwnProperty.call(controllers, port) ? controllers[port] : null;
+          if (!controller || !controller.isOpen()) {
+            const err = new Error(`Serial port "${port}" not accessible`);
+            log.error(err.message);
+            callback(err);
+            return;
+          }
+
+          controller.addConnection(socket);
+          if (!controller.sender.state.gcode) {
+            socket.emit('gcode:unload');
+          }
+          socket.join(port);
+          callback(null);
+        });
+
         // Open serial port
         socket.on('open', (port, options, callback = noop) => {
           if (typeof callback !== 'function') {
