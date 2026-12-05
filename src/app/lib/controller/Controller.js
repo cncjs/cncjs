@@ -9,11 +9,13 @@ class Controller {
     // One startup Open per app session, not per Connection widget mount.
     canAutoOpen = true;
 
-    // Socket that owns the current serial subscription.
-    _serialSocket = null;
-    // Reattach request after transport loss; never used to open a port.
+    // Socket attached to the current connection.
+    _attachedSocket = null;
+    // Port to reattach after transport loss; blocks machine commands until the attach acknowledgement.
+    // A new request replaces the old one so a late acknowledgement cannot change the current state.
     _reattachRequest = null;
-    // Close request for the current port; cleared on acknowledgement, matching close event, or transport teardown.
+    // Current port's Close request; blocks writes and prevents a late Open from restoring the subscription.
+    // Cleared on acknowledgement, matching close event, or transport teardown.
     _closeRequest = null;
 
     listeners = {
@@ -114,21 +116,21 @@ class Controller {
     get connected() {
         return !!(this.socket && this.socket.connected);
     }
-    get serialConnected() {
-        return this.connected && this._serialSocket === this.socket;
+    // Whether the connected socket is attached to the current connection.
+    get isSocketAttached() {
+        return this.connected && this._attachedSocket === this.socket;
     }
-    clearMachineState() {
+    _clearMachineState() {
         this.port = '';
         this.type = '';
         this.state = {};
         this.settings = {};
         this.workflow.state = 'idle';
     }
-    _notifySerialPortClose(options) {
-        this.clearMachineState();
-        const listeners = ensureArray(this.listeners['serialport:close']);
+    _notifyEventListeners(eventName, ...args) {
+        const listeners = ensureArray(this.listeners[eventName]);
         listeners.forEach(listener => {
-            listener(options);
+            listener(...args);
         });
     }
     // Establish a connection to the server.
@@ -142,7 +144,7 @@ class Controller {
 
         const previousSocket = this.socket;
         this.socket = null;
-        this._serialSocket = null;
+        this._attachedSocket = null;
         this._reattachRequest = null;
         this._closeRequest = null;
         previousSocket && previousSocket.destroy();
@@ -157,23 +159,30 @@ class Controller {
                 }
                 if (eventName === 'disconnect') {
                     this.canAutoOpen = false;
-                    const port = this._serialSocket === socket ? this.port : this._reattachRequest?.port;
+                    const port = this._attachedSocket === socket ? this.port : this._reattachRequest?.port;
                     this._reattachRequest = port && !['io client disconnect', 'io server disconnect'].includes(args[0])
                         ? { port } : null;
-                    this._serialSocket = null;
+                    this._attachedSocket = null;
                     this._closeRequest = null;
-                    if (this.port && !this._reattachRequest) {
-                        this._notifySerialPortClose({ port: this.port });
+                    // Clear the cached machine only when there is no subscription to restore.
+                    const shouldNotifyClose = this.port && !this._reattachRequest;
+                    if (shouldNotifyClose) {
+                        const { port } = this;
+                        this._clearMachineState();
+                        this._notifyEventListeners('serialport:close', { port });
                     }
                 }
-                if (eventName === 'connect' && this._reattachRequest) {
+                // Reattach only after Socket.IO reconnects and a port is waiting to be restored.
+                const shouldReattach = eventName === 'connect' && this._reattachRequest;
+                if (shouldReattach) {
                     const request = this._reattachRequest;
                     socket.emit('attach', request.port, err => {
                         if (this._reattachRequest === request) {
                             this._reattachRequest = null;
                             if (err) {
-                                this._serialSocket = null;
-                                this._notifySerialPortClose({ port: request.port });
+                                this._attachedSocket = null;
+                                this._clearMachineState();
+                                this._notifyEventListeners('serialport:close', { port: request.port });
                             }
                         }
                     });
@@ -181,18 +190,20 @@ class Controller {
                 if (eventName === 'serialport:open') {
                     const { controllerType, port } = { ...args[0] };
                     if (this._closeRequest?.port !== port) {
-                        this._serialSocket = socket;
+                        this._attachedSocket = socket;
                     }
                     this.port = port;
                     this.type = controllerType;
                 }
                 if (eventName === 'serialport:close') {
                     this._reattachRequest = null;
-                    if (this._closeRequest && this._closeRequest.port === args[0]?.port) {
+                    // A close event completes the pending Close only when it names the same port.
+                    const matchesCloseRequest = this._closeRequest && this._closeRequest.port === args[0]?.port;
+                    if (matchesCloseRequest) {
                         this._closeRequest = null;
                     }
-                    this._serialSocket = null;
-                    this.clearMachineState();
+                    this._attachedSocket = null;
+                    this._clearMachineState();
                 }
                 if (eventName === 'workflow:state') {
                     this.workflow.state = args[0];
@@ -206,10 +217,7 @@ class Controller {
                     this.state = { ...args[1] };
                 }
 
-                const listeners = ensureArray(this.listeners[eventName]);
-                listeners.forEach(listener => {
-                    listener(...args);
-                });
+                this._notifyEventListeners(eventName, ...args);
             });
         });
 
@@ -237,10 +245,10 @@ class Controller {
     disconnect() {
         const { socket } = this;
         this.socket = null;
-        this._serialSocket = null;
+        this._attachedSocket = null;
         this._reattachRequest = null;
         this._closeRequest = null;
-        this.clearMachineState();
+        this._clearMachineState();
         socket && socket.destroy();
     }
     // Adds the `listener` function to the end of the listeners array for the event named `eventName`.
@@ -286,7 +294,7 @@ class Controller {
             return;
         }
         if (this._reattachRequest) {
-            callback(new Error('Serial port reattach is in progress'));
+            callback(new Error('Connection reattach is in progress'));
             return;
         }
         this.socket.emit('open', port, options, callback);
@@ -302,11 +310,12 @@ class Controller {
         const currentPort = port && port === this.port;
         if (currentPort) {
             this._reattachRequest = null;
-            this._serialSocket = null;
+            this._attachedSocket = null;
         }
         if (!this.connected) {
-            if (port && port === this.port) {
-                this._notifySerialPortClose({ port });
+            if (currentPort) {
+                this._clearMachineState();
+                this._notifyEventListeners('serialport:close', { port });
             }
             callback(new Error('Server connection is unavailable'));
             return;
@@ -317,8 +326,11 @@ class Controller {
             this.socket.emit('close', port, (...args) => {
                 if (this._closeRequest === request) {
                     this._closeRequest = null;
-                    if (restoring && args[0] && this.port === port) {
-                        this._notifySerialPortClose({ port });
+                    // If Close failed during reattach, clear the still-cached port locally.
+                    const shouldNotifyClose = restoring && args[0] && this.port === port;
+                    if (shouldNotifyClose) {
+                        this._clearMachineState();
+                        this._notifyEventListeners('serialport:close', { port });
                     }
                 }
                 callback(...args);
@@ -393,7 +405,14 @@ class Controller {
     //   controller.command('autolevel:saveToFile', filepath, callback)
     command(cmd, ...args) {
         const { port } = this;
-        if (!this.connected || this._reattachRequest || (port && this._serialSocket !== this.socket)) {
+        // Condition                       | Why the command is unavailable
+        // ------------------------------- | ---------------------------------------------
+        // !this.connected                 | Socket.IO is disconnected.
+        // this._reattachRequest           | Reconnect or attach acknowledgement is pending.
+        // port && socket mismatch         | The current socket has not attached to this port.
+        // An online client without a port remains a no-op rather than reporting an error.
+        const unavailable = !this.connected || this._reattachRequest || (port && this._attachedSocket !== this.socket);
+        if (unavailable) {
             const callback = args[args.length - 1];
             if (typeof callback === 'function') {
                 callback(new Error('Server connection is unavailable'));
@@ -405,25 +424,44 @@ class Controller {
         }
         this.socket && this.socket.emit.apply(this.socket, ['command', port, cmd].concat(args));
     }
-    // Writes data to the serial port.
+    _canEmitWriteEvent() {
+        const { port } = this;
+        if (!port) {
+            // There is no port to write to.
+            return false;
+        }
+
+        if (!this.connected) {
+            // Do not buffer writes while Socket.IO is disconnected.
+            return false;
+        }
+        if (this._reattachRequest) {
+            // Do not send writes while reattach is pending.
+            return false;
+        }
+        if (this._attachedSocket !== this.socket) {
+            // The current socket has not attached to this port.
+            return false;
+        }
+        return true;
+    }
+    // Writes data.
     // @param {string} data The data to write.
     // @param {object} [context] The associated context information.
     write(data, context) {
-        const { port } = this;
-        if (!port || !this.connected || this._reattachRequest || this._serialSocket !== this.socket) {
+        if (!this._canEmitWriteEvent()) {
             return;
         }
-        this.socket && this.socket.emit('write', port, data, context);
+        this.socket.emit('write', this.port, data, context);
     }
-    // Writes data and a newline character to the serial port.
+    // Writes data followed by a newline.
     // @param {string} data The data to write.
     // @param {object} [context] The associated context information.
     writeln(data, context) {
-        const { port } = this;
-        if (!port || !this.connected || this._reattachRequest || this._serialSocket !== this.socket) {
+        if (!this._canEmitWriteEvent()) {
             return;
         }
-        this.socket && this.socket.emit('writeln', port, data, context);
+        this.socket.emit('writeln', this.port, data, context);
     }
 }
 

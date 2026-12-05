@@ -247,7 +247,7 @@ test('socket reconnect restores controller snapshots without reopening the port'
     };
 
     await disconnectTransport(app);
-    expect(app.serialConnected).toBe(false);
+    expect(app.isSocketAttached).toBe(false);
     expect(controller.isOpen()).toBe(true);
     const offlineCallback = jest.fn();
     app.command('statusreport', offlineCallback);
@@ -299,7 +299,7 @@ test('socket reconnect restores controller snapshots without reopening the port'
     expect(controller.sockets[serverSocket.id]).toBe(serverSocket);
     expect(serverSocket.rooms[PORT]).toBeTruthy();
     expect(app.port).toBe(PORT);
-    expect(app.serialConnected).toBe(true);
+    expect(app.isSocketAttached).toBe(true);
     expect(app.type).toBe('Grbl');
     expect(app.state.status.mpos.x).toBe('5.529');
     expect(app.settings.settings.$13).toBe('1');

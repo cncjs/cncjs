@@ -50,7 +50,7 @@ beforeEach(() => {
   jest.useFakeTimers();
   mockConfig = { port, baudrate: 115200, autoReconnect: true, 'controller.type': 'Grbl' };
   controller.connected = true;
-  controller.serialConnected = false;
+  controller.isSocketAttached = false;
   controller.canAutoOpen = true;
   controller.on('disconnect', () => {
     controller.canAutoOpen = false;
@@ -205,7 +205,7 @@ test('remount after successful attachment shows the subscribed port without open
   controller.emit('disconnect');
   controller.emit('connect');
   controller.port = port;
-  controller.serialConnected = true;
+  controller.isSocketAttached = true;
   controller.emit('serialport:open', { port, controllerType: 'Grbl', baudrate: 115200 });
   widget.componentWillUnmount();
 
@@ -220,7 +220,7 @@ test('remount with saved B and connected A keeps A selected for Close', () => {
   const savedPort = '/dev/ttyB';
   mockConfig.port = savedPort;
   controller.port = port;
-  controller.serialConnected = true;
+  controller.isSocketAttached = true;
   controller.canAutoOpen = false;
   mount();
   controller.emit('serialport:list', [{ port, inuse: true }, { port: savedPort }]);

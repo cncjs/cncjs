@@ -37,7 +37,8 @@ class ConnectionWidget extends PureComponent {
 
     state = this.getInitialState();
 
-    // Only the current Open or Close request may handle its acknowledgement.
+    // Tracks the widget's current Open or Close request to reject duplicates and ignore stale acknowledgements.
+    // Cleared on acknowledgement, serial close, disconnect, or widget unmount.
     _pendingRequest = null;
 
     actions = {
@@ -221,8 +222,15 @@ class ConnectionWidget extends PureComponent {
             ports: ports
           }));
 
-          if (controller.canAutoOpen && this.state.autoReconnect
-            && controller.connected && !this._pendingRequest) {
+          // Condition             | Required state
+          // --------------------- | -------------------------------------------------------
+          // canAutoOpen           | Startup auto-open is allowed in this app session.
+          // autoReconnect         | "Connect automatically" is enabled.
+          // controller.connected  | The client is connected to the server via Socket.IO.
+          // !this._pendingRequest | No Open or Close request is pending; otherwise skip auto-open.
+          const shouldAutoOpen = controller.canAutoOpen && this.state.autoReconnect &&
+            controller.connected && !this._pendingRequest;
+          if (shouldAutoOpen) {
             const { baudrate } = this.state;
             controller.canAutoOpen = false;
             this.openPort(port, { baudrate: baudrate });
@@ -290,7 +298,11 @@ class ConnectionWidget extends PureComponent {
       },
       'serialport:error': (options) => {
         const { port } = options;
-        if (this._pendingRequest?.kind !== 'open' || this._pendingRequest.port !== port) {
+        // Ignore errors unless they belong to the Open request for this port.
+        if (this._pendingRequest?.kind !== 'open') {
+          return;
+        }
+        if (this._pendingRequest.port !== port) {
           return;
         }
 
@@ -370,7 +382,7 @@ class ConnectionWidget extends PureComponent {
         isFullscreen: false,
         loading: false,
         connecting: false,
-        connected: controller.serialConnected,
+        connected: controller.isSocketAttached,
         ports: [],
         baudrates: reverse(sortBy(uniq(controller.baudrates.concat(defaultBaudrates)))),
         controllerType: controllerType,
@@ -434,7 +446,11 @@ class ConnectionWidget extends PureComponent {
     }
 
     openPort(port, options) {
-      if (!controller.connected || this._pendingRequest) {
+      // Do not queue Open while Socket.IO is offline or another widget request is pending.
+      if (!controller.connected) {
+        return;
+      }
+      if (this._pendingRequest) {
         return;
       }
       const { baudrate } = { ...options };
