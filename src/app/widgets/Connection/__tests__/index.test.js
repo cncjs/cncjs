@@ -216,6 +216,25 @@ test('remount after successful attachment shows the subscribed port without open
   expect(controller.openPort).not.toHaveBeenCalled();
 });
 
+test('remount does not auto-open an already attached port after manual Open', () => {
+  mockConfig.autoReconnect = false;
+  mount();
+  widget.actions.onChangePortOption({ value: port });
+  widget.actions.handleOpenPort();
+  controller.port = port;
+  controller.isSocketAttached = true;
+  controller.emit('serialport:open', { port, controllerType: 'Grbl', baudrate: 115200 });
+  controller.openPort.mock.calls[0][2](null);
+  widget.actions.toggleAutoReconnect({ target: { checked: true } });
+
+  widget.componentWillUnmount();
+  mount();
+  controller.emit('serialport:list', [{ port, inuse: true }]);
+
+  expect(widget.state.connected).toBe(true);
+  expect(controller.openPort).toHaveBeenCalledTimes(1);
+});
+
 test('remount with saved B and connected A keeps A selected for Close', () => {
   const savedPort = '/dev/ttyB';
   mockConfig.port = savedPort;

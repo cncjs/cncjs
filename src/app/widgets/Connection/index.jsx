@@ -222,14 +222,14 @@ class ConnectionWidget extends PureComponent {
             ports: ports
           }));
 
-          // Condition             | Required state
-          // --------------------- | -------------------------------------------------------
-          // canAutoOpen           | Startup auto-open is allowed in this app session.
-          // autoReconnect         | "Connect automatically" is enabled.
-          // controller.connected  | The client is connected to the server via Socket.IO.
-          // !this._pendingRequest | No Open or Close request is pending; otherwise skip auto-open.
+          // Auto-open only when:
+          // - canAutoOpen: startup auto-open is still allowed in this app session.
+          // - autoReconnect: "Connect automatically" is enabled.
+          // - controller.connected: the client is connected to the server via Socket.IO.
+          // - !controller.isSocketAttached: the socket is not already attached to a connection.
+          // - !this._pendingRequest: no Open or Close request is pending.
           const shouldAutoOpen = controller.canAutoOpen && this.state.autoReconnect &&
-            controller.connected && !this._pendingRequest;
+            controller.connected && !controller.isSocketAttached && !this._pendingRequest;
           if (shouldAutoOpen) {
             const { baudrate } = this.state;
             controller.canAutoOpen = false;
