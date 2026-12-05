@@ -115,6 +115,42 @@ test('a resumable transport drop preserves the machine until attach fails', () =
   expect(close.mock.calls).toEqual([[{ port: runningMachine.port }]]);
 });
 
+test('a stale attach acknowledgement cannot interrupt a newer attach to the same port', () => {
+  const socket = createSocket();
+  const controller = new Controller({ connect: () => socket });
+  const close = jest.fn();
+  controller.addListener('serialport:close', close);
+  controller.connect();
+  openMachine(socket);
+
+  socket.connected = false;
+  socket.receive('disconnect', 'transport close');
+  socket.connected = true;
+  socket.receive('connect');
+  const firstAcknowledgement = socket.emit.mock.calls[0][2];
+
+  socket.connected = false;
+  socket.receive('disconnect', 'transport close');
+  socket.connected = true;
+  socket.receive('connect');
+  const secondAcknowledgement = socket.emit.mock.calls[1][2];
+  expect(socket.emit.mock.calls.map(([event, port]) => [event, port])).toEqual([
+    ['attach', runningMachine.port],
+    ['attach', runningMachine.port]
+  ]);
+
+  socket.receive('serialport:open', { port: runningMachine.port, controllerType: runningMachine.type });
+  firstAcknowledgement(new Error('stale attach failure'));
+  expect(machineState(controller)).toEqual(runningMachine);
+  expect(close).not.toHaveBeenCalled();
+
+  controller.write('?');
+  expect(socket.emit).toHaveBeenCalledTimes(2);
+  secondAcknowledgement(null);
+  controller.write('?');
+  expect(socket.emit).toHaveBeenLastCalledWith('write', runningMachine.port, '?', undefined);
+});
+
 test('manual Open waits for the attach acknowledgement, not just the replayed open', () => {
   const socket = createSocket();
   const controller = new Controller({ connect: () => socket });
