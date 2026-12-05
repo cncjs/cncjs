@@ -37,6 +37,9 @@ class ConnectionWidget extends PureComponent {
 
     state = this.getInitialState();
 
+    // Only the current Open or Close request may handle its acknowledgement.
+    _pendingRequest = null;
+
     actions = {
       toggleFullscreen: () => {
         const { minimized, isFullscreen } = this.state;
@@ -191,6 +194,19 @@ class ConnectionWidget extends PureComponent {
     };
 
     controllerEvents = {
+      'disconnect': () => {
+        const wasOpening = this._pendingRequest?.kind === 'open';
+        this._pendingRequest = null;
+        if (wasOpening) {
+          this.setState({ connecting: false });
+        }
+      },
+      'connect': () => {
+        if (this._initialPortListDeferred) {
+          this._initialPortListDeferred = false;
+          this.refreshPorts();
+        }
+      },
       'serialport:list': (ports) => {
         log.debug('Received a list of serial ports:', ports);
 
@@ -205,17 +221,11 @@ class ConnectionWidget extends PureComponent {
             ports: ports
           }));
 
-          const { autoReconnect, hasReconnected } = this.state;
-
-          if (autoReconnect && !hasReconnected) {
+          if (controller.startupAutoConnectEligible && this.state.autoReconnect
+            && controller.connected && !this._pendingRequest) {
             const { baudrate } = this.state;
-
-            this.setState(state => ({
-              hasReconnected: true
-            }));
-            this.openPort(port, {
-              baudrate: baudrate
-            });
+            controller.startupAutoConnectEligible = false;
+            this.openPort(port, { baudrate: baudrate });
           }
         } else {
           this.setState(state => ({
@@ -238,6 +248,9 @@ class ConnectionWidget extends PureComponent {
         }));
       },
       'serialport:open': (options) => {
+        if (this._pendingRequest?.kind === 'close') {
+          return;
+        }
         const { controllerType, port, baudrate, inuse } = options;
         const ports = this.state.ports.map((o) => {
           if (o.port !== port) {
@@ -260,6 +273,8 @@ class ConnectionWidget extends PureComponent {
       },
       'serialport:close': (options) => {
         const { port } = options;
+        controller.startupAutoConnectEligible = false;
+        this._pendingRequest = null;
 
         log.debug(`The serial port "${port}" is disconected`);
 
@@ -269,10 +284,15 @@ class ConnectionWidget extends PureComponent {
           connected: false
         }));
 
-        this.refreshPorts();
+        if (controller.connected) {
+          this.refreshPorts();
+        }
       },
       'serialport:error': (options) => {
         const { port } = options;
+        if (this._pendingRequest?.kind !== 'open' || this._pendingRequest.port !== port) {
+          return;
+        }
 
         this.setState(state => ({
           alertMessage: i18n._('Error opening serial port \'{{- port}}\'', { port: port }),
@@ -286,10 +306,16 @@ class ConnectionWidget extends PureComponent {
 
     componentDidMount() {
       this.addControllerEvents();
-      this.refreshPorts();
+      if (controller.connected) {
+        this.refreshPorts();
+      } else {
+        this._initialPortListDeferred = true;
+      }
     }
 
     componentWillUnmount() {
+      this._pendingRequest = null;
+      clearTimeout(this._loadingTimer);
       this.removeControllerEvents();
     }
 
@@ -344,7 +370,7 @@ class ConnectionWidget extends PureComponent {
         isFullscreen: false,
         loading: false,
         connecting: false,
-        connected: false,
+        connected: controller.serialConnected,
         ports: [],
         baudrates: reverse(sortBy(uniq(controller.baudrates.concat(defaultBaudrates)))),
         controllerType: controllerType,
@@ -360,7 +386,6 @@ class ConnectionWidget extends PureComponent {
           }
         },
         autoReconnect: this.config.get('autoReconnect'),
-        hasReconnected: false,
         alertMessage: ''
       };
     }
@@ -380,6 +405,7 @@ class ConnectionWidget extends PureComponent {
     }
 
     startLoading() {
+      clearTimeout(this._loadingTimer);
       const delay = 5 * 1000; // wait for 5 seconds
 
       this.setState(state => ({
@@ -408,7 +434,12 @@ class ConnectionWidget extends PureComponent {
     }
 
     openPort(port, options) {
+      if (!controller.connected || this._pendingRequest) {
+        return;
+      }
       const { baudrate } = { ...options };
+      const request = { kind: 'open', port };
+      this._pendingRequest = request;
 
       this.setState(state => ({
         connecting: true
@@ -423,6 +454,10 @@ class ConnectionWidget extends PureComponent {
           rts: this.state.connection.serial.pin.rts,
         },
       }, (err) => {
+        if (this._pendingRequest !== request) {
+          return;
+        }
+        this._pendingRequest = null;
         if (err) {
           this.setState(state => ({
             alertMessage: i18n._('Error opening serial port \'{{- port}}\'', { port: port }),
@@ -431,24 +466,34 @@ class ConnectionWidget extends PureComponent {
           }));
 
           log.error(err);
-          return;
+        } else {
+          this.setState({ connecting: false });
         }
       });
     }
 
     closePort(port = this.state.port) {
+      if (this._pendingRequest?.kind === 'close') {
+        return;
+      }
+      const request = { kind: 'close' };
+      this._pendingRequest = request;
+      controller.startupAutoConnectEligible = false;
       this.setState(state => ({
         connecting: false,
         connected: false
       }));
       controller.closePort(port, (err) => {
-        if (err) {
-          log.error(err);
+        if (this._pendingRequest !== request) {
           return;
         }
-
-        // Refresh ports
-        controller.listPorts();
+        this._pendingRequest = null;
+        if (err) {
+          log.error(err);
+        } else if (controller.connected) {
+          // Refresh ports
+          controller.listPorts();
+        }
       });
     }
 
