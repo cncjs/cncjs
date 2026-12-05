@@ -341,8 +341,12 @@ test('attach clears G-code unloaded by another client during transport loss', as
   trackControllers('Grbl', GrblController);
   const app = await connectAppController();
   let displayedFile = '';
-  app.addListener('gcode:load', name => { displayedFile = name; });
-  app.addListener('gcode:unload', () => { displayedFile = ''; });
+  app.addListener('gcode:load', name => {
+    displayedFile = name;
+  });
+  app.addListener('gcode:unload', () => {
+    displayedFile = '';
+  });
   expect(await new Promise(resolve => {
     app.openPort(PORT, { controllerType: 'Grbl', baudrate: 115200 }, resolve);
   })).toBeNull();
@@ -350,10 +354,14 @@ test('attach clears G-code unloaded by another client during transport loss', as
     app.command('gcode:load', 'part.gcode', 'G0 X1', {}, resolve);
   })).toBeNull();
   expect(displayedFile).toBe('part.gcode');
-  expect(await new Promise(resolve => client.emit('attach', PORT, resolve))).toBeNull();
+  expect(await new Promise(resolve => {
+    client.emit('attach', PORT, resolve);
+  })).toBeNull();
 
   await disconnectTransport(app);
-  const unloaded = new Promise(resolve => client.once('gcode:unload', resolve));
+  const unloaded = new Promise(resolve => {
+    client.once('gcode:unload', resolve);
+  });
   client.emit('command', PORT, 'gcode:unload');
   await unloaded;
   expect(displayedFile).toBe('part.gcode');
