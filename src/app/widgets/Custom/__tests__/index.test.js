@@ -108,7 +108,6 @@ const state = ({ state: { disabled, minimized, isFullscreen } }) => ({ disabled:
 // The same, with the widget's "link enable with expand" setting turned on
 const mountLinked = (initialConfig = {}) => mount({ linkEnableWithExpand: true, ...initialConfig });
 
-
 // With the setting off (the default), each control changes only its own state, as before this setting existed
 describe('setting off (default)', () => {
   test('the setting defaults to off', () => {
