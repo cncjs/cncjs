@@ -221,10 +221,10 @@ class ConnectionWidget extends PureComponent {
             ports: ports
           }));
 
-          if (controller.startupAutoConnectEligible && this.state.autoReconnect
+          if (controller.canAutoOpen && this.state.autoReconnect
             && controller.connected && !this._pendingRequest) {
             const { baudrate } = this.state;
-            controller.startupAutoConnectEligible = false;
+            controller.canAutoOpen = false;
             this.openPort(port, { baudrate: baudrate });
           }
         } else {
@@ -273,7 +273,7 @@ class ConnectionWidget extends PureComponent {
       },
       'serialport:close': (options) => {
         const { port } = options;
-        controller.startupAutoConnectEligible = false;
+        controller.canAutoOpen = false;
         this._pendingRequest = null;
 
         log.debug(`The serial port "${port}" is disconected`);
@@ -478,7 +478,7 @@ class ConnectionWidget extends PureComponent {
       }
       const request = { kind: 'close' };
       this._pendingRequest = request;
-      controller.startupAutoConnectEligible = false;
+      controller.canAutoOpen = false;
       this.setState(state => ({
         connecting: false,
         connected: false

@@ -51,9 +51,9 @@ beforeEach(() => {
   mockConfig = { port, baudrate: 115200, autoReconnect: true, 'controller.type': 'Grbl' };
   controller.connected = true;
   controller.serialConnected = false;
-  controller.startupAutoConnectEligible = true;
+  controller.canAutoOpen = true;
   controller.on('disconnect', () => {
-    controller.startupAutoConnectEligible = false;
+    controller.canAutoOpen = false;
   });
   controller.port = '';
   controller.type = '';
@@ -221,7 +221,7 @@ test('remount with saved B and connected A keeps A selected for Close', () => {
   mockConfig.port = savedPort;
   controller.port = port;
   controller.serialConnected = true;
-  controller.startupAutoConnectEligible = false;
+  controller.canAutoOpen = false;
   mount();
   controller.emit('serialport:list', [{ port, inuse: true }, { port: savedPort }]);
 

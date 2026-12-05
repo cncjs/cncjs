@@ -7,14 +7,14 @@ class Controller {
     socket = null;
 
     // One startup Open per app session, not per Connection widget mount.
-    startupAutoConnectEligible = true;
+    canAutoOpen = true;
 
-    // Socket that established the cached serial connection.
+    // Socket that owns the current serial subscription.
     _serialSocket = null;
-    // Subscription to restore after transport loss; never used to open a port.
-    _subscriptionToRestore = null;
-    // Current port's Close until acknowledgement, matching close event, or transport teardown.
-    _pendingClose = null;
+    // Reattach request after transport loss; never used to open a port.
+    _reattachRequest = null;
+    // Close request for the current port; cleared on acknowledgement, matching close event, or transport teardown.
+    _closeRequest = null;
 
     listeners = {
         // Socket.IO Events
@@ -143,8 +143,8 @@ class Controller {
         const previousSocket = this.socket;
         this.socket = null;
         this._serialSocket = null;
-        this._subscriptionToRestore = null;
-        this._pendingClose = null;
+        this._reattachRequest = null;
+        this._closeRequest = null;
         previousSocket && previousSocket.destroy();
 
         const socket = this.io.connect(host, options);
@@ -156,21 +156,21 @@ class Controller {
                     return;
                 }
                 if (eventName === 'disconnect') {
-                    this.startupAutoConnectEligible = false;
-                    const port = this._serialSocket === socket ? this.port : this._subscriptionToRestore?.port;
-                    this._subscriptionToRestore = port && !['io client disconnect', 'io server disconnect'].includes(args[0])
+                    this.canAutoOpen = false;
+                    const port = this._serialSocket === socket ? this.port : this._reattachRequest?.port;
+                    this._reattachRequest = port && !['io client disconnect', 'io server disconnect'].includes(args[0])
                         ? { port } : null;
                     this._serialSocket = null;
-                    this._pendingClose = null;
-                    if (this.port && !this._subscriptionToRestore) {
+                    this._closeRequest = null;
+                    if (this.port && !this._reattachRequest) {
                         this._notifySerialPortClose({ port: this.port });
                     }
                 }
-                if (eventName === 'connect' && this._subscriptionToRestore) {
-                    const request = this._subscriptionToRestore;
+                if (eventName === 'connect' && this._reattachRequest) {
+                    const request = this._reattachRequest;
                     socket.emit('attach', request.port, err => {
-                        if (this._subscriptionToRestore === request) {
-                            this._subscriptionToRestore = null;
+                        if (this._reattachRequest === request) {
+                            this._reattachRequest = null;
                             if (err) {
                                 this._serialSocket = null;
                                 this._notifySerialPortClose({ port: request.port });
@@ -180,16 +180,16 @@ class Controller {
                 }
                 if (eventName === 'serialport:open') {
                     const { controllerType, port } = { ...args[0] };
-                    if (this._pendingClose?.port !== port) {
+                    if (this._closeRequest?.port !== port) {
                         this._serialSocket = socket;
                     }
                     this.port = port;
                     this.type = controllerType;
                 }
                 if (eventName === 'serialport:close') {
-                    this._subscriptionToRestore = null;
-                    if (this._pendingClose && this._pendingClose.port === args[0]?.port) {
-                        this._pendingClose = null;
+                    this._reattachRequest = null;
+                    if (this._closeRequest && this._closeRequest.port === args[0]?.port) {
+                        this._closeRequest = null;
                     }
                     this._serialSocket = null;
                     this.clearMachineState();
@@ -238,8 +238,8 @@ class Controller {
         const { socket } = this;
         this.socket = null;
         this._serialSocket = null;
-        this._subscriptionToRestore = null;
-        this._pendingClose = null;
+        this._reattachRequest = null;
+        this._closeRequest = null;
         this.clearMachineState();
         socket && socket.destroy();
     }
@@ -285,8 +285,8 @@ class Controller {
             callback(new Error('Server connection is unavailable'));
             return;
         }
-        if (this._subscriptionToRestore) {
-            callback(new Error('Serial port subscription is being restored'));
+        if (this._reattachRequest) {
+            callback(new Error('Serial port reattach is in progress'));
             return;
         }
         this.socket.emit('open', port, options, callback);
@@ -298,10 +298,10 @@ class Controller {
         if (typeof callback !== 'function') {
             callback = noop;
         }
-        const restoring = port && port === this._subscriptionToRestore?.port;
+        const restoring = port && port === this._reattachRequest?.port;
         const currentPort = port && port === this.port;
         if (currentPort) {
-            this._subscriptionToRestore = null;
+            this._reattachRequest = null;
             this._serialSocket = null;
         }
         if (!this.connected) {
@@ -313,10 +313,10 @@ class Controller {
         }
         if (currentPort) {
             const request = { port };
-            this._pendingClose = request;
+            this._closeRequest = request;
             this.socket.emit('close', port, (...args) => {
-                if (this._pendingClose === request) {
-                    this._pendingClose = null;
+                if (this._closeRequest === request) {
+                    this._closeRequest = null;
                     if (restoring && args[0] && this.port === port) {
                         this._notifySerialPortClose({ port });
                     }
@@ -393,7 +393,7 @@ class Controller {
     //   controller.command('autolevel:saveToFile', filepath, callback)
     command(cmd, ...args) {
         const { port } = this;
-        if (!this.connected || this._subscriptionToRestore || (port && this._serialSocket !== this.socket)) {
+        if (!this.connected || this._reattachRequest || (port && this._serialSocket !== this.socket)) {
             const callback = args[args.length - 1];
             if (typeof callback === 'function') {
                 callback(new Error('Server connection is unavailable'));
@@ -410,7 +410,7 @@ class Controller {
     // @param {object} [context] The associated context information.
     write(data, context) {
         const { port } = this;
-        if (!port || !this.connected || this._subscriptionToRestore || this._serialSocket !== this.socket) {
+        if (!port || !this.connected || this._reattachRequest || this._serialSocket !== this.socket) {
             return;
         }
         this.socket && this.socket.emit('write', port, data, context);
@@ -420,7 +420,7 @@ class Controller {
     // @param {object} [context] The associated context information.
     writeln(data, context) {
         const { port } = this;
-        if (!port || !this.connected || this._subscriptionToRestore || this._serialSocket !== this.socket) {
+        if (!port || !this.connected || this._reattachRequest || this._serialSocket !== this.socket) {
             return;
         }
         this.socket && this.socket.emit('writeln', port, data, context);

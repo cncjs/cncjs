@@ -235,13 +235,13 @@ test('initial connection and reconnect without an established serial port never 
   const controller = new Controller({ connect: () => socket });
   controller.connect();
   socket.receive('connect');
-  expect(controller.startupAutoConnectEligible).toBe(true);
+  expect(controller.canAutoOpen).toBe(true);
   socket.connected = false;
   socket.receive('disconnect', 'transport close');
-  expect(controller.startupAutoConnectEligible).toBe(false);
+  expect(controller.canAutoOpen).toBe(false);
   socket.connected = true;
   socket.receive('connect');
-  expect(controller.startupAutoConnectEligible).toBe(false);
+  expect(controller.canAutoOpen).toBe(false);
   expect(socket.emit).not.toHaveBeenCalled();
 });
 
