@@ -333,7 +333,7 @@
   "Enable": "启用",
   "Disable": "禁用",
   "URL": "URL",
-  "Enable the widget when it is expanded or shown in full screen, and collapse it when disabled": "",
+  "Enable the widget when it is expanded or shown in full screen, and collapse it when disabled": "展开或全屏显示时启用该组件，禁用时将其收起",
   "Min": "最小值",
   "Max": "最大值",
   "Dimension": "尺寸",

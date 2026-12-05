@@ -361,7 +361,7 @@
   "Enable": "Увімкнути",
   "Disable": "Вимкнути",
   "URL": "URL",
-  "Enable the widget when it is expanded or shown in full screen, and collapse it when disabled": "",
+  "Enable the widget when it is expanded or shown in full screen, and collapse it when disabled": "Вмикати віджет під час розгортання або переходу в повноекранний режим і згортати його під час вимкнення",
   "Min": "Мін.",
   "Max": "Макс.",
   "Dimension": "Розмір",
