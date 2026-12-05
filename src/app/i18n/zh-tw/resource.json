@@ -333,6 +333,7 @@
   "Enable": "啟動",
   "Disable": "關閉",
   "URL": "網址",
+  "Enable the widget when it is expanded or shown in full screen, and collapse it when disabled": "",
   "Min": "最小值",
   "Max": "最大值",
   "Dimension": "尺寸",

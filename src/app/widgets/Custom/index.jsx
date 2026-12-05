@@ -27,6 +27,12 @@ class CustomWidget extends PureComponent {
       this.setState({ minimized: true });
     };
 
+    /**
+     * @brief Expands the widget. Used by Expand All.
+     *
+     * This only changes the layout, also when the widget's "link enable with expand" setting is on:
+     * a disabled widget opens and shows that it is disabled, but a workspace-wide action never enables it.
+     */
     expand = () => {
       this.setState({ minimized: false });
     };
@@ -36,20 +42,55 @@ class CustomWidget extends PureComponent {
     state = this.getInitialState();
 
     action = {
+      /**
+       * @brief Switches the widget on or off.
+       *
+       * With the "link enable with expand" setting on, disabling also collapses the widget and leaves
+       * full screen, since there is nothing left to show. Enabling only switches the widget on, so an
+       * enabled widget can keep running while collapsed.
+       */
       toggleDisabled: () => {
-        const { disabled } = this.state;
+        const { disabled, linkEnableWithExpand } = this.state;
+        if (linkEnableWithExpand && !disabled) {
+          this.setState({
+            disabled: true,
+            minimized: true,
+            isFullscreen: false
+          });
+          return;
+        }
         this.setState({ disabled: !disabled });
       },
+      /**
+       * @brief Enters or leaves full screen. Entering full screen also expands the widget.
+       *
+       * With the "link enable with expand" setting on, entering full screen also enables a disabled
+       * widget that has a URL, so there is something to show.
+       */
       toggleFullscreen: () => {
-        const { minimized, isFullscreen } = this.state;
-        this.setState({
+        const { minimized, isFullscreen, linkEnableWithExpand, url } = this.state;
+        const nextState = {
           minimized: isFullscreen ? minimized : false,
           isFullscreen: !isFullscreen
-        });
+        };
+        if (linkEnableWithExpand && !isFullscreen && url) {
+          nextState.disabled = false;
+        }
+        this.setState(nextState);
       },
+      /**
+       * @brief Collapses or expands the widget from its own chevron button.
+       *
+       * With the "link enable with expand" setting on, expanding also enables a disabled widget that has
+       * a URL. Collapsing never disables the widget.
+       */
       toggleMinimized: () => {
-        const { minimized } = this.state;
-        this.setState({ minimized: !minimized });
+        const { minimized, linkEnableWithExpand, url } = this.state;
+        const nextState = { minimized: !minimized };
+        if (linkEnableWithExpand && minimized && url) {
+          nextState.disabled = false;
+        }
+        this.setState(nextState);
       },
       openModal: (name = MODAL_NONE, params = {}) => {
         this.setState({
@@ -124,6 +165,7 @@ class CustomWidget extends PureComponent {
         minimized: this.config.get('minimized', false),
         isFullscreen: false,
         disabled: this.config.get('disabled'),
+        linkEnableWithExpand: !!this.config.get('linkEnableWithExpand', false),
         title: this.config.get('title', ''),
         url: this.config.get('url', ''),
         port: controller.port,
@@ -286,7 +328,9 @@ class CustomWidget extends PureComponent {
                 onSave={() => {
                   const title = config.get('title');
                   const url = config.get('url');
+                  const linkEnableWithExpand = !!config.get('linkEnableWithExpand', false);
                   this.setState({
+                    linkEnableWithExpand: linkEnableWithExpand,
                     title: title,
                     url: url
                   });

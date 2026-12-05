@@ -21,27 +21,32 @@ class Settings extends PureComponent {
 
     fields = {
       title: null,
-      url: null
+      url: null,
+      linkEnableWithExpand: null
     };
 
     load = () => {
       return {
         title: this.config.get('title'),
-        url: this.config.get('url')
+        url: this.config.get('url'),
+        linkEnableWithExpand: !!this.config.get('linkEnableWithExpand', false)
       };
     };
 
     save = () => {
       const title = this.fields.title.value;
       const url = this.fields.url.value;
+      const linkEnableWithExpand = this.fields.linkEnableWithExpand.checked;
       this.config.set('title', title);
       this.config.set('url', url);
+      this.config.set('linkEnableWithExpand', linkEnableWithExpand);
     };
 
     render() {
       const {
         title,
-        url
+        url,
+        linkEnableWithExpand
       } = this.load();
 
       return (
@@ -77,6 +82,18 @@ class Settings extends PureComponent {
                   defaultValue={url}
                 />
               </div>
+            </div>
+            <div className="checkbox">
+              <label>
+                <input
+                  ref={node => {
+                    this.fields.linkEnableWithExpand = node;
+                  }}
+                  type="checkbox"
+                  defaultChecked={linkEnableWithExpand}
+                />
+                {i18n._('Enable the widget when it is expanded or shown in full screen, and collapse it when disabled')}
+              </label>
             </div>
           </Modal.Body>
           <Modal.Footer>
