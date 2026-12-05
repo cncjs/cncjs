@@ -11,12 +11,25 @@ class Controller {
 
     // Socket attached to the current connection.
     _attachedSocket = null;
-    // Port to reattach after transport loss; blocks machine commands until the attach acknowledgement.
-    // A new request replaces the old one so a late acknowledgement cannot change the current state.
-    _reattachRequest = null;
-    // Current port's Close request; blocks writes and prevents a late Open from restoring the subscription.
-    // Cleared on acknowledgement, matching close event, or transport teardown.
-    _closeRequest = null;
+
+    /**
+     * Connection to attach after a recoverable transport loss.
+     * Created on disconnect and cleared on attach acknowledgement or cancellation.
+     * Blocks machine commands and writes while pending.
+     * Object identity prevents stale acknowledgements from updating the current state.
+     * @type {{port: string}|null}
+     */
+    _pendingAttachRequest = null;
+
+    /**
+     * Close request being tracked for the current connection.
+     * Cleared on acknowledgement, a matching close event, or transport teardown.
+     * Prevents a replayed Open from restoring the socket's subscription.
+     * Object identity prevents stale acknowledgements from updating the current state;
+     * the Close callback is still called for a stale acknowledgement.
+     * @type {{port: string}|null}
+     */
+    _pendingCloseRequest = null;
 
     listeners = {
         // Socket.IO Events
@@ -145,8 +158,8 @@ class Controller {
         const previousSocket = this.socket;
         this.socket = null;
         this._attachedSocket = null;
-        this._reattachRequest = null;
-        this._closeRequest = null;
+        this._pendingAttachRequest = null;
+        this._pendingCloseRequest = null;
         previousSocket && previousSocket.destroy();
 
         const socket = this.io.connect(host, options);
@@ -159,13 +172,17 @@ class Controller {
                 }
                 if (eventName === 'disconnect') {
                     this.canAutoOpen = false;
-                    const port = this._attachedSocket === socket ? this.port : this._reattachRequest?.port;
-                    this._reattachRequest = port && !['io client disconnect', 'io server disconnect'].includes(args[0])
+                    const port = this._attachedSocket === socket ? this.port : this._pendingAttachRequest?.port;
+                    // Explicit client or server disconnects do not automatically reconnect.
+                    // Only restore the attachment after a recoverable transport loss.
+                    // Each request needs its own identity to reject stale acknowledgements.
+                    const attachRequest = port && !['io client disconnect', 'io server disconnect'].includes(args[0])
                         ? { port } : null;
+                    this._pendingAttachRequest = attachRequest;
                     this._attachedSocket = null;
-                    this._closeRequest = null;
+                    this._pendingCloseRequest = null;
                     // Clear the cached machine only when there is no subscription to restore.
-                    const shouldNotifyClose = this.port && !this._reattachRequest;
+                    const shouldNotifyClose = this.port && !this._pendingAttachRequest;
                     if (shouldNotifyClose) {
                         const { port } = this;
                         this._clearMachineState();
@@ -173,34 +190,34 @@ class Controller {
                     }
                 }
                 // Reattach only after Socket.IO reconnects and a port is waiting to be restored.
-                const shouldReattach = eventName === 'connect' && this._reattachRequest;
+                const shouldReattach = eventName === 'connect' && this._pendingAttachRequest;
                 if (shouldReattach) {
-                    const request = this._reattachRequest;
-                    socket.emit('attach', request.port, err => {
-                        if (this._reattachRequest === request) {
-                            this._reattachRequest = null;
+                    const attachRequest = this._pendingAttachRequest;
+                    socket.emit('attach', attachRequest.port, err => {
+                        if (this._pendingAttachRequest === attachRequest) {
+                            this._pendingAttachRequest = null;
                             if (err) {
                                 this._attachedSocket = null;
                                 this._clearMachineState();
-                                this._notifyEventListeners('serialport:close', { port: request.port });
+                                this._notifyEventListeners('serialport:close', { port: attachRequest.port });
                             }
                         }
                     });
                 }
                 if (eventName === 'serialport:open') {
                     const { controllerType, port } = { ...args[0] };
-                    if (this._closeRequest?.port !== port) {
+                    if (this._pendingCloseRequest?.port !== port) {
                         this._attachedSocket = socket;
                     }
                     this.port = port;
                     this.type = controllerType;
                 }
                 if (eventName === 'serialport:close') {
-                    this._reattachRequest = null;
+                    this._pendingAttachRequest = null;
                     // A close event completes the pending Close only when it names the same port.
-                    const matchesCloseRequest = this._closeRequest && this._closeRequest.port === args[0]?.port;
+                    const matchesCloseRequest = this._pendingCloseRequest && this._pendingCloseRequest.port === args[0]?.port;
                     if (matchesCloseRequest) {
-                        this._closeRequest = null;
+                        this._pendingCloseRequest = null;
                     }
                     this._attachedSocket = null;
                     this._clearMachineState();
@@ -246,8 +263,8 @@ class Controller {
         const { socket } = this;
         this.socket = null;
         this._attachedSocket = null;
-        this._reattachRequest = null;
-        this._closeRequest = null;
+        this._pendingAttachRequest = null;
+        this._pendingCloseRequest = null;
         this._clearMachineState();
         socket && socket.destroy();
     }
@@ -293,7 +310,7 @@ class Controller {
             callback(new Error('Server connection is unavailable'));
             return;
         }
-        if (this._reattachRequest) {
+        if (this._pendingAttachRequest) {
             callback(new Error('Connection reattach is in progress'));
             return;
         }
@@ -306,10 +323,10 @@ class Controller {
         if (typeof callback !== 'function') {
             callback = noop;
         }
-        const restoring = port && port === this._reattachRequest?.port;
+        const restoring = port && port === this._pendingAttachRequest?.port;
         const currentPort = port && port === this.port;
         if (currentPort) {
-            this._reattachRequest = null;
+            this._pendingAttachRequest = null;
             this._attachedSocket = null;
         }
         if (!this.connected) {
@@ -321,11 +338,12 @@ class Controller {
             return;
         }
         if (currentPort) {
-            const request = { port };
-            this._closeRequest = request;
+            // Each request needs its own identity to reject stale acknowledgements.
+            const closeRequest = { port };
+            this._pendingCloseRequest = closeRequest;
             this.socket.emit('close', port, (...args) => {
-                if (this._closeRequest === request) {
-                    this._closeRequest = null;
+                if (this._pendingCloseRequest === closeRequest) {
+                    this._pendingCloseRequest = null;
                     // If Close failed during reattach, clear the still-cached port locally.
                     const shouldNotifyClose = restoring && args[0] && this.port === port;
                     if (shouldNotifyClose) {
@@ -408,10 +426,10 @@ class Controller {
         // Condition                       | Why the command is unavailable
         // ------------------------------- | ---------------------------------------------
         // !this.connected                 | Socket.IO is disconnected.
-        // this._reattachRequest           | Reconnect or attach acknowledgement is pending.
+        // this._pendingAttachRequest      | Reconnect or attach acknowledgement is pending.
         // port && socket mismatch         | The current socket has not attached to this port.
         // An online client without a port remains a no-op rather than reporting an error.
-        const unavailable = !this.connected || this._reattachRequest || (port && this._attachedSocket !== this.socket);
+        const unavailable = !this.connected || this._pendingAttachRequest || (port && this._attachedSocket !== this.socket);
         if (unavailable) {
             const callback = args[args.length - 1];
             if (typeof callback === 'function') {
@@ -435,7 +453,7 @@ class Controller {
             // Do not buffer writes while Socket.IO is disconnected.
             return false;
         }
-        if (this._reattachRequest) {
+        if (this._pendingAttachRequest) {
             // Do not send writes while reattach is pending.
             return false;
         }
