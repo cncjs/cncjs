@@ -16,6 +16,7 @@ const Axes = (props) => {
         machinePosition={state.machinePosition}
         workPosition={state.workPosition}
         jog={state.jog}
+        positionColor={state.positionColor}
         actions={actions}
         controllerType={state.controller.type}
       />
