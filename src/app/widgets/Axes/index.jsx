@@ -48,7 +48,8 @@ import {
 import {
   MODAL_NONE,
   MODAL_SETTINGS,
-  DEFAULT_AXES
+  DEFAULT_AXES,
+  normalizePositionColor
 } from './constants';
 import styles from './index.styl';
 
@@ -702,6 +703,10 @@ class AxesWidget extends PureComponent {
         mdi: {
           disabled: this.config.get('mdi.disabled'),
           commands: []
+        },
+        positionColor: {
+          machine: normalizePositionColor(this.config.get('positionColor.machine')),
+          work: normalizePositionColor(this.config.get('positionColor.work'))
         }
       };
     }
@@ -939,9 +944,14 @@ class AxesWidget extends PureComponent {
                   const axes = config.get('axes', DEFAULT_AXES);
                   const imperialJogDistances = ensureArray(config.get('jog.imperial.distances', []));
                   const metricJogDistances = ensureArray(config.get('jog.metric.distances', []));
+                  const positionColor = {
+                    machine: normalizePositionColor(config.get('positionColor.machine')),
+                    work: normalizePositionColor(config.get('positionColor.work'))
+                  };
 
                   this.setState(state => ({
                     axes: axes,
+                    positionColor: positionColor,
                     jog: {
                       ...state.jog,
                       imperial: {

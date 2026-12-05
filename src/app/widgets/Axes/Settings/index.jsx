@@ -12,7 +12,8 @@ import General from './General';
 import MDI from './MDI';
 import ShuttleXpress from './ShuttleXpress';
 import {
-  DEFAULT_AXES
+  DEFAULT_AXES,
+  normalizePositionColor
 } from '../constants';
 
 const TabContent = styled.div`
@@ -50,6 +51,8 @@ class Settings extends PureComponent {
       // General
       general: {
         axes: this.config.get('axes', DEFAULT_AXES),
+        machinePositionColor: normalizePositionColor(this.config.get('positionColor.machine')),
+        workPositionColor: normalizePositionColor(this.config.get('positionColor.work')),
         jog: {
           imperial: {
             distances: ensureArray(this.config.get('jog.imperial.distances', []))
@@ -84,12 +87,16 @@ class Settings extends PureComponent {
       const {
         axes = DEFAULT_AXES,
         imperialJogDistances,
-        metricJogDistances
+        metricJogDistances,
+        machinePositionColor,
+        workPositionColor
       } = this.node.general.value;
 
       this.config.replace('axes', ensureArray(axes));
       this.config.replace('jog.imperial.distances', ensureArray(imperialJogDistances));
       this.config.replace('jog.metric.distances', ensureArray(metricJogDistances));
+      this.config.set('positionColor.machine', normalizePositionColor(machinePositionColor));
+      this.config.set('positionColor.work', normalizePositionColor(workPositionColor));
 
       // ShuttleXpress
       const { feedrateMin, feedrateMax, hertz, overshoot } = this.node.shuttleXpress.state;
@@ -136,6 +143,8 @@ class Settings extends PureComponent {
                   axes={general.axes}
                   imperialJogDistances={general.jog.imperial.distances}
                   metricJogDistances={general.jog.metric.distances}
+                  machinePositionColor={general.machinePositionColor}
+                  workPositionColor={general.workPositionColor}
                 />
               </TabPane>
               <TabPane active={this.state.activeKey === 'mdi'}>
