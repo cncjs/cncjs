@@ -333,6 +333,7 @@
   "Enable": "Etkinleştir",
   "Disable": "Devre dışı",
   "URL": "URL",
+  "Enable the widget when it is expanded or shown in full screen, and collapse it when disabled": "Pencere Öğesini genişletildiğinde veya tam ekran gösterildiğinde etkinleştir, devre dışı bırakıldığında daralt",
   "Min": "Min",
   "Max": "Max",
   "Dimension": "Boyut",

@@ -333,6 +333,7 @@
   "Enable": "Включить",
   "Disable": "Отключить",
   "URL": "URL",
+  "Enable the widget when it is expanded or shown in full screen, and collapse it when disabled": "Включать виджет при разворачивании или переходе в полноэкранный режим и сворачивать его при отключении",
   "Min": "Мин",
   "Max": "Макс",
   "Dimension": "Размер",

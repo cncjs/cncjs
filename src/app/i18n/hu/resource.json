@@ -333,6 +333,7 @@
   "Enable": "Engedélyezés",
   "Disable": "Tíltás",
   "URL": "URL",
+  "Enable the widget when it is expanded or shown in full screen, and collapse it when disabled": "A widget engedélyezése kinyitáskor vagy teljes képernyős megjelenítéskor, és összecsukása letiltáskor",
   "Min": "Min",
   "Max": "Max",
   "Dimension": "Dimenzió",

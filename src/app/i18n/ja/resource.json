@@ -333,6 +333,7 @@
   "Enable": "有効",
   "Disable": "無効",
   "URL": "URL",
+  "Enable the widget when it is expanded or shown in full screen, and collapse it when disabled": "展開時またはフルスクリーン表示時にウィジェットを有効にし、無効にしたときは折りたたむ",
   "Min": "最小",
   "Max": "最大",
   "Dimension": "寸法",
