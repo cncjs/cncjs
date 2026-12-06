@@ -48,6 +48,7 @@ import {
   WRITE_SOURCE_SENDER
 } from '../constants';
 import * as builtinCommand from '../utils/builtin-command';
+import { isPausedProgramPending as checkPausedProgramPending } from '../utils/paused-program';
 import { isM0, isM1, isM6, isM109, isM190, replaceM6 } from '../utils/gcode';
 import { in2mm, mapPositionToUnits, mapValueToUnits } from '../utils/units';
 import MarlinRunner from './MarlinRunner';
@@ -1289,6 +1290,21 @@ class MarlinController {
 
     isClose() {
       return !(this.isOpen());
+    }
+
+    /**
+     * @brief Checks whether a paused program is still pending in the controller, so that a line command from a client would run inside the program once it resumes.
+     * @return true when line commands from clients must be refused
+     */
+    isPausedProgramPending() {
+      // Marlin reports no machine state, and pausing only stops streaming without holding motion,
+      // so a line command runs in order once the sender has no line in flight.
+      return checkPausedProgramPending({
+        workflowState: this.workflow.state,
+        machineIdle: true,
+        senderState: this.sender.state,
+        feederPending: this.feeder.isPending(),
+      });
     }
 
     addConnection(socket) {

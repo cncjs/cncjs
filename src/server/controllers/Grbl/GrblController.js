@@ -46,6 +46,7 @@ import {
   WRITE_SOURCE_FEEDER
 } from '../constants';
 import * as builtinCommand from '../utils/builtin-command';
+import { isPausedProgramPending as checkPausedProgramPending } from '../utils/paused-program';
 import { isM0, isM1, isM6, replaceM6 } from '../utils/gcode';
 import { in2mm, mapPositionToUnits, mapValueToUnits } from '../utils/units';
 import GrblRunner from './GrblRunner';
@@ -1295,6 +1296,22 @@ class GrblController {
       return !(this.isOpen());
     }
 
+    /**
+     * @brief Checks whether a paused program is still pending in the controller, so that a line command from a client would run inside the program once it resumes.
+     * @return true when line commands from clients must be refused
+     */
+    isPausedProgramPending() {
+      // Grbl does not parse new lines while in a feed hold, and a paused program can still have
+      // lines in Grbl's receive buffer and planner. A line written now would run after them,
+      // inside the program, once the program resumes.
+      return checkPausedProgramPending({
+        workflowState: this.workflow.state,
+        machineIdle: this.runner.isIdle(),
+        senderState: this.sender.state,
+        feederPending: this.feeder.isPending(),
+      });
+    }
+
     addConnection(socket) {
       if (!socket) {
         log.error('The socket parameter is not specified');
@@ -1575,6 +1592,13 @@ class GrblController {
           } else if (value === 25) {
             this.write('\x97');
           }
+        },
+        // Toggle Spindle Stop (Grbl v1.1 realtime command 0x9E).
+        // Grbl only acts on it in the Hold state: the first toggle stops the spindle without
+        // changing the parser state, the second restores it. Resuming (cycle start) while the
+        // spindle is stopped restores it and waits for it to spin up before moving.
+        'spindleStopOverride': () => {
+          this.write('\x9e');
         },
         'lasertest:on': () => {
           const [power = 0, duration = 0, maxS = 1000] = args;

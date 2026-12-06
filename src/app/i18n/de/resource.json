@@ -685,5 +685,7 @@
   "Show command input": "Befehlseingabe einblenden",
   "Heightmap opacity": "Deckkraft der Höhenkarte",
   "Lower the opacity to see the toolpath more clearly. The Z-offset labels remain visible.": "Verringern Sie die Deckkraft, damit der Werkzeugweg besser sichtbar ist. Die Beschriftungen der Z-Abweichungen bleiben sichtbar.",
-  "Heightmap opacity: {{opacity}}%": "Deckkraft der Höhenkarte: {{opacity}} %"
+  "Heightmap opacity: {{opacity}}%": "Deckkraft der Höhenkarte: {{opacity}} %",
+  "Restore the spindle stopped during the hold": "",
+  "Stop the spindle during the hold (restored when resuming)": ""
 }
