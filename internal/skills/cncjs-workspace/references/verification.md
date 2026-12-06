@@ -1,9 +1,8 @@
 # Workspace verification
 
-This checkout has no browser test runner. Use the available Jest and lint
-checks for code behavior, and treat a running-app review as manual browser
-observation. Never describe a manual check as an automated test or as
-simulator/physical execution evidence.
+Use the available Jest, lint, and isolated Playwright checks for code behavior.
+Treat a running-app review as manual browser observation. Never describe a
+manual check as an automated test or as simulator or physical execution evidence.
 
 ## What exists
 
@@ -14,16 +13,17 @@ simulator/physical execution evidence.
 | In-process simulator | `yarn jest grbl-simulator` | simulator parsing, planner, status, alarm behavior |
 | Full source lint | `yarn lint` | ESLint, Stylus, and i18n JSON validity |
 | ESLint only | `yarn eslint` | JavaScript/JSX lint, not Stylus or i18n JSON |
+| Connection browser scenarios | `yarn test:e2e` | browser, Socket.IO, and server behavior with a mock serial port; not simulator or physical execution |
 | Manual app review | `yarn build-dev`, an isolated backend and browser, and a task-owned simulator bridge | developer smoke check only |
 
-This checkout has no widget test suite, React Testing Library, Enzyme, jsdom
-setup, Playwright configuration, `test/e2e` directory, or `test:e2e` script.
-Do not claim these exist. The root Jest config runs in the Node environment,
-with a 10 second timeout, and includes app, server, and simulator tests.
+The Playwright runner builds an isolated checkout and saves screenshots under
+`output/e2e/`. Preserve them before a build that cleans `output/`. The root Jest
+config runs in the Node environment, with a 10 second timeout, and includes app,
+server, and simulator tests.
 
 ## Component tests
 
-The Webcam test is the only app test:
+The Webcam component test is one example:
 
 ```sh
 yarn jest src/app/components/Webcam/__tests__/Webcam.test.js
@@ -55,9 +55,9 @@ behavior. Use the relevant controller's tests and a suitable integration
 scenario if available; otherwise report that boundary as unverified.
 `src/server/controllers/__tests__/helpers/createController.js` supplies a fake
 connection; tests add a socket stub to capture `serialport:write` and other
-emitted events. There is no existing `CNCEngine` test, so a change to the
-missing/closed-port guard needs a new narrow test or must be reported as
-unverified. A mocked controller cannot certify the Socket.IO boundary.
+emitted events. Use `src/server/services/cncengine/__tests__/CNCEngine.test.js`
+for the Socket.IO missing/closed-port guard. A mocked controller alone cannot
+certify the Socket.IO boundary.
 
 ## Manual app review
 

@@ -139,6 +139,17 @@ class Connection extends PureComponent {
               {alertMessage}
             </ToastNotification>
           )}
+          {connectionStatus === CONNECTION_STATUS_RESTORING && (
+            <ToastNotification
+              role="status"
+              aria-live="polite"
+              style={{ margin: '-10px -10px 10px -10px' }}
+              type="info"
+              dismissible={false}
+            >
+              {i18n._('Restoring connection')}
+            </ToastNotification>
+          )}
           {canSelectControllers && (
             <div className="form-group">
               <div className="input-group input-group-sm">
@@ -391,9 +402,6 @@ class Connection extends PureComponent {
               {i18n._('Connect automatically')}
             </label>
           </div>
-          {connectionStatus === CONNECTION_STATUS_RESTORING && (
-            <p role="status">{i18n._('Restoring connection')}</p>
-          )}
           <div className="btn-group btn-group-sm">
             {isConnectionDisconnected && (
               <button

@@ -15,6 +15,33 @@ on:
   workflow_dispatch:
 
 jobs:
+  e2e-linux:
+    runs-on: ubuntu-latest
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v4
+    - name: Setup Node.js 24.x
+      uses: actions/setup-node@v4
+      with:
+        node-version: 24.x
+    - name: Install Yarn package manager
+      run: npm install -g yarn
+    - name: Install dependencies
+      run: yarn install
+    - name: Install Playwright Chromium
+      run: yarn exec playwright install --with-deps chromium
+      env:
+        PLAYWRIGHT_SKIP_BROWSER_GC: '1'
+    - name: Run E2E tests
+      run: yarn test:e2e
+    - name: Upload E2E artifacts
+      if: always()
+      uses: actions/upload-artifact@v4
+      with:
+        name: e2e-linux
+        path: output/e2e/
+        if-no-files-found: warn
+
   build-linux:
     # https://github.com/actions/runner-images?tab=readme-ov-file#available-images
     runs-on: ubuntu-latest
