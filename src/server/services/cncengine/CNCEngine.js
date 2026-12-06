@@ -21,11 +21,39 @@ import { MARLIN } from '../../controllers/Marlin/constants';
 import { SMOOTHIE } from '../../controllers/Smoothie/constants';
 import { G2CORE, TINYG } from '../../controllers/TinyG/constants';
 import {
+  CLIENT_COMMANDS_ALLOWED_WHILE_PAUSED,
+  isRealtimeWrite,
+} from '../../controllers/utils/paused-program';
+import {
   authorizeIPAddress,
   validateUser
 } from '../../access-control';
 
 const log = logger('service:cncengine');
+
+/**
+ * @brief Refuses a client request when it would splice line commands into a paused program, and tells the requesting client why.
+ * @param socket - the client socket the request came from
+ * @param controller - the controller the request is addressed to
+ * @param request - a short description of the request for the log and the console message
+ * @param callback - optional acknowledgement callback of the request; it receives the refusal as an error
+ * @return true when the request was refused and must not be forwarded to the controller
+ */
+const refuseWhilePausedProgramPending = (socket, controller, request, callback) => {
+  if (typeof controller.isPausedProgramPending !== 'function' || !controller.isPausedProgramPending()) {
+    return false;
+  }
+
+  const msg = `Refused ${request}: the program is paused and the command would run inside it after resuming. Resume or stop the program first.`;
+  log.warn(`${msg} id=${socket.id}`);
+  socket.emit('serialport:read', msg);
+
+  if (typeof callback === 'function') {
+    callback(new Error(msg));
+  }
+
+  return true;
+};
 
 // Case-insensitive equality checker.
 // @param {string} str1 First string to check.
@@ -345,6 +373,11 @@ class CNCEngine {
             return;
           }
 
+          if (!CLIENT_COMMANDS_ALLOWED_WHILE_PAUSED.includes(cmd) &&
+            refuseWhilePausedProgramPending(socket, controller, `command "${cmd}"`, args[args.length - 1])) {
+            return;
+          }
+
           controller.command.apply(controller, [cmd].concat(args));
         });
 
@@ -357,6 +390,11 @@ class CNCEngine {
             return;
           }
 
+          if (!isRealtimeWrite(data) &&
+            refuseWhilePausedProgramPending(socket, controller, `write ${JSON.stringify(data)}`)) {
+            return;
+          }
+
           controller.write(data, context);
         });
 
@@ -366,6 +404,11 @@ class CNCEngine {
           const controller = store.get(`controllers["${port}"]`);
           if (!controller || controller.isClose()) {
             log.error(`Serial port "${port}" not accessible`);
+            return;
+          }
+
+          if (!isRealtimeWrite(data) &&
+            refuseWhilePausedProgramPending(socket, controller, `writeln ${JSON.stringify(data)}`)) {
             return;
           }
 

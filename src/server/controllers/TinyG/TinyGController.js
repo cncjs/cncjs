@@ -47,6 +47,7 @@ import {
   WRITE_SOURCE_FEEDER
 } from '../constants';
 import * as builtinCommand from '../utils/builtin-command';
+import { isPausedProgramPending as checkPausedProgramPending } from '../utils/paused-program';
 import { isM0, isM1, isM6, replaceM6 } from '../utils/gcode';
 import { in2mm, mapPositionToUnits, mapValueToUnits } from '../utils/units';
 import TinyGRunner from './TinyGRunner';
@@ -1289,6 +1290,21 @@ class TinyGController {
 
     isClose() {
       return !(this.isOpen());
+    }
+
+    /**
+     * @brief Checks whether a paused program is still pending in the controller, so that a line command from a client would run inside the program once it resumes.
+     * @return true when line commands from clients must be refused
+     */
+    isPausedProgramPending() {
+      // TinyG queues M-codes in its planner, so a line written during a feed hold runs after the
+      // held moves, inside the program, once the program resumes.
+      return checkPausedProgramPending({
+        workflowState: this.workflow.state,
+        machineIdle: this.runner.isIdle(),
+        senderState: this.sender.state,
+        feederPending: this.feeder.isPending(),
+      });
     }
 
     addConnection(socket) {

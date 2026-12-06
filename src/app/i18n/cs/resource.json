@@ -688,5 +688,7 @@
   "Show command input": "Zobrazit pole pro příkazy",
   "Heightmap opacity": "Neprůhlednost výškové mapy",
   "Lower the opacity to see the toolpath more clearly. The Z-offset labels remain visible.": "Snižte neprůhlednost, aby byla dráha nástroje lépe vidět. Popisky odchylek v ose Z zůstanou viditelné.",
-  "Heightmap opacity: {{opacity}}%": "Neprůhlednost výškové mapy: {{opacity}} %"
+  "Heightmap opacity: {{opacity}}%": "Neprůhlednost výškové mapy: {{opacity}} %",
+  "Restore the spindle stopped during the hold": "",
+  "Stop the spindle during the hold (restored when resuming)": ""
 }

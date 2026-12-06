@@ -27,6 +27,7 @@ import {
   TINYG_MACHINE_STATE_END,
   TINYG_MACHINE_STATE_HOLD,
   // Workflow
+  WORKFLOW_STATE_PAUSED,
   WORKFLOW_STATE_RUNNING,
 } from '../../constants';
 import styles from './index.styl';
@@ -223,9 +224,16 @@ class SpindleWidget extends PureComponent {
       if (!includes([GRBL, MARLIN, SMOOTHIE, TINYG], controllerType)) {
         return false;
       }
+      // While a program is paused, a line command would be queued behind the program lines the
+      // controller still holds and run inside the program once it resumes. Only allow it once the
+      // controller reports idle (the server refuses it otherwise); a held spindle is stopped with
+      // the spindle stop toggle instead (see canToggleSpindleStop).
+      const isProgramPaused = (workflow.state === WORKFLOW_STATE_PAUSED);
       if (controllerType === GRBL) {
         const activeState = get(controllerState, 'status.activeState');
-        const states = [
+        const states = isProgramPaused ? [
+          GRBL_ACTIVE_STATE_IDLE
+        ] : [
           GRBL_ACTIVE_STATE_IDLE,
           GRBL_ACTIVE_STATE_HOLD
         ];
@@ -238,7 +246,9 @@ class SpindleWidget extends PureComponent {
       }
       if (controllerType === SMOOTHIE) {
         const activeState = get(controllerState, 'status.activeState');
-        const states = [
+        const states = isProgramPaused ? [
+          SMOOTHIE_ACTIVE_STATE_IDLE
+        ] : [
           SMOOTHIE_ACTIVE_STATE_IDLE,
           SMOOTHIE_ACTIVE_STATE_HOLD
         ];
@@ -252,7 +262,7 @@ class SpindleWidget extends PureComponent {
           TINYG_MACHINE_STATE_READY,
           TINYG_MACHINE_STATE_STOP,
           TINYG_MACHINE_STATE_END,
-          TINYG_MACHINE_STATE_HOLD
+          ...(isProgramPaused ? [] : [TINYG_MACHINE_STATE_HOLD])
         ];
         if (!includes(states, machineState)) {
           return false;
@@ -262,13 +272,54 @@ class SpindleWidget extends PureComponent {
       return true;
     }
 
+    /**
+     * @brief Checks whether the spindle can be stopped or restored with the Grbl spindle stop toggle (realtime 0x9E), which Grbl only accepts in the Hold state.
+     * @return true when connected to Grbl and Grbl reports Hold
+     */
+    canToggleSpindleStop() {
+      const { port } = this.state;
+      const controllerType = this.state.controller.type;
+      const controllerState = this.state.controller.state;
+
+      if (!port || controllerType !== GRBL) {
+        return false;
+      }
+
+      return get(controllerState, 'status.activeState') === GRBL_ACTIVE_STATE_HOLD;
+    }
+
+    /**
+     * @brief Checks whether the spindle output is off although the parser state still has it on, which is the case while the Grbl spindle stop toggle is active.
+     * @return true when Grbl is in Hold, the program has the spindle on (M3/M4), and Grbl's accessory state reports no spindle output
+     */
+    isSpindleStopped() {
+      const controllerState = this.state.controller.state;
+      const spindle = this.state.controller.modal.spindle;
+
+      if (!this.canToggleSpindleStop() || !includes(['M3', 'M4'], spindle)) {
+        return false;
+      }
+
+      // The accessory state (A:) is a Grbl v1.1 field that comes with the override report (Ov:);
+      // without it (Grbl v0.9, or before the first override report) the spindle output is unknown.
+      const accessoryState = get(controllerState, 'status.accessoryState');
+      if (typeof accessoryState !== 'string') {
+        return false;
+      }
+
+      // A:S (CW) or A:C (CCW) appears while the spindle output is enabled
+      return !(/[SC]/).test(accessoryState);
+    }
+
     render() {
       const { widgetId } = this.props;
       const { minimized, isFullscreen } = this.state;
       const isForkedWidget = widgetId.match(/\w+:[\w\-]+/);
       const state = {
         ...this.state,
-        canClick: this.canClick()
+        canClick: this.canClick(),
+        canToggleSpindleStop: this.canToggleSpindleStop(),
+        isSpindleStopped: this.isSpindleStopped()
       };
       const actions = {
         ...this.actions

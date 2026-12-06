@@ -46,6 +46,7 @@ import {
   WRITE_SOURCE_FEEDER
 } from '../constants';
 import * as builtinCommand from '../utils/builtin-command';
+import { isPausedProgramPending as checkPausedProgramPending } from '../utils/paused-program';
 import { isM0, isM1, isM6, replaceM6 } from '../utils/gcode';
 import { in2mm, mapPositionToUnits, mapValueToUnits } from '../utils/units';
 import SmoothieRunner from './SmoothieRunner';
@@ -1198,6 +1199,21 @@ class SmoothieController {
 
     isClose() {
       return !(this.isOpen());
+    }
+
+    /**
+     * @brief Checks whether a paused program is still pending in the controller, so that a line command from a client would run inside the program once it resumes.
+     * @return true when line commands from clients must be refused
+     */
+    isPausedProgramPending() {
+      // A paused program can still have lines in Smoothie's receive buffer ahead of the `suspend`
+      // command. Line commands are accepted once Smoothie reports Idle.
+      return checkPausedProgramPending({
+        workflowState: this.workflow.state,
+        machineIdle: this.runner.isIdle(),
+        senderState: this.sender.state,
+        feederPending: this.feeder.isPending(),
+      });
     }
 
     addConnection(socket) {

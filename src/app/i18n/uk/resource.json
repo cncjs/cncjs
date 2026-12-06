@@ -688,5 +688,7 @@
   "Show command input": "Показати поле введення команд",
   "Heightmap opacity": "Непрозорість карти висот",
   "Lower the opacity to see the toolpath more clearly. The Z-offset labels remain visible.": "Зменште непрозорість, щоб краще бачити траєкторію інструмента. Підписи зміщень уздовж осі Z залишаються видимими.",
-  "Heightmap opacity: {{opacity}}%": "Непрозорість карти висот: {{opacity}} %"
+  "Heightmap opacity: {{opacity}}%": "Непрозорість карти висот: {{opacity}} %",
+  "Restore the spindle stopped during the hold": "",
+  "Stop the spindle during the hold (restored when resuming)": ""
 }

@@ -1,6 +1,7 @@
 import classNames from 'classnames';
 import { ensureArray } from 'ensure-type';
 import get from 'lodash/get';
+import includes from 'lodash/includes';
 import PropTypes from 'prop-types';
 import React, { PureComponent } from 'react';
 import Space from 'app/components/Space';
@@ -16,7 +17,7 @@ class Spindle extends PureComponent {
 
     render() {
       const { state, actions } = this.props;
-      const { canClick, spindleSpeed } = state;
+      const { canClick, canToggleSpindleStop, isSpindleStopped, spindleSpeed } = state;
       const spindle = get(state, 'controller.modal.spindle');
       const coolant = ensureArray(get(state, 'controller.modal.coolant'));
       const mistCoolant = coolant.indexOf('M7') >= 0;
@@ -35,20 +36,24 @@ class Spindle extends PureComponent {
                       className="btn btn-default"
                       style={{ padding: '5px 0' }}
                       onClick={() => {
-                        if (spindleSpeed > 0) {
+                        if (canToggleSpindleStop) {
+                          controller.command('spindleStopOverride');
+                        } else if (spindleSpeed > 0) {
                           controller.command('gcode', 'M3 S' + spindleSpeed);
                         } else {
                           controller.command('gcode', 'M3');
                         }
                       }}
-                      title={i18n._('Spindle On, CW (M3)', { ns: 'gcode' })}
-                      disabled={!canClick}
+                      title={canToggleSpindleStop
+                        ? i18n._('Restore the spindle stopped during the hold')
+                        : i18n._('Spindle On, CW (M3)', { ns: 'gcode' })}
+                      disabled={canToggleSpindleStop ? !(isSpindleStopped && spindle === 'M3') : !canClick}
                     >
                       <i
                         className={classNames(
                           'fa',
                           'fa-rotate-right',
-                          { 'fa-spin': spindle === 'M3' }
+                          { 'fa-spin': spindle === 'M3' && !isSpindleStopped }
                         )}
                       />
                       <Space width="4" />
@@ -61,20 +66,24 @@ class Spindle extends PureComponent {
                       className="btn btn-default"
                       style={{ padding: '5px 0' }}
                       onClick={() => {
-                        if (spindleSpeed > 0) {
+                        if (canToggleSpindleStop) {
+                          controller.command('spindleStopOverride');
+                        } else if (spindleSpeed > 0) {
                           controller.command('gcode', 'M4 S' + spindleSpeed);
                         } else {
                           controller.command('gcode', 'M4');
                         }
                       }}
-                      title={i18n._('Spindle On, CCW (M4)', { ns: 'gcode' })}
-                      disabled={!canClick}
+                      title={canToggleSpindleStop
+                        ? i18n._('Restore the spindle stopped during the hold')
+                        : i18n._('Spindle On, CCW (M4)', { ns: 'gcode' })}
+                      disabled={canToggleSpindleStop ? !(isSpindleStopped && spindle === 'M4') : !canClick}
                     >
                       <i
                         className={classNames(
                           'fa',
                           'fa-rotate-left',
-                          { 'fa-spin-reverse': spindle === 'M4' }
+                          { 'fa-spin-reverse': spindle === 'M4' && !isSpindleStopped }
                         )}
                       />
                       <Space width="4" />
@@ -86,9 +95,20 @@ class Spindle extends PureComponent {
                       type="button"
                       className="btn btn-default"
                       style={{ padding: '5px 0' }}
-                      onClick={() => controller.command('gcode', 'M5')}
-                      title={i18n._('Spindle Off (M5)', { ns: 'gcode' })}
-                      disabled={!canClick}
+                      onClick={() => {
+                        // In Hold, M5 would only be queued and run after resuming (inside the
+                        // program, if one is paused). Use the Grbl spindle stop toggle instead,
+                        // which acts immediately and is restored automatically on resume.
+                        if (canToggleSpindleStop) {
+                          controller.command('spindleStopOverride');
+                        } else {
+                          controller.command('gcode', 'M5');
+                        }
+                      }}
+                      title={canToggleSpindleStop
+                        ? i18n._('Stop the spindle during the hold (restored when resuming)')
+                        : i18n._('Spindle Off (M5)', { ns: 'gcode' })}
+                      disabled={canToggleSpindleStop ? (isSpindleStopped || !includes(['M3', 'M4'], spindle)) : !canClick}
                     >
                       <i className="fa fa-power-off" />
                       <Space width="4" />
