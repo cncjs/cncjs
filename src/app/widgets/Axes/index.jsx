@@ -11,6 +11,7 @@ import Space from 'app/components/Space';
 import Widget from 'app/components/Widget';
 import combokeys from 'app/lib/combokeys';
 import controller from 'app/lib/controller';
+import { isJobLockingClientCommands } from 'app/lib/client-command-lock';
 import { preventDefault } from 'app/lib/dom-events';
 import i18n from 'app/lib/i18n';
 import { in2mm, mapPositionToUnits } from 'app/lib/units';
@@ -443,6 +444,13 @@ class AxesWidget extends PureComponent {
           }
         }));
       },
+      'sender:status': (status) => {
+        this.setState({
+          sender: {
+            status: status
+          }
+        });
+      },
       'workflow:state': (workflowState) => {
         const canJog = (workflowState !== WORKFLOW_STATE_RUNNING);
 
@@ -666,6 +674,9 @@ class AxesWidget extends PureComponent {
         workflow: {
           state: controller.workflow.state
         },
+        sender: {
+          status: controller.sender.status
+        },
         modal: {
           name: MODAL_NONE,
           params: {}
@@ -749,14 +760,16 @@ class AxesWidget extends PureComponent {
     }
 
     canClick() {
-      const { port, workflow } = this.state;
+      const { port, workflow, sender } = this.state;
       const controllerType = this.state.controller.type;
       const controllerState = this.state.controller.state;
 
       if (!port) {
         return false;
       }
-      if (workflow.state === WORKFLOW_STATE_RUNNING) {
+      // The server refuses line commands from clients while a job is running, and while it is
+      // paused for anything but an M6 tool change (see app/lib/client-command-lock.js)
+      if (isJobLockingClientCommands(workflow.state, sender.status)) {
         return false;
       }
       if (!includes([GRBL, MARLIN, SMOOTHIE, TINYG], controllerType)) {

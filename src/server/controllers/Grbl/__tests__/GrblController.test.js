@@ -1046,4 +1046,149 @@ describe('GrblController', () => {
       expect(writes).toEqual([]);
     });
   });
+
+  describe('spindleStopOverride', () => {
+    test('writes the spindle stop toggle realtime byte without a trailing newline', () => {
+      const { controller, writes, socketEvents } = setup();
+
+      controller.command('spindleStopOverride');
+
+      expect(writes.map(write => write.data)).toEqual(['\x9e']);
+      expect(serialWrites(socketEvents)).toEqual([{ data: '\x9e', source: WRITE_SOURCE_CLIENT }]);
+    });
+  });
+
+  describe('isPausedProgramPending', () => {
+    const setActiveState = (controller, activeState) => {
+      controller.runner.state.status.activeState = activeState;
+      controller.state = controller.runner.state;
+    };
+
+    test('is false while no program is loaded or running', () => {
+      const { controller } = setup();
+
+      setActiveState(controller, 'Hold');
+
+      expect(controller.isPausedProgramPending()).toBe(false);
+    });
+
+    test('is false while the program is running', () => {
+      const { controller } = setup();
+
+      controller.command('gcode:load', 'test.gcode', LONG_PROGRAM);
+      controller.command('gcode:start');
+      setActiveState(controller, 'Run');
+
+      expect(controller.isPausedProgramPending()).toBe(false);
+    });
+
+    test('is true after gcode:pause while program lines are buffered in Grbl', () => {
+      const { controller } = setup();
+
+      controller.command('gcode:load', 'test.gcode', LONG_PROGRAM);
+      controller.command('gcode:start');
+      setActiveState(controller, 'Run');
+      controller.command('gcode:pause');
+
+      // The status report has not caught up with the feed hold yet
+      expect(controller.isPausedProgramPending()).toBe(true);
+
+      setActiveState(controller, 'Hold');
+      expect(controller.isPausedProgramPending()).toBe(true);
+    });
+
+    test('stays true in Hold even when every streamed line was acknowledged', () => {
+      const { controller } = setup();
+
+      controller.command('gcode:load', 'test.gcode', SHORT_PROGRAM);
+      controller.command('gcode:start');
+      controller.command('gcode:pause');
+      setActiveState(controller, 'Hold');
+      const { sent } = controller.sender.state;
+      for (let i = 0; i < sent; ++i) {
+        controller.runner.parse('ok');
+      }
+
+      expect(controller.sender.state.received).toBe(sent);
+      expect(controller.isPausedProgramPending()).toBe(true);
+    });
+
+    test('is false once the paused machine is idle with every streamed line acknowledged', () => {
+      const { controller } = setup();
+
+      controller.command('gcode:load', 'test.gcode', SHORT_PROGRAM);
+      controller.command('gcode:start');
+      controller.command('gcode:pause');
+      const { sent } = controller.sender.state;
+      for (let i = 0; i < sent; ++i) {
+        controller.runner.parse('ok');
+      }
+      setActiveState(controller, 'Idle');
+
+      expect(controller.isPausedProgramPending()).toBe(false);
+    });
+
+    test('is false again after gcode:resume', () => {
+      const { controller } = setup();
+
+      controller.command('gcode:load', 'test.gcode', LONG_PROGRAM);
+      controller.command('gcode:start');
+      controller.command('gcode:pause');
+      setActiveState(controller, 'Hold');
+      controller.command('gcode:resume');
+
+      expect(controller.isPausedProgramPending()).toBe(false);
+    });
+  });
+
+  describe('getClientCommandPolicy', () => {
+    const startJob = (controller) => {
+      controller.workflow.start();
+      controller.sender.state.sent = 5;
+      controller.sender.state.received = 5;
+    };
+
+    test('allows client commands while no job is active', () => {
+      const { controller } = setup();
+
+      expect(controller.getClientCommandPolicy()).toBe('allowed');
+    });
+
+    test('is running while the job is running', () => {
+      const { controller } = setup();
+      startJob(controller);
+
+      expect(controller.getClientCommandPolicy()).toBe('running');
+    });
+
+    test('is paused-locked at an operator pause once the controller is idle and drained', () => {
+      const { controller } = setup();
+      jest.spyOn(controller.runner, 'isIdle').mockReturnValue(true);
+      controller.workflow.start();
+      controller.workflow.pause();
+
+      expect(controller.getClientCommandPolicy()).toBe('paused-locked');
+    });
+
+    test('allows client commands at an M6 pause once the controller is idle and drained', () => {
+      const { controller } = setup();
+      jest.spyOn(controller.runner, 'isIdle').mockReturnValue(true);
+      controller.workflow.start();
+      controller.workflow.pause({ data: 'M6', msg: 'T2 M6' });
+
+      expect(controller.sender.state.holdReason).toEqual(expect.objectContaining({ data: 'M6' }));
+      expect(controller.getClientCommandPolicy()).toBe('allowed');
+    });
+
+    test('is paused-pending at an M6 pause while program lines are unacknowledged', () => {
+      const { controller } = setup();
+      jest.spyOn(controller.runner, 'isIdle').mockReturnValue(true);
+      controller.workflow.start();
+      controller.workflow.pause({ data: 'M6', msg: 'T2 M6' });
+      controller.sender.state.sent = 5;
+      controller.sender.state.received = 4;
+
+      expect(controller.getClientCommandPolicy()).toBe('paused-pending');
+    });
+  });
 });

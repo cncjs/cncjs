@@ -686,5 +686,7 @@
   "Show command input": "Vis kommandofeltet",
   "Heightmap opacity": "Høydekartets opasitet",
   "Lower the opacity to see the toolpath more clearly. The Z-offset labels remain visible.": "Reduser opasiteten for å se verktøybanen tydeligere. Etikettene for Z-avvikene forblir synlige.",
-  "Heightmap opacity: {{opacity}}%": "Høydekartets opasitet: {{opacity}} %"
+  "Heightmap opacity: {{opacity}}%": "Høydekartets opasitet: {{opacity}} %",
+  "Restore the spindle stopped during the hold": "Start spindelen som ble stoppet under pausen igjen",
+  "Stop the spindle during the hold (restored when resuming)": "Stopp spindelen under pausen (startes igjen ved fortsettelse)"
 }

@@ -21,11 +21,30 @@ import { MARLIN } from '../../controllers/Marlin/constants';
 import { SMOOTHIE } from '../../controllers/Smoothie/constants';
 import { G2CORE, TINYG } from '../../controllers/TinyG/constants';
 import {
+  screenClientCommand,
+  screenClientWrite,
+} from './client-command-guard';
+import {
   authorizeIPAddress,
   validateUser
 } from '../../access-control';
 
 const log = logger('service:cncengine');
+
+/**
+ * @brief Tells the client that its request was refused because a job is active, and logs it.
+ * @param socket - the client socket the request came from
+ * @param msg - the refusal message
+ * @param callback - optional acknowledgement callback of the request; it receives the refusal as an error
+ */
+const refuseClientRequest = (socket, msg, callback) => {
+  log.warn(`${msg} id=${socket.id}`);
+  socket.emit('serialport:read', msg);
+
+  if (typeof callback === 'function') {
+    callback(new Error(msg));
+  }
+};
 
 // Case-insensitive equality checker.
 // @param {string} str1 First string to check.
@@ -345,6 +364,12 @@ class CNCEngine {
             return;
           }
 
+          const refusal = screenClientCommand(controller, cmd, args);
+          if (refusal) {
+            refuseClientRequest(socket, refusal, args[args.length - 1]);
+            return;
+          }
+
           controller.command.apply(controller, [cmd].concat(args));
         });
 
@@ -357,7 +382,13 @@ class CNCEngine {
             return;
           }
 
-          controller.write(data, context);
+          const screened = screenClientWrite(controller, data, `write ${JSON.stringify(data)}`);
+          if (screened.refused) {
+            refuseClientRequest(socket, screened.refused);
+            return;
+          }
+
+          controller.write(screened.data, context);
         });
 
         socket.on('writeln', (port, data, context = {}) => {
@@ -369,7 +400,18 @@ class CNCEngine {
             return;
           }
 
-          controller.writeln(data, context);
+          const screened = screenClientWrite(controller, data, `writeln ${JSON.stringify(data)}`);
+          if (screened.refused) {
+            refuseClientRequest(socket, screened.refused);
+            return;
+          }
+
+          if (screened.realtime) {
+            // A realtime command is written as is, without the line ending writeln would add
+            controller.write(screened.data, context);
+          } else {
+            controller.writeln(screened.data, context);
+          }
         });
       });
     }

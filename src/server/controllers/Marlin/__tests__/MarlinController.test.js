@@ -750,4 +750,113 @@ describe('MarlinController', () => {
       expect(controller.probeState.maxZ).toBe(-1);
     });
   });
+
+  describe('isPausedProgramPending', () => {
+    const pause = (controller) => {
+      controller.workflow.start();
+      controller.workflow.pause();
+    };
+
+    test('is false while the workflow is idle, whatever the controller state', () => {
+      const { controller } = setup();
+      jest.spyOn(controller.runner, 'isIdle').mockReturnValue(false);
+      controller.sender.state.sent = 5;
+      controller.sender.state.received = 2;
+      controller.feeder.state.pending = true;
+
+      expect(controller.isPausedProgramPending()).toBe(false);
+    });
+
+    test('is false while the workflow is running', () => {
+      const { controller } = setup();
+      jest.spyOn(controller.runner, 'isIdle').mockReturnValue(false);
+      controller.workflow.start();
+      controller.sender.state.sent = 5;
+      controller.sender.state.received = 2;
+
+      expect(controller.isPausedProgramPending()).toBe(false);
+    });
+
+    test('is true while paused with unacknowledged program lines', () => {
+      const { controller } = setup();
+      jest.spyOn(controller.runner, 'isIdle').mockReturnValue(true);
+      pause(controller);
+      controller.sender.state.sent = 5;
+      controller.sender.state.received = 4;
+
+      expect(controller.isPausedProgramPending()).toBe(true);
+    });
+
+    test('is true while paused and the feeder waits for an acknowledgement', () => {
+      const { controller } = setup();
+      jest.spyOn(controller.runner, 'isIdle').mockReturnValue(true);
+      pause(controller);
+      controller.feeder.state.pending = true;
+
+      expect(controller.isPausedProgramPending()).toBe(true);
+    });
+
+    // Marlin reports no machine state (MarlinRunner.isIdle() is always false) and pausing
+    // does not hold motion, so only the sender and the feeder decide.
+    test('ignores the runner state and is false while paused once drained and the feeder is free', () => {
+      const { controller } = setup();
+      jest.spyOn(controller.runner, 'isIdle').mockReturnValue(false);
+      pause(controller);
+      controller.sender.state.sent = 5;
+      controller.sender.state.received = 5;
+
+      expect(controller.isPausedProgramPending()).toBe(false);
+    });
+  });
+
+  describe('getClientCommandPolicy', () => {
+    const startJob = (controller) => {
+      controller.workflow.start();
+      controller.sender.state.sent = 5;
+      controller.sender.state.received = 5;
+    };
+
+    test('allows client commands while no job is active', () => {
+      const { controller } = setup();
+
+      expect(controller.getClientCommandPolicy()).toBe('allowed');
+    });
+
+    test('is running while the job is running', () => {
+      const { controller } = setup();
+      startJob(controller);
+
+      expect(controller.getClientCommandPolicy()).toBe('running');
+    });
+
+    test('is paused-locked at an operator pause once the controller is idle and drained', () => {
+      const { controller } = setup();
+      jest.spyOn(controller.runner, 'isIdle').mockReturnValue(true);
+      controller.workflow.start();
+      controller.workflow.pause();
+
+      expect(controller.getClientCommandPolicy()).toBe('paused-locked');
+    });
+
+    test('allows client commands at an M6 pause once the controller is idle and drained', () => {
+      const { controller } = setup();
+      jest.spyOn(controller.runner, 'isIdle').mockReturnValue(true);
+      controller.workflow.start();
+      controller.workflow.pause({ data: 'M6', msg: 'T2 M6' });
+
+      expect(controller.sender.state.holdReason).toEqual(expect.objectContaining({ data: 'M6' }));
+      expect(controller.getClientCommandPolicy()).toBe('allowed');
+    });
+
+    test('is paused-pending at an M6 pause while program lines are unacknowledged', () => {
+      const { controller } = setup();
+      jest.spyOn(controller.runner, 'isIdle').mockReturnValue(true);
+      controller.workflow.start();
+      controller.workflow.pause({ data: 'M6', msg: 'T2 M6' });
+      controller.sender.state.sent = 5;
+      controller.sender.state.received = 4;
+
+      expect(controller.getClientCommandPolicy()).toBe('paused-pending');
+    });
+  });
 });

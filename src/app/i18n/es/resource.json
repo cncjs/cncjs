@@ -687,5 +687,7 @@
   "Show command input": "Mostrar la entrada de comandos",
   "Heightmap opacity": "Opacidad del mapa de alturas",
   "Lower the opacity to see the toolpath more clearly. The Z-offset labels remain visible.": "Reduce la opacidad para ver mejor la trayectoria de la herramienta. Las etiquetas de los desplazamientos en Z siguen visibles.",
-  "Heightmap opacity: {{opacity}}%": "Opacidad del mapa de alturas: {{opacity}} %"
+  "Heightmap opacity: {{opacity}}%": "Opacidad del mapa de alturas: {{opacity}} %",
+  "Restore the spindle stopped during the hold": "Reanudar el husillo detenido durante la pausa",
+  "Stop the spindle during the hold (restored when resuming)": "Detener el husillo durante la pausa (se reanuda al continuar)"
 }
