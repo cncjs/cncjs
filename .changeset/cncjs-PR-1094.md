@@ -2,8 +2,8 @@
 "cncjs": minor
 ---
 
-fix: refuse commands that would run inside a paused program
+fix: refuse commands that would be inserted into a running or paused program
 
-While a program is paused and the controller still holds part of it, commands from clients (Spindle and Coolant buttons, Console, macros, pendants) are now refused with a message instead of being queued. Previously they ran inside the program after resuming, for example turning the spindle off while the program kept cutting.
+While a program is running or paused, commands from clients (Console, macros, Spindle and other widget buttons, pendants) are now refused with a message explaining why. Previously they were inserted into the program at an unpredictable point: while running, a typed line could corrupt the program lines streamed after it, and while paused, a command ran inside the program after resuming, for example turning the spindle off while the program kept cutting.
 
-With Grbl, the Spindle widget's M5 button now stops the spindle immediately during a hold, using Grbl's spindle stop toggle, and M3/M4 restore it. Resuming the program also restores it automatically.
+Job controls, feed/spindle/rapid overrides and status queries keep working. At an M6 tool change pause, jogging and other commands are allowed once the controller is idle; at other pauses, read-only queries such as `$$` and `$G` are allowed. With Grbl, the Spindle widget's M5 button stops the spindle immediately during a hold using Grbl's spindle stop toggle, and M3/M4 restore it; resuming restores it automatically.

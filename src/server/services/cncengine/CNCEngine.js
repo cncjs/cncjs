@@ -21,9 +21,9 @@ import { MARLIN } from '../../controllers/Marlin/constants';
 import { SMOOTHIE } from '../../controllers/Smoothie/constants';
 import { G2CORE, TINYG } from '../../controllers/TinyG/constants';
 import {
-  CLIENT_COMMANDS_ALLOWED_WHILE_PAUSED,
-  isRealtimeWrite,
-} from '../../controllers/utils/paused-program';
+  screenClientCommand,
+  screenClientWrite,
+} from './client-command-guard';
 import {
   authorizeIPAddress,
   validateUser
@@ -32,27 +32,18 @@ import {
 const log = logger('service:cncengine');
 
 /**
- * @brief Refuses a client request when it would splice line commands into a paused program, and tells the requesting client why.
+ * @brief Tells the client that its request was refused because a job is active, and logs it.
  * @param socket - the client socket the request came from
- * @param controller - the controller the request is addressed to
- * @param request - a short description of the request for the log and the console message
+ * @param msg - the refusal message
  * @param callback - optional acknowledgement callback of the request; it receives the refusal as an error
- * @return true when the request was refused and must not be forwarded to the controller
  */
-const refuseWhilePausedProgramPending = (socket, controller, request, callback) => {
-  if (typeof controller.isPausedProgramPending !== 'function' || !controller.isPausedProgramPending()) {
-    return false;
-  }
-
-  const msg = `Refused ${request}: the program is paused and the command would run inside it after resuming. Resume or stop the program first.`;
+const refuseClientRequest = (socket, msg, callback) => {
   log.warn(`${msg} id=${socket.id}`);
   socket.emit('serialport:read', msg);
 
   if (typeof callback === 'function') {
     callback(new Error(msg));
   }
-
-  return true;
 };
 
 // Case-insensitive equality checker.
@@ -402,8 +393,9 @@ class CNCEngine {
             return;
           }
 
-          if (!CLIENT_COMMANDS_ALLOWED_WHILE_PAUSED.includes(cmd) &&
-            refuseWhilePausedProgramPending(socket, controller, `command "${cmd}"`, args[args.length - 1])) {
+          const refusal = screenClientCommand(controller, cmd, args);
+          if (refusal) {
+            refuseClientRequest(socket, refusal, args[args.length - 1]);
             return;
           }
 
@@ -419,12 +411,13 @@ class CNCEngine {
             return;
           }
 
-          if (!isRealtimeWrite(data) &&
-            refuseWhilePausedProgramPending(socket, controller, `write ${JSON.stringify(data)}`)) {
+          const screened = screenClientWrite(controller, data, `write ${JSON.stringify(data)}`);
+          if (screened.refused) {
+            refuseClientRequest(socket, screened.refused);
             return;
           }
 
-          controller.write(data, context);
+          controller.write(screened.data, context);
         });
 
         socket.on('writeln', (port, data, context = {}) => {
@@ -436,12 +429,18 @@ class CNCEngine {
             return;
           }
 
-          if (!isRealtimeWrite(data) &&
-            refuseWhilePausedProgramPending(socket, controller, `writeln ${JSON.stringify(data)}`)) {
+          const screened = screenClientWrite(controller, data, `writeln ${JSON.stringify(data)}`);
+          if (screened.refused) {
+            refuseClientRequest(socket, screened.refused);
             return;
           }
 
-          controller.writeln(data, context);
+          if (screened.realtime) {
+            // A realtime command is written as is, without the line ending writeln would add
+            controller.write(screened.data, context);
+          } else {
+            controller.writeln(screened.data, context);
+          }
         });
       });
     }

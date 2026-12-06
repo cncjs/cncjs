@@ -1129,4 +1129,55 @@ describe('TinyGController', () => {
       expect(controller.isPausedProgramPending()).toBe(false);
     });
   });
+
+  describe('getClientCommandPolicy', () => {
+    const startJob = (controller) => {
+      controller.workflow.start();
+      controller.sender.state.sent = 5;
+      controller.sender.state.received = 5;
+    };
+
+    test('allows client commands while no job is active', () => {
+      const { controller } = setupController();
+
+      expect(controller.getClientCommandPolicy()).toBe('allowed');
+    });
+
+    test('is running while the job is running', () => {
+      const { controller } = setupController();
+      startJob(controller);
+
+      expect(controller.getClientCommandPolicy()).toBe('running');
+    });
+
+    test('is paused-locked at an operator pause once the controller is idle and drained', () => {
+      const { controller } = setupController();
+      jest.spyOn(controller.runner, 'isIdle').mockReturnValue(true);
+      controller.workflow.start();
+      controller.workflow.pause();
+
+      expect(controller.getClientCommandPolicy()).toBe('paused-locked');
+    });
+
+    test('allows client commands at an M6 pause once the controller is idle and drained', () => {
+      const { controller } = setupController();
+      jest.spyOn(controller.runner, 'isIdle').mockReturnValue(true);
+      controller.workflow.start();
+      controller.workflow.pause({ data: 'M6', msg: 'T2 M6' });
+
+      expect(controller.sender.state.holdReason).toEqual(expect.objectContaining({ data: 'M6' }));
+      expect(controller.getClientCommandPolicy()).toBe('allowed');
+    });
+
+    test('is paused-pending at an M6 pause while program lines are unacknowledged', () => {
+      const { controller } = setupController();
+      jest.spyOn(controller.runner, 'isIdle').mockReturnValue(true);
+      controller.workflow.start();
+      controller.workflow.pause({ data: 'M6', msg: 'T2 M6' });
+      controller.sender.state.sent = 5;
+      controller.sender.state.received = 4;
+
+      expect(controller.getClientCommandPolicy()).toBe('paused-pending');
+    });
+  });
 });
