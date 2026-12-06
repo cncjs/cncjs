@@ -1,4 +1,9 @@
 import { ensureArray } from 'ensure-type';
+import {
+    CONNECTION_STATUS_CONNECTED,
+    CONNECTION_STATUS_DISCONNECTED,
+    CONNECTION_STATUS_RESTORING,
+} from '../../constants';
 
 const noop = () => {};
 
@@ -31,7 +36,15 @@ class Controller {
      */
     _pendingCloseRequest = null;
 
-    listeners = {
+    // Use the initial status as the baseline. Notify listeners only when it changes.
+    _lastReportedConnectionStatus = CONNECTION_STATUS_DISCONNECTED;
+
+    localListeners = {
+        // Listeners read connectionStatus for the new value.
+        'connection:status': [],
+    };
+
+    socketListeners = {
         // Socket.IO Events
         // Fired upon a connection including a successful reconnection.
         'connect': [],
@@ -129,9 +142,14 @@ class Controller {
     get connected() {
         return !!(this.socket && this.socket.connected);
     }
-    // Whether the connected socket is attached to the current connection.
-    get isSocketAttached() {
-        return this.connected && this._attachedSocket === this.socket;
+
+    // Machine connection status for this client.
+    get connectionStatus() {
+        if (this._pendingAttachRequest) {
+            return CONNECTION_STATUS_RESTORING;
+        }
+        const confirmed = this.connected && this._attachedSocket === this.socket;
+        return confirmed ? CONNECTION_STATUS_CONNECTED : CONNECTION_STATUS_DISCONNECTED;
     }
     _clearMachineState() {
         this.port = '';
@@ -140,11 +158,21 @@ class Controller {
         this.settings = {};
         this.workflow.state = 'idle';
     }
-    _notifyEventListeners(eventName, ...args) {
-        const listeners = ensureArray(this.listeners[eventName]);
+    _getEventListeners(eventName) {
+        return this.localListeners[eventName] ?? this.socketListeners[eventName];
+    }
+    _callEventListeners(eventName, ...args) {
+        const listeners = ensureArray(this._getEventListeners(eventName));
         listeners.forEach(listener => {
             listener(...args);
         });
+    }
+    _reportConnectionStatus() {
+        if (this._lastReportedConnectionStatus === this.connectionStatus) {
+            return;
+        }
+        this._lastReportedConnectionStatus = this.connectionStatus;
+        this._callEventListeners('connection:status');
     }
     // Establish a connection to the server.
     // @param {string} host
@@ -164,8 +192,9 @@ class Controller {
 
         const socket = this.io.connect(host, options);
         this.socket = socket;
+        this._reportConnectionStatus();
 
-        Object.keys(this.listeners).forEach((eventName) => {
+        Object.keys(this.socketListeners).forEach((eventName) => {
             socket.on(eventName, (...args) => {
                 if (this.socket !== socket) {
                     return;
@@ -186,22 +215,25 @@ class Controller {
                     if (shouldNotifyClose) {
                         const { port } = this;
                         this._clearMachineState();
-                        this._notifyEventListeners('serialport:close', { port });
+                        this._callEventListeners('serialport:close', { port });
                     }
+                    this._reportConnectionStatus();
                 }
                 // Reattach only after Socket.IO reconnects and a port is waiting to be restored.
                 const shouldReattach = eventName === 'connect' && this._pendingAttachRequest;
                 if (shouldReattach) {
                     const attachRequest = this._pendingAttachRequest;
                     socket.emit('attach', attachRequest.port, err => {
-                        if (this._pendingAttachRequest === attachRequest) {
-                            this._pendingAttachRequest = null;
-                            if (err) {
-                                this._attachedSocket = null;
-                                this._clearMachineState();
-                                this._notifyEventListeners('serialport:close', { port: attachRequest.port });
-                            }
+                        if (this._pendingAttachRequest !== attachRequest) {
+                            return;
                         }
+                        this._pendingAttachRequest = null;
+                        if (err) {
+                            this._attachedSocket = null;
+                            this._clearMachineState();
+                            this._callEventListeners('serialport:close', { port: attachRequest.port });
+                        }
+                        this._reportConnectionStatus();
                     });
                 }
                 if (eventName === 'serialport:open') {
@@ -211,6 +243,7 @@ class Controller {
                     }
                     this.port = port;
                     this.type = controllerType;
+                    this._reportConnectionStatus();
                 }
                 if (eventName === 'serialport:close') {
                     this._pendingAttachRequest = null;
@@ -221,6 +254,7 @@ class Controller {
                     }
                     this._attachedSocket = null;
                     this._clearMachineState();
+                    this._reportConnectionStatus();
                 }
                 if (eventName === 'workflow:state') {
                     this.workflow.state = args[0];
@@ -234,7 +268,7 @@ class Controller {
                     this.state = { ...args[1] };
                 }
 
-                this._notifyEventListeners(eventName, ...args);
+                this._callEventListeners(eventName, ...args);
             });
         });
 
@@ -267,12 +301,13 @@ class Controller {
         this._pendingCloseRequest = null;
         this._clearMachineState();
         socket && socket.destroy();
+        this._reportConnectionStatus();
     }
     // Adds the `listener` function to the end of the listeners array for the event named `eventName`.
     // @param {string} eventName The name of the event.
     // @param {function} listener The listener function.
     addListener(eventName, listener) {
-        const listeners = this.listeners[eventName];
+        const listeners = this._getEventListeners(eventName);
         if (!listeners || typeof listener !== 'function') {
             return false;
         }
@@ -283,7 +318,7 @@ class Controller {
     // @param {string} eventName The name of the event.
     // @param {function} listener The listener function.
     removeListener(eventName, listener) {
-        const listeners = this.listeners[eventName];
+        const listeners = this._getEventListeners(eventName);
         if (!listeners || typeof listener !== 'function') {
             return false;
         }
@@ -332,7 +367,8 @@ class Controller {
         if (!this.connected) {
             if (currentPort) {
                 this._clearMachineState();
-                this._notifyEventListeners('serialport:close', { port });
+                this._callEventListeners('serialport:close', { port });
+                this._reportConnectionStatus();
             }
             callback(new Error('Server connection is unavailable'));
             return;
@@ -341,6 +377,7 @@ class Controller {
             // Each request needs its own identity to reject stale acknowledgements.
             const closeRequest = { port };
             this._pendingCloseRequest = closeRequest;
+            this._reportConnectionStatus();
             this.socket.emit('close', port, (...args) => {
                 if (this._pendingCloseRequest === closeRequest) {
                     this._pendingCloseRequest = null;
@@ -348,7 +385,7 @@ class Controller {
                     const shouldNotifyClose = restoring && args[0] && this.port === port;
                     if (shouldNotifyClose) {
                         this._clearMachineState();
-                        this._notifyEventListeners('serialport:close', { port });
+                        this._callEventListeners('serialport:close', { port });
                     }
                 }
                 callback(...args);

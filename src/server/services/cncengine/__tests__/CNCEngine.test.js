@@ -245,9 +245,13 @@ test('socket reconnect restores controller snapshots without reopening the port'
       app.write(`${tag}-write`);
       app.writeln(`${tag}-writeln`);
     };
+    const connectionStatuses = [];
+    app.addListener('connection:status', () => {
+      connectionStatuses.push(app.connectionStatus);
+    });
 
     await disconnectTransport(app);
-    expect(app.isSocketAttached).toBe(false);
+    expect(app.connectionStatus).toBe('restoring');
     expect(controller.isOpen()).toBe(true);
     const offlineCallback = jest.fn();
     app.command('statusreport', offlineCallback);
@@ -269,6 +273,7 @@ test('socket reconnect restores controller snapshots without reopening the port'
     app.addListener('connect', () => attemptCommands('pending'));
     app.addListener('serialport:open', payload => {
       snapshots.open = payload;
+      snapshots.statusOnOpen = app.connectionStatus;
       attemptCommands('replay');
     });
     app.addListener('controller:settings', (...args) => {
@@ -299,7 +304,9 @@ test('socket reconnect restores controller snapshots without reopening the port'
     expect(controller.sockets[serverSocket.id]).toBe(serverSocket);
     expect(serverSocket.rooms[PORT]).toBeTruthy();
     expect(app.port).toBe(PORT);
-    expect(app.isSocketAttached).toBe(true);
+    expect(app.connectionStatus).toBe('connected');
+    expect(snapshots.statusOnOpen).toBe('restoring');
+    expect(connectionStatuses).toEqual(['restoring', 'connected']);
     expect(app.type).toBe('Grbl');
     expect(app.state.status.mpos.x).toBe('5.529');
     expect(app.settings.settings.$13).toBe('1');

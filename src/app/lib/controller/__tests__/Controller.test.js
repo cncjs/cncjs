@@ -47,6 +47,22 @@ const openMachine = socket => {
   socket.receive('workflow:state', runningMachine.workflow);
 };
 
+test('connection status subscribers are notified by local state changes, not socket messages', () => {
+  const socket = createSocket();
+  const controller = new Controller({ connect: () => socket });
+  const statuses = [];
+  controller.addListener('connection:status', () => {
+    statuses.push(controller.connectionStatus);
+  });
+  controller.connect();
+
+  socket.receive('connection:status');
+  expect(statuses).toEqual([]);
+
+  openMachine(socket);
+  expect(statuses).toEqual(['connected']);
+});
+
 test('explicit disconnect clears the cached machine without closing the shared port', () => {
   const socket = createSocket();
   const controller = new Controller({ connect: () => socket });

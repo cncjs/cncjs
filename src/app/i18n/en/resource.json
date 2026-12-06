@@ -319,6 +319,7 @@
   "Baud rate": "Baud rate",
   "Choose a baud rate": "Choose a baud rate",
   "Connect automatically": "Connect automatically",
+  "Restoring connection": "Restoring connection",
   "Open": "Open",
   "Error opening serial port '{{- port}}'": "Error opening serial port '{{- port}}'",
   "Connection": "Connection",

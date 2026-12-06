@@ -14,6 +14,7 @@ jest.mock('app/lib/controller', () => {
 });
 jest.mock('app/lib/i18n', () => ({ _: text => text }));
 jest.mock('app/lib/log', () => ({ debug: jest.fn(), error: jest.fn() }));
+jest.mock('app/components/Notifications', () => ({ ToastNotification: 'ToastNotification' }));
 jest.mock('app/components/Space', () => 'Space');
 jest.mock('app/components/Widget', () => 'Widget');
 jest.mock('../Connection', () => 'Connection');
@@ -28,8 +29,11 @@ jest.mock('../../WidgetConfig', () => class WidgetConfig {
   }
 });
 
+const { Children } = require('react');
 const controller = require('app/lib/controller');
 const ConnectionWidget = require('../index').default;
+
+const Connection = jest.requireActual('../Connection').default;
 
 const port = '/dev/ttyFake';
 let mockConfig;
@@ -46,11 +50,50 @@ const mount = () => {
   widget.componentDidMount();
 };
 
+const reportConnectionStatus = (status) => {
+  controller.connectionStatus = status;
+  controller.emit('connection:status');
+};
+
+const reportOpen = () => {
+  reportConnectionStatus('connected');
+  controller.emit('serialport:open', { port, controllerType: 'Grbl', baudrate: 115200 });
+};
+
+const reportClose = () => {
+  reportConnectionStatus('disconnected');
+  controller.emit('serialport:close', { port, inuse: false });
+};
+
+test.each([
+  ['restoring', true],
+  ['connected', false],
+])('Close button in %s has disabled=%s', (connectionStatus, disabled) => {
+  const view = new Connection({
+    state: { connectionStatus, connection: {}, ports: [], baudrates: [] },
+    actions: {}
+  });
+  const findCloseButton = (children) => {
+    for (const child of Children.toArray(children)) {
+      if (child.type === 'button' && Children.toArray(child.props.children).includes('Close')) {
+        return child;
+      }
+      const match = findCloseButton(child.props?.children);
+      if (match) {
+        return match;
+      }
+    }
+    return null;
+  };
+
+  expect(findCloseButton(view.render())?.props.disabled).toBe(disabled);
+});
+
 beforeEach(() => {
   jest.useFakeTimers();
   mockConfig = { port, baudrate: 115200, autoReconnect: true, 'controller.type': 'Grbl' };
   controller.connected = true;
-  controller.isSocketAttached = false;
+  controller.connectionStatus = 'disconnected';
   controller.canAutoOpen = true;
   controller.on('disconnect', () => {
     controller.canAutoOpen = false;
@@ -59,7 +102,9 @@ beforeEach(() => {
   controller.type = '';
   controller.listPorts.mockReset();
   controller.openPort.mockReset();
-  controller.closePort.mockReset();
+  controller.closePort.mockReset().mockImplementation(() => {
+    reportConnectionStatus('disconnected');
+  });
 });
 
 afterEach(() => {
@@ -105,13 +150,13 @@ test('a real serial close refreshes the list without reopening a manually opened
   mount();
   widget.actions.onChangePortOption({ value: port });
   widget.actions.handleOpenPort();
-  controller.emit('serialport:open', { port, controllerType: 'Grbl', baudrate: 115200 });
+  reportOpen();
   controller.openPort.mock.calls[0][2](null);
-  expect(widget.state.connected).toBe(true);
+  expect(widget.state.connectionStatus).toBe('connected');
 
   controller.listPorts.mockClear();
-  controller.emit('serialport:close', { port, inuse: false });
-  expect(widget.state.connected).toBe(false);
+  reportClose();
+  expect(widget.state.connectionStatus).toBe('disconnected');
   expect(widget.state.connecting).toBe(false);
   expect(controller.listPorts).toHaveBeenCalledTimes(1);
   controller.emit('serialport:list', [{ port }]);
@@ -125,12 +170,12 @@ test('a real serial close invalidates an outstanding open acknowledgement', () =
   widget.actions.onChangePortOption({ value: port });
   widget.actions.handleOpenPort();
   const callback = controller.openPort.mock.calls[0][2];
-  controller.emit('serialport:open', { port, controllerType: 'Grbl', baudrate: 115200 });
-  controller.emit('serialport:close', { port, inuse: false });
+  reportOpen();
+  reportClose();
   controller.emit('serialport:error', { port });
   callback(new Error('late failure'));
   controller.emit('serialport:list', [{ port }]);
-  expect(widget.state.connected).toBe(false);
+  expect(widget.state.connectionStatus).toBe('disconnected');
   expect(widget.state.connecting).toBe(false);
   expect(widget.state.alertMessage).toBe('');
   expect(controller.openPort).toHaveBeenCalledTimes(1);
@@ -141,18 +186,18 @@ test('manual close prevents reopening and ignores a late open acknowledgement', 
   widget.actions.onChangePortOption({ value: port });
   widget.actions.handleOpenPort();
   const openCallback = controller.openPort.mock.calls[0][2];
-  controller.emit('serialport:open', { port, controllerType: 'Grbl', baudrate: 115200 });
+  reportOpen();
 
   widget.actions.handleClosePort();
   const closeCallback = controller.closePort.mock.calls[0][1];
   controller.emit('serialport:list', [{ port }]);
-  controller.emit('serialport:close', { port, inuse: false });
+  reportClose();
   openCallback(new Error('late failure'));
   closeCallback(null);
   controller.emit('serialport:list', [{ port }]);
   expect(controller.closePort).toHaveBeenCalledWith(port, expect.any(Function));
   expect(controller.openPort).toHaveBeenCalledTimes(1);
-  expect(widget.state.connected).toBe(false);
+  expect(widget.state.connectionStatus).toBe('disconnected');
   expect(widget.state.connecting).toBe(false);
   expect(widget.state.alertMessage).toBe('');
 });
@@ -161,16 +206,18 @@ test('a failed reconnect attachment closes the UI without reopening the serial p
   mount();
   widget.actions.onChangePortOption({ value: port });
   widget.actions.handleOpenPort();
-  controller.emit('serialport:open', { port, controllerType: 'Grbl', baudrate: 115200 });
+  reportOpen();
   controller.openPort.mock.calls[0][2](null);
 
+  reportConnectionStatus('restoring');
   controller.connected = false;
   controller.emit('disconnect');
+  expect(widget.state.connectionStatus).toBe('restoring');
   controller.connected = true;
   controller.emit('connect');
   controller.listPorts.mockClear();
-  controller.emit('serialport:close', { port, inuse: false });
-  expect(widget.state.connected).toBe(false);
+  reportClose();
+  expect(widget.state.connectionStatus).toBe('disconnected');
   expect(controller.listPorts).toHaveBeenCalledTimes(1);
   controller.emit('serialport:list', [{ port }]);
   jest.advanceTimersByTime(15000);
@@ -181,13 +228,14 @@ test('a failed reconnect attachment closes the UI without reopening the serial p
 test('remount after failed attachment leaves a listed port closed until manual Open', () => {
   mount();
   controller.emit('serialport:list', [{ port }]);
-  controller.emit('serialport:open', { port, controllerType: 'Grbl', baudrate: 115200 });
+  reportOpen();
   controller.openPort.mock.calls[0][2](null);
   controller.connected = false;
+  reportConnectionStatus('restoring');
   controller.emit('disconnect');
   controller.connected = true;
   controller.emit('connect');
-  controller.emit('serialport:close', { port });
+  reportClose();
 
   widget.componentWillUnmount();
   controller.openPort.mockClear();
@@ -205,14 +253,13 @@ test('remount after successful attachment shows the subscribed port without open
   controller.emit('disconnect');
   controller.emit('connect');
   controller.port = port;
-  controller.isSocketAttached = true;
-  controller.emit('serialport:open', { port, controllerType: 'Grbl', baudrate: 115200 });
+  reportOpen();
   widget.componentWillUnmount();
 
   mount();
   controller.emit('serialport:list', [{ port, inuse: true }]);
   expect(widget.state.port).toBe(port);
-  expect(widget.state.connected).toBe(true);
+  expect(widget.state.connectionStatus).toBe('connected');
   expect(controller.openPort).not.toHaveBeenCalled();
 });
 
@@ -222,8 +269,7 @@ test('remount does not auto-open an already attached port after manual Open', ()
   widget.actions.onChangePortOption({ value: port });
   widget.actions.handleOpenPort();
   controller.port = port;
-  controller.isSocketAttached = true;
-  controller.emit('serialport:open', { port, controllerType: 'Grbl', baudrate: 115200 });
+  reportOpen();
   controller.openPort.mock.calls[0][2](null);
   widget.actions.toggleAutoReconnect({ target: { checked: true } });
 
@@ -231,7 +277,7 @@ test('remount does not auto-open an already attached port after manual Open', ()
   mount();
   controller.emit('serialport:list', [{ port, inuse: true }]);
 
-  expect(widget.state.connected).toBe(true);
+  expect(widget.state.connectionStatus).toBe('connected');
   expect(controller.openPort).toHaveBeenCalledTimes(1);
 });
 
@@ -239,15 +285,63 @@ test('remount with saved B and connected A keeps A selected for Close', () => {
   const savedPort = '/dev/ttyB';
   mockConfig.port = savedPort;
   controller.port = port;
-  controller.isSocketAttached = true;
+  controller.connectionStatus = 'connected';
   controller.canAutoOpen = false;
   mount();
   controller.emit('serialport:list', [{ port, inuse: true }, { port: savedPort }]);
 
-  expect(widget.state.connected).toBe(true);
+  expect(widget.state.connectionStatus).toBe('connected');
   expect(widget.state.port).toBe(port);
   widget.actions.handleClosePort();
   expect(controller.closePort.mock.calls.map(([target]) => target)).toEqual([port]);
+  expect(controller.openPort).not.toHaveBeenCalled();
+});
+
+test('offline remount stays in recovery after the Open report until attach succeeds', () => {
+  controller.port = port;
+  controller.connectionStatus = 'connected';
+  mount();
+  controller.connected = false;
+  reportConnectionStatus('restoring');
+  controller.emit('disconnect');
+  expect(widget.state.connectionStatus).toBe('restoring');
+
+  widget.componentWillUnmount();
+  mount();
+  expect(widget.state.connectionStatus).toBe('restoring');
+
+  controller.connected = true;
+  controller.emit('connect');
+  controller.emit('serialport:open', { port, controllerType: 'Grbl', baudrate: 115200 });
+  widget.actions.handleOpenPort();
+  expect(controller.openPort).not.toHaveBeenCalled();
+  expect(widget.state.connectionStatus).toBe('restoring');
+
+  reportConnectionStatus('connected');
+  expect(widget.state.connectionStatus).toBe('connected');
+});
+
+test('Close during offline recovery targets the retained port and clears the recovery display', () => {
+  controller.connected = false;
+  controller.connectionStatus = 'restoring';
+  controller.port = port;
+  mount();
+
+  widget.actions.handleClosePort();
+  expect(controller.closePort).toHaveBeenCalledWith(port, expect.any(Function));
+  expect(widget.state.connectionStatus).toBe('disconnected');
+});
+
+test('a late Open report after canceling recovery does not reopen the widget on remount', () => {
+  controller.connectionStatus = 'restoring';
+  controller.port = port;
+  mount();
+  widget.actions.handleClosePort();
+  widget.componentWillUnmount();
+
+  mount();
+  controller.emit('serialport:open', { port, controllerType: 'Grbl', baudrate: 115200 });
+  expect(widget.state.connectionStatus).toBe('disconnected');
   expect(controller.openPort).not.toHaveBeenCalled();
 });
 
@@ -324,7 +418,7 @@ test('a manual open waits for a pending close to settle', () => {
   mount();
   widget.actions.onChangePortOption({ value: port });
   widget.actions.handleOpenPort();
-  controller.emit('serialport:open', { port, controllerType: 'Grbl', baudrate: 115200 });
+  reportOpen();
   controller.openPort.mock.calls[0][2](null);
   widget.actions.handleClosePort();
   widget.actions.handleClosePort();
@@ -344,19 +438,19 @@ test('a serial open replay during a pending manual close does not reconnect the 
   mount();
   widget.actions.onChangePortOption({ value: port });
   widget.actions.handleOpenPort();
-  controller.emit('serialport:open', { port, controllerType: 'Grbl', baudrate: 115200 });
+  reportOpen();
   controller.openPort.mock.calls[0][2](null);
 
   controller.listPorts.mockClear();
   widget.actions.handleClosePort();
   const closeCallback = controller.closePort.mock.calls[0][1];
   controller.emit('serialport:open', { port, controllerType: 'Grbl', baudrate: 115200 });
-  expect(widget.state.connected).toBe(false);
+  expect(widget.state.connectionStatus).toBe('disconnected');
   expect(widget.state.connecting).toBe(false);
 
-  controller.emit('serialport:close', { port, inuse: false });
+  reportClose();
   closeCallback(null);
-  expect(widget.state.connected).toBe(false);
+  expect(widget.state.connectionStatus).toBe('disconnected');
   expect(controller.listPorts).toHaveBeenCalledTimes(1);
   expect(controller.openPort).toHaveBeenCalledTimes(1);
 });
@@ -366,7 +460,7 @@ test('unmount ignores pending open and close acknowledgements', () => {
   widget.actions.onChangePortOption({ value: port });
   widget.actions.handleOpenPort();
   const openCallback = controller.openPort.mock.calls[0][2];
-  controller.emit('serialport:open', { port, controllerType: 'Grbl', baudrate: 115200 });
+  reportOpen();
   widget.actions.handleClosePort();
   const closeCallback = controller.closePort.mock.calls[0][1];
   const instance = widget;

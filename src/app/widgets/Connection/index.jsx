@@ -9,6 +9,7 @@ import PropTypes from 'prop-types';
 import React, { PureComponent } from 'react';
 import Space from 'app/components/Space';
 import Widget from 'app/components/Widget';
+import { CONNECTION_STATUS_DISCONNECTED, CONNECTION_STATUS_RESTORING } from 'app/constants';
 import controller from 'app/lib/controller';
 import i18n from 'app/lib/i18n';
 import log from 'app/lib/log';
@@ -196,11 +197,8 @@ class ConnectionWidget extends PureComponent {
 
     controllerEvents = {
       'disconnect': () => {
-        const wasOpening = this._pendingRequest?.kind === 'open';
         this._pendingRequest = null;
-        if (wasOpening) {
-          this.setState({ connecting: false });
-        }
+        this.setState({ connecting: false });
       },
       'connect': () => {
         if (this._initialPortListDeferred) {
@@ -208,10 +206,19 @@ class ConnectionWidget extends PureComponent {
           this.refreshPorts();
         }
       },
+      'connection:status': () => {
+        this.setState({ connectionStatus: controller.connectionStatus });
+      },
       'serialport:list': (ports) => {
         log.debug('Received a list of serial ports:', ports);
 
         this.stopLoading();
+
+        // Keep the server-reported port as the Close target.
+        if (controller.connectionStatus !== CONNECTION_STATUS_DISCONNECTED) {
+          this.setState({ ports });
+          return;
+        }
 
         const port = this.config.get('port') || '';
 
@@ -226,10 +233,10 @@ class ConnectionWidget extends PureComponent {
           // - canAutoOpen: startup auto-open is still allowed in this app session.
           // - autoReconnect: "Connect automatically" is enabled.
           // - controller.connected: the client is connected to the server via Socket.IO.
-          // - !controller.isSocketAttached: the socket is not already attached to a connection.
+          // - The server has not confirmed a connection and recovery is not pending (checked above).
           // - !this._pendingRequest: no Open or Close request is pending.
           const shouldAutoOpen = controller.canAutoOpen && this.state.autoReconnect &&
-            controller.connected && !controller.isSocketAttached && !this._pendingRequest;
+            controller.connected && !this._pendingRequest;
           if (shouldAutoOpen) {
             const { baudrate } = this.state;
             controller.canAutoOpen = false;
@@ -259,6 +266,10 @@ class ConnectionWidget extends PureComponent {
         if (this._pendingRequest?.kind === 'close') {
           return;
         }
+        const { connectionStatus } = controller;
+        if (connectionStatus === CONNECTION_STATUS_DISCONNECTED) {
+          return;
+        }
         const { controllerType, port, baudrate, inuse } = options;
         const ports = this.state.ports.map((o) => {
           if (o.port !== port) {
@@ -270,14 +281,13 @@ class ConnectionWidget extends PureComponent {
         this.setState(state => ({
           alertMessage: '',
           connecting: false,
-          connected: true,
           controllerType: controllerType, // Grbl|Marlin|Smoothie|TinyG
           port: port,
           baudrate: baudrate,
           ports: ports
         }));
 
-        log.debug(`Established a connection to the serial port "${port}"`);
+        log.debug(`Received an Open report for serial port "${port}"`);
       },
       'serialport:close': (options) => {
         const { port } = options;
@@ -288,8 +298,7 @@ class ConnectionWidget extends PureComponent {
 
         this.setState(state => ({
           alertMessage: '',
-          connecting: false,
-          connected: false
+          connecting: false
         }));
 
         if (controller.connected) {
@@ -308,8 +317,7 @@ class ConnectionWidget extends PureComponent {
 
         this.setState(state => ({
           alertMessage: i18n._('Error opening serial port \'{{- port}}\'', { port: port }),
-          connecting: false,
-          connected: false
+          connecting: false
         }));
 
         log.error(`Error opening serial port "${port}"`);
@@ -382,7 +390,7 @@ class ConnectionWidget extends PureComponent {
         isFullscreen: false,
         loading: false,
         connecting: false,
-        connected: controller.isSocketAttached,
+        connectionStatus: controller.connectionStatus,
         ports: [],
         baudrates: reverse(sortBy(uniq(controller.baudrates.concat(defaultBaudrates)))),
         controllerType: controllerType,
@@ -450,6 +458,9 @@ class ConnectionWidget extends PureComponent {
       if (!controller.connected) {
         return;
       }
+      if (controller.connectionStatus === CONNECTION_STATUS_RESTORING) {
+        return;
+      }
       if (this._pendingRequest) {
         return;
       }
@@ -477,8 +488,7 @@ class ConnectionWidget extends PureComponent {
         if (err) {
           this.setState(state => ({
             alertMessage: i18n._('Error opening serial port \'{{- port}}\'', { port: port }),
-            connecting: false,
-            connected: false
+            connecting: false
           }));
 
           log.error(err);
@@ -495,10 +505,7 @@ class ConnectionWidget extends PureComponent {
       const request = { kind: 'close' };
       this._pendingRequest = request;
       controller.canAutoOpen = false;
-      this.setState(state => ({
-        connecting: false,
-        connected: false
-      }));
+      this.setState({ connecting: false });
       controller.closePort(port, (err) => {
         if (this._pendingRequest !== request) {
           return;
