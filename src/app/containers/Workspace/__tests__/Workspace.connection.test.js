@@ -1,12 +1,13 @@
 /* eslint-env jest */
 import React from 'react';
+import Dropzone from 'react-dropzone';
 import ReactShallowRenderer from 'react-dom/lib/ReactShallowRenderer';
 import controller from 'app/lib/controller';
 import Workspace from '../Workspace';
+import ServerConnectionBanner from '../ServerConnectionBanner';
 import ServerConnectionWatcher from '../ServerConnectionWatcher';
 import FeederPaused from '../modals/FeederPaused';
 import FeederWait from '../modals/FeederWait';
-import ServerDisconnectedModal from '../modals/ServerDisconnectedModal';
 import { MODAL_NONE } from '../constants';
 
 jest.mock('react-router-dom', () => ({ withRouter: (Component) => Component }));
@@ -25,11 +26,10 @@ jest.mock('../PrimaryWidgets', () => 'primary-widgets');
 jest.mock('../SecondaryWidgets', () => 'secondary-widgets');
 jest.mock('../modals/FeederPaused', () => 'feeder-paused');
 jest.mock('../modals/FeederWait', () => 'feeder-wait');
-jest.mock('../modals/ServerDisconnectedModal', () => 'server-disconnected');
 jest.mock('../index.styl', () => ({}));
 
 const connectionChildren = (renderer) => React.Children.toArray(renderer.getRenderOutput().props.children)
-  .filter((child) => [FeederPaused, FeederWait, ServerConnectionWatcher, ServerDisconnectedModal].includes(child.type))
+  .filter((child) => [FeederPaused, FeederWait, ServerConnectionWatcher, ServerConnectionBanner].includes(child.type))
   .map((child) => child.type);
 
 describe('Workspace connection rendering with React 15', () => {
@@ -59,7 +59,7 @@ describe('Workspace connection rendering with React 15', () => {
     controller.emit(event);
   };
 
-  it('hides the dialog and watcher before the first event even when the controller is disconnected', () => {
+  it('hides the banner and watcher before the first event even when the controller is disconnected', () => {
     workspace.removeControllerEvents();
     renderer.unmount();
     controller.connected = false;
@@ -72,7 +72,7 @@ describe('Workspace connection rendering with React 15', () => {
     expect(connectionChildren(renderer)).toEqual([]);
   });
 
-  it('renders watcher and dialog only after an observed disconnect or failed connect', () => {
+  it('renders the banner and watcher only after an observed disconnect or failed connect', () => {
     expect(workspace.state.serverConnectionStatus).toBeNull();
     expect(connectionChildren(renderer)).toEqual([]);
     connectionEvent(true, 'connect');
@@ -80,16 +80,30 @@ describe('Workspace connection rendering with React 15', () => {
     expect(connectionChildren(renderer)).toEqual([]);
     connectionEvent(false, 'disconnect');
     expect(workspace.state.serverConnectionStatus).toBe('disconnected');
-    expect(connectionChildren(renderer)).toEqual([ServerConnectionWatcher, ServerDisconnectedModal]);
+    expect(connectionChildren(renderer)).toEqual([ServerConnectionBanner, ServerConnectionWatcher]);
     connectionEvent(true, 'connect');
     expect(workspace.state.serverConnectionStatus).toBe('connected');
     expect(connectionChildren(renderer)).toEqual([]);
     connectionEvent(false, 'connect_error');
     expect(workspace.state.serverConnectionStatus).toBe('disconnected');
-    expect(connectionChildren(renderer)).toEqual([ServerConnectionWatcher, ServerDisconnectedModal]);
+    expect(connectionChildren(renderer)).toEqual([ServerConnectionBanner, ServerConnectionWatcher]);
     connectionEvent(true, 'connect');
     expect(workspace.state.serverConnectionStatus).toBe('connected');
     expect(connectionChildren(renderer)).toEqual([]);
+  });
+
+  it('disables G-code dropping during a server outage and restores it on reconnect', () => {
+    controller.workflow.state = 'idle';
+    const loadDroppedFile = jest.spyOn(workspace, 'onDrop').mockImplementation(() => {});
+    const dropFile = () => React.Children.toArray(renderer.getRenderOutput().props.children)
+      .find((child) => child.type === Dropzone).props.onDrop([{ name: 'part.nc' }], []);
+
+    connectionEvent(false, 'disconnect');
+    dropFile();
+    expect(loadDroppedFile).not.toHaveBeenCalled();
+    connectionEvent(true, 'connect');
+    dropFile();
+    expect(loadDroppedFile).toHaveBeenCalledWith([{ name: 'part.nc' }]);
   });
 
   it.each(['M0', '%wait'])('retains the %s prompt across disconnect and reconnect', (data) => {
@@ -99,9 +113,9 @@ describe('Workspace connection rendering with React 15', () => {
     expect(connectionChildren(renderer)).toEqual([data === '%wait' ? FeederWait : FeederPaused]);
     connectionEvent(false, 'disconnect');
     expect(workspace.state.modal.name).not.toBe(MODAL_NONE);
-    expect(connectionChildren(renderer)).toEqual([ServerConnectionWatcher, ServerDisconnectedModal]);
+    expect(connectionChildren(renderer)).toEqual([ServerConnectionBanner, ServerConnectionWatcher]);
     controller.emit('feeder:status', hold);
-    expect(connectionChildren(renderer)).toEqual([ServerConnectionWatcher, ServerDisconnectedModal]);
+    expect(connectionChildren(renderer)).toEqual([ServerConnectionBanner, ServerConnectionWatcher]);
     connectionEvent(true, 'connect');
     expect(workspace.state.modal.name).not.toBe(MODAL_NONE);
     expect(connectionChildren(renderer)).toEqual([data === '%wait' ? FeederWait : FeederPaused]);
@@ -111,14 +125,15 @@ describe('Workspace connection rendering with React 15', () => {
     expect(connectionChildren(renderer)).toEqual([]);
   });
 
-  it('updates only disconnect state alongside queued feeder prompts under React 15 batching', () => {
+  it('preserves queued feeder prompts when an outage clears file dragging under React 15 batching', () => {
+    workspace.setState({ isDraggingFile: true });
     const updates = jest.spyOn(workspace, 'setState');
     renderer.unstable_batchedUpdates(() => {
       controller.emit('feeder:status', { hold: true, holdReason: { data: 'M0' } });
       connectionEvent(false, 'disconnect');
     });
-    expect(updates).toHaveBeenLastCalledWith({ serverConnectionStatus: 'disconnected' });
-    expect(connectionChildren(renderer)).toEqual([ServerConnectionWatcher, ServerDisconnectedModal]);
+    expect(updates).toHaveBeenLastCalledWith({ serverConnectionStatus: 'disconnected', isDraggingFile: false });
+    expect(connectionChildren(renderer)).toEqual([ServerConnectionBanner, ServerConnectionWatcher]);
     renderer.unstable_batchedUpdates(() => {
       controller.emit('feeder:status', { hold: true, holdReason: { err: true, msg: 'offline error' } });
       connectionEvent(true, 'connect');

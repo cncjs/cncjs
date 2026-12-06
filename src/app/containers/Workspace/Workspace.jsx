@@ -18,10 +18,10 @@ import * as widgetManager from './WidgetManager';
 import DefaultWidgets from './DefaultWidgets';
 import PrimaryWidgets from './PrimaryWidgets';
 import SecondaryWidgets from './SecondaryWidgets';
+import ServerConnectionBanner from './ServerConnectionBanner';
 import ServerConnectionWatcher from './ServerConnectionWatcher';
 import FeederPaused from './modals/FeederPaused';
 import FeederWait from './modals/FeederWait';
-import ServerDisconnectedModal from './modals/ServerDisconnectedModal';
 import styles from './index.styl';
 import {
   MODAL_NONE,
@@ -114,6 +114,10 @@ class Workspace extends PureComponent {
 
     updateServerConnectionStatus = () => {
       const serverConnectionStatus = controller.connected ? 'connected' : 'disconnected';
+      if (serverConnectionStatus === 'disconnected') {
+        this.setState({ serverConnectionStatus, isDraggingFile: false });
+        return;
+      }
       this.setState({ serverConnectionStatus });
     };
 
@@ -253,6 +257,9 @@ class Workspace extends PureComponent {
 
     onDrop = (files) => {
       const { port } = this.state;
+      if (!controller.connected) {
+        return;
+      }
 
       if (!port) {
         return;
@@ -262,6 +269,9 @@ class Workspace extends PureComponent {
       let reader = new FileReader();
 
       reader.onloadend = (event) => {
+        if (!controller.connected) {
+          return;
+        }
         const { result, error } = event.target;
 
         if (error) {
@@ -419,25 +429,33 @@ class Workspace extends PureComponent {
       } = this.state;
       const hidePrimaryContainer = !showPrimaryContainer;
       const hideSecondaryContainer = !showSecondaryContainer;
+      const isServerDisconnected = serverConnectionStatus === 'disconnected';
+      const isWorkflowActive = controller.workflow.state !== WORKFLOW_STATE_IDLE;
+      const isFileDropBlocked = isServerDisconnected || isWorkflowActive;
 
       return (
-        <div style={style} className={classNames(className, styles.workspace)}>
-          {serverConnectionStatus !== 'disconnected' && modal.name === MODAL_FEEDER_PAUSED && (
+        <div
+          style={style}
+          className={classNames(className, styles.workspace, {
+            [styles.serverDisconnected]: isServerDisconnected
+          })}
+        >
+          {isServerDisconnected && <ServerConnectionBanner />}
+          {!isServerDisconnected && modal.name === MODAL_FEEDER_PAUSED && (
             <FeederPaused
               title={modal.params.title}
               message={modal.params.message}
               onClose={this.action.closeModal}
             />
           )}
-          {serverConnectionStatus !== 'disconnected' && modal.name === MODAL_FEEDER_WAIT && (
+          {!isServerDisconnected && modal.name === MODAL_FEEDER_WAIT && (
             <FeederWait
               title={modal.params.title}
               message={modal.params.message}
               onClose={this.action.closeModal}
             />
           )}
-          {serverConnectionStatus === 'disconnected' && <ServerConnectionWatcher />}
-          {serverConnectionStatus === 'disconnected' && <ServerDisconnectedModal />}
+          {isServerDisconnected && <ServerConnectionWatcher />}
           <div
             className={classNames(
               styles.dropzoneOverlay,
@@ -450,14 +468,14 @@ class Workspace extends PureComponent {
           </div>
           <Dropzone
             className={styles.dropzone}
-            disabled={controller.workflow.state !== WORKFLOW_STATE_IDLE}
+            disabled={isWorkflowActive}
             disableClick={true}
             disablePreview={true}
             multiple={false}
             onDragStart={(event) => {
             }}
             onDragEnter={(event) => {
-              if (controller.workflow.state !== WORKFLOW_STATE_IDLE) {
+              if (isFileDropBlocked) {
                 return;
               }
               if (isDraggingWidget) {
@@ -468,7 +486,7 @@ class Workspace extends PureComponent {
               }
             }}
             onDragLeave={(event) => {
-              if (controller.workflow.state !== WORKFLOW_STATE_IDLE) {
+              if (isFileDropBlocked) {
                 return;
               }
               if (isDraggingWidget) {
@@ -479,7 +497,7 @@ class Workspace extends PureComponent {
               }
             }}
             onDrop={(acceptedFiles, rejectedFiles) => {
-              if (controller.workflow.state !== WORKFLOW_STATE_IDLE) {
+              if (isFileDropBlocked) {
                 return;
               }
               if (isDraggingWidget) {
