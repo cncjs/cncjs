@@ -90,6 +90,9 @@ class Controller {
     workflow = {
         state: 'idle' // running|paused|idle
     };
+    sender = {
+        status: {} // the last 'sender:status' (hold, holdReason, sent, received, ...)
+    };
 
     // @param {object} io The socket.io-client module.
     constructor(io) {
@@ -133,9 +136,13 @@ class Controller {
                     this.state = {};
                     this.settings = {};
                     this.workflow.state = 'idle';
+                    this.sender.status = {};
                 }
                 if (eventName === 'workflow:state') {
                     this.workflow.state = args[0];
+                }
+                if (eventName === 'sender:status') {
+                    this.sender.status = { ...args[0] };
                 }
                 if (eventName === 'controller:settings') {
                     this.type = args[0];

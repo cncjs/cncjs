@@ -6,6 +6,7 @@ import React, { PureComponent } from 'react';
 import Space from 'app/components/Space';
 import Widget from 'app/components/Widget';
 import controller from 'app/lib/controller';
+import { isJobLockingClientCommands } from 'app/lib/client-command-lock';
 import i18n from 'app/lib/i18n';
 import WidgetConfig from '../WidgetConfig';
 import Spindle from './Spindle';
@@ -28,7 +29,6 @@ import {
   TINYG_MACHINE_STATE_HOLD,
   // Workflow
   WORKFLOW_STATE_PAUSED,
-  WORKFLOW_STATE_RUNNING,
 } from '../../constants';
 import styles from './index.styl';
 
@@ -79,6 +79,13 @@ class SpindleWidget extends PureComponent {
       'serialport:close': (options) => {
         const initialState = this.getInitialState();
         this.setState({ ...initialState });
+      },
+      'sender:status': (status) => {
+        this.setState({
+          sender: {
+            status: status
+          }
+        });
       },
       'workflow:state': (workflowState) => {
         this.setState(state => ({
@@ -192,6 +199,9 @@ class SpindleWidget extends PureComponent {
         workflow: {
           state: controller.workflow.state
         },
+        sender: {
+          status: controller.sender.status
+        },
         spindleSpeed: this.config.get('speed', 1000)
       };
     }
@@ -211,23 +221,24 @@ class SpindleWidget extends PureComponent {
     }
 
     canClick() {
-      const { port, workflow } = this.state;
+      const { port, workflow, sender } = this.state;
       const controllerType = this.state.controller.type;
       const controllerState = this.state.controller.state;
 
       if (!port) {
         return false;
       }
-      if (workflow.state === WORKFLOW_STATE_RUNNING) {
+      // The server refuses line commands from clients while a job is running, and while it is
+      // paused for anything but an M6 tool change (see app/lib/client-command-lock.js)
+      if (isJobLockingClientCommands(workflow.state, sender.status)) {
         return false;
       }
       if (!includes([GRBL, MARLIN, SMOOTHIE, TINYG], controllerType)) {
         return false;
       }
-      // While a program is paused, a line command would be queued behind the program lines the
-      // controller still holds and run inside the program once it resumes. Only allow it once the
-      // controller reports idle (the server refuses it otherwise); a held spindle is stopped with
-      // the spindle stop toggle instead (see canToggleSpindleStop).
+      // At an M6 pause, a line command would still be queued behind the program lines the
+      // controller holds until it reports idle (the server refuses it until then). A held spindle
+      // is stopped with the spindle stop toggle instead (see canToggleSpindleStop).
       const isProgramPaused = (workflow.state === WORKFLOW_STATE_PAUSED);
       if (controllerType === GRBL) {
         const activeState = get(controllerState, 'status.activeState');

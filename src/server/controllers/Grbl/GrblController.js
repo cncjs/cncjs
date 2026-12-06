@@ -46,7 +46,10 @@ import {
   WRITE_SOURCE_FEEDER
 } from '../constants';
 import * as builtinCommand from '../utils/builtin-command';
-import { isPausedProgramPending as checkPausedProgramPending } from '../utils/paused-program';
+import {
+  getClientCommandPolicy as resolveClientCommandPolicy,
+  isPausedProgramPending as checkPausedProgramPending,
+} from '../utils/client-command-policy';
 import { isM0, isM1, isM6, replaceM6 } from '../utils/gcode';
 import { in2mm, mapPositionToUnits, mapValueToUnits } from '../utils/units';
 import GrblRunner from './GrblRunner';
@@ -1297,19 +1300,36 @@ class GrblController {
     }
 
     /**
-     * @brief Checks whether a paused program is still pending in the controller, so that a line command from a client would run inside the program once it resumes.
-     * @return true when line commands from clients must be refused
+     * @brief Collects the job and controller state that decides whether commands from clients may reach the controller.
+     * @return the arguments for getClientCommandPolicy and isPausedProgramPending
      */
-    isPausedProgramPending() {
+    getClientCommandState() {
       // Grbl does not parse new lines while in a feed hold, and a paused program can still have
       // lines in Grbl's receive buffer and planner. A line written now would run after them,
       // inside the program, once the program resumes.
-      return checkPausedProgramPending({
+      return {
         workflowState: this.workflow.state,
         machineIdle: this.runner.isIdle(),
         senderState: this.sender.state,
         feederPending: this.feeder.isPending(),
-      });
+        pauseReason: this.sender.state.holdReason,
+      };
+    }
+
+    /**
+     * @brief Decides whether commands from clients may reach the controller in the current job state.
+     * @return one of the CLIENT_COMMAND_POLICY_* values (allowed, running, paused-pending, paused-locked)
+     */
+    getClientCommandPolicy() {
+      return resolveClientCommandPolicy(this.getClientCommandState());
+    }
+
+    /**
+     * @brief Checks whether a paused program is still pending in the controller, so that a line command from a client would run inside the program once it resumes.
+     * @return true when the job is paused and the controller still holds part of it
+     */
+    isPausedProgramPending() {
+      return checkPausedProgramPending(this.getClientCommandState());
     }
 
     addConnection(socket) {
