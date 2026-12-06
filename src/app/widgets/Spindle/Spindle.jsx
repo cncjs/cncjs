@@ -197,6 +197,7 @@ class Spindle extends PureComponent {
                     min={0}
                     step={1}
                     onChange={actions.handleSpindleSpeedChange}
+                    disabled={!canClick}
                   />
                   <span className="input-group-addon">{i18n._('RPM')}</span>
                 </div>

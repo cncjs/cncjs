@@ -750,4 +750,62 @@ describe('MarlinController', () => {
       expect(controller.probeState.maxZ).toBe(-1);
     });
   });
+
+  describe('isPausedProgramPending', () => {
+    const pause = (controller) => {
+      controller.workflow.start();
+      controller.workflow.pause();
+    };
+
+    test('is false while the workflow is idle, whatever the controller state', () => {
+      const { controller } = setup();
+      jest.spyOn(controller.runner, 'isIdle').mockReturnValue(false);
+      controller.sender.state.sent = 5;
+      controller.sender.state.received = 2;
+      controller.feeder.state.pending = true;
+
+      expect(controller.isPausedProgramPending()).toBe(false);
+    });
+
+    test('is false while the workflow is running', () => {
+      const { controller } = setup();
+      jest.spyOn(controller.runner, 'isIdle').mockReturnValue(false);
+      controller.workflow.start();
+      controller.sender.state.sent = 5;
+      controller.sender.state.received = 2;
+
+      expect(controller.isPausedProgramPending()).toBe(false);
+    });
+
+    test('is true while paused with unacknowledged program lines', () => {
+      const { controller } = setup();
+      jest.spyOn(controller.runner, 'isIdle').mockReturnValue(true);
+      pause(controller);
+      controller.sender.state.sent = 5;
+      controller.sender.state.received = 4;
+
+      expect(controller.isPausedProgramPending()).toBe(true);
+    });
+
+    test('is true while paused and the feeder waits for an acknowledgement', () => {
+      const { controller } = setup();
+      jest.spyOn(controller.runner, 'isIdle').mockReturnValue(true);
+      pause(controller);
+      controller.feeder.state.pending = true;
+
+      expect(controller.isPausedProgramPending()).toBe(true);
+    });
+
+    // Marlin reports no machine state (MarlinRunner.isIdle() is always false) and pausing
+    // does not hold motion, so only the sender and the feeder decide.
+    test('ignores the runner state and is false while paused once drained and the feeder is free', () => {
+      const { controller } = setup();
+      jest.spyOn(controller.runner, 'isIdle').mockReturnValue(false);
+      pause(controller);
+      controller.sender.state.sent = 5;
+      controller.sender.state.received = 5;
+
+      expect(controller.isPausedProgramPending()).toBe(false);
+    });
+  });
 });
