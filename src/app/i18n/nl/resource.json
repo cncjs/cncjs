@@ -686,6 +686,6 @@
   "Heightmap opacity": "Dekking van de hoogtekaart",
   "Lower the opacity to see the toolpath more clearly. The Z-offset labels remain visible.": "Verlaag de dekking om het gereedschapspad beter te zien. De labels voor de Z-afwijkingen blijven zichtbaar.",
   "Heightmap opacity: {{opacity}}%": "Dekking van de hoogtekaart: {{opacity}}%",
-  "Restore the spindle stopped during the hold": "",
-  "Stop the spindle during the hold (restored when resuming)": ""
+  "Restore the spindle stopped during the hold": "Spindel herstarten die tijdens de pauze is gestopt",
+  "Stop the spindle during the hold (restored when resuming)": "Spindel stoppen tijdens de pauze (wordt bij hervatten weer gestart)"
 }

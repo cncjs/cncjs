@@ -686,6 +686,6 @@
   "Heightmap opacity": "Deckkraft der Höhenkarte",
   "Lower the opacity to see the toolpath more clearly. The Z-offset labels remain visible.": "Verringern Sie die Deckkraft, damit der Werkzeugweg besser sichtbar ist. Die Beschriftungen der Z-Abweichungen bleiben sichtbar.",
   "Heightmap opacity: {{opacity}}%": "Deckkraft der Höhenkarte: {{opacity}} %",
-  "Restore the spindle stopped during the hold": "",
-  "Stop the spindle during the hold (restored when resuming)": ""
+  "Restore the spindle stopped during the hold": "Während des Vorschubstopps angehaltene Spindel wieder einschalten",
+  "Stop the spindle during the hold (restored when resuming)": "Spindel während des Vorschubstopps anhalten (wird beim Fortfahren wieder eingeschaltet)"
 }

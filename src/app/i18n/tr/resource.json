@@ -686,6 +686,6 @@
   "Heightmap opacity": "Yükseklik haritası opaklığı",
   "Lower the opacity to see the toolpath more clearly. The Z-offset labels remain visible.": "Takım yolunu daha net görmek için opaklığı azaltın. Z ofseti etiketleri görünür kalır.",
   "Heightmap opacity: {{opacity}}%": "Yükseklik haritası opaklığı: %{{opacity}}",
-  "Restore the spindle stopped during the hold": "",
-  "Stop the spindle during the hold (restored when resuming)": ""
+  "Restore the spindle stopped during the hold": "Duraklatma sırasında durdurulan iş milini yeniden başlat",
+  "Stop the spindle during the hold (restored when resuming)": "Duraklatma sırasında iş milini durdur (devam edildiğinde yeniden başlar)"
 }
