@@ -11,6 +11,9 @@ import { ToastNotification } from 'app/components/Notifications';
 import controller from 'app/lib/controller';
 import i18n from 'app/lib/i18n';
 import {
+  CONNECTION_STATUS_CONNECTED,
+  CONNECTION_STATUS_DISCONNECTED,
+  CONNECTION_STATUS_RESTORING,
   GRBL,
   MARLIN,
   SMOOTHIE,
@@ -98,7 +101,7 @@ class Connection extends PureComponent {
     render() {
       const { state, actions } = this.props;
       const {
-        loading, connecting, connected,
+        loading, connecting, connectionStatus,
         controllerType,
         ports, baudrates,
         port, baudrate,
@@ -117,15 +120,11 @@ class Connection extends PureComponent {
       const hasMarlinController = includes(controller.loadedControllers, MARLIN);
       const hasSmoothieController = includes(controller.loadedControllers, SMOOTHIE);
       const hasTinyGController = includes(controller.loadedControllers, TINYG);
-      const notLoading = !loading;
-      const notConnecting = !connecting;
-      const notConnected = !connected;
-      const canRefresh = notLoading && notConnected;
-      const canChangeController = notLoading && notConnected;
-      const canChangePort = notLoading && notConnected;
-      const canChangeBaudrate = notLoading && notConnected && (!(this.isPortInUse(port)));
-      const canOpenPort = port && baudrate && notConnecting && notConnected;
-      const canClosePort = connected;
+      const isConnectionDisconnected = connectionStatus === CONNECTION_STATUS_DISCONNECTED;
+      const canConfigure = !loading && isConnectionDisconnected;
+      const canChangeBaudrate = canConfigure && !this.isPortInUse(port);
+      const canOpenConnection = port && baudrate && !connecting && isConnectionDisconnected;
+      const canCloseConnection = connectionStatus === CONNECTION_STATUS_CONNECTED;
 
       return (
         <div>
@@ -140,6 +139,17 @@ class Connection extends PureComponent {
               {alertMessage}
             </ToastNotification>
           )}
+          {connectionStatus === CONNECTION_STATUS_RESTORING && (
+            <ToastNotification
+              role="status"
+              aria-live="polite"
+              style={{ margin: '-10px -10px 10px -10px' }}
+              type="info"
+              dismissible={false}
+            >
+              {i18n._('Restoring connection')}
+            </ToastNotification>
+          )}
           {canSelectControllers && (
             <div className="form-group">
               <div className="input-group input-group-sm">
@@ -152,7 +162,7 @@ class Connection extends PureComponent {
                         'btn-default',
                         { 'btn-select': controllerType === GRBL }
                       )}
-                      disabled={!canChangeController}
+                      disabled={!canConfigure}
                       onClick={() => {
                         actions.changeController(GRBL);
                       }}
@@ -168,7 +178,7 @@ class Connection extends PureComponent {
                         'btn-default',
                         { 'btn-select': controllerType === MARLIN }
                       )}
-                      disabled={!canChangeController}
+                      disabled={!canConfigure}
                       onClick={() => {
                         actions.changeController(MARLIN);
                       }}
@@ -184,7 +194,7 @@ class Connection extends PureComponent {
                         'btn-default',
                         { 'btn-select': controllerType === SMOOTHIE }
                       )}
-                      disabled={!canChangeController}
+                      disabled={!canConfigure}
                       onClick={() => {
                         actions.changeController(SMOOTHIE);
                       }}
@@ -200,7 +210,7 @@ class Connection extends PureComponent {
                         'btn-default',
                         { 'btn-select': controllerType === TINYG }
                       )}
-                      disabled={!canChangeController}
+                      disabled={!canConfigure}
                       onClick={() => {
                         actions.changeController(TINYG);
                       }}
@@ -219,7 +229,7 @@ class Connection extends PureComponent {
                 backspaceRemoves={false}
                 className="sm"
                 clearable={false}
-                disabled={!canChangePort}
+                disabled={!canConfigure}
                 name="port"
                 noResultsText={i18n._('No ports available')}
                 onChange={actions.onChangePortOption}
@@ -243,7 +253,7 @@ class Connection extends PureComponent {
                   name="btn-refresh"
                   title={i18n._('Refresh')}
                   onClick={actions.handleRefreshPorts}
-                  disabled={!canRefresh}
+                  disabled={!canConfigure}
                 >
                   <i
                     aria-hidden="true"
@@ -279,7 +289,7 @@ class Connection extends PureComponent {
           </div>
           <div
             className={cx('checkbox', {
-              'disabled': connected,
+              'disabled': !isConnectionDisconnected,
             })}
           >
             <label>
@@ -287,7 +297,7 @@ class Connection extends PureComponent {
                 type="checkbox"
                 defaultChecked={enableDTRPin}
                 onChange={actions.toggleDTRPin}
-                disabled={connected}
+                disabled={!isConnectionDisconnected}
               />
               {i18n._('Set DTR line status upon opening')}
             </label>
@@ -324,7 +334,7 @@ class Connection extends PureComponent {
           )}
           <div
             className={cx('checkbox', {
-              'disabled': connected,
+              'disabled': !isConnectionDisconnected,
             })}
           >
             <label>
@@ -332,7 +342,7 @@ class Connection extends PureComponent {
                 type="checkbox"
                 defaultChecked={enableRTSPin}
                 onChange={actions.toggleRTSPin}
-                disabled={connected}
+                disabled={!isConnectionDisconnected}
               />
               {i18n._('Set RTS line status upon opening')}
             </label>
@@ -369,7 +379,7 @@ class Connection extends PureComponent {
           )}
           <div
             className={cx('checkbox', {
-              'disabled': connected,
+              'disabled': !isConnectionDisconnected,
             })}
           >
             <label>
@@ -377,7 +387,7 @@ class Connection extends PureComponent {
                 type="checkbox"
                 defaultChecked={enableRTSCTSFlowControl}
                 onChange={actions.toggleRTSCTSFlowControl}
-                disabled={connected}
+                disabled={!isConnectionDisconnected}
               />
               {i18n._('Use RTS/CTS flow control')}
             </label>
@@ -393,11 +403,11 @@ class Connection extends PureComponent {
             </label>
           </div>
           <div className="btn-group btn-group-sm">
-            {notConnected && (
+            {isConnectionDisconnected && (
               <button
                 type="button"
                 className="btn btn-primary"
-                disabled={!canOpenPort}
+                disabled={!canOpenConnection}
                 onClick={actions.handleOpenPort}
               >
                 <i aria-hidden="true" className="fa fa-toggle-off" />
@@ -405,11 +415,11 @@ class Connection extends PureComponent {
                 {i18n._('Open')}
               </button>
             )}
-            {connected && (
+            {!isConnectionDisconnected && (
               <button
                 type="button"
                 className="btn btn-danger"
-                disabled={!canClosePort}
+                disabled={!canCloseConnection}
                 onClick={actions.handleClosePort}
               >
                 <i aria-hidden="true" className="fa fa-toggle-on" />

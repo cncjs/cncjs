@@ -69,6 +69,11 @@ export const MARLIN = 'Marlin';
 export const SMOOTHIE = 'Smoothie';
 export const TINYG = 'TinyG';
 
+// Client machine connection status
+export const CONNECTION_STATUS_CONNECTED = 'connected';
+export const CONNECTION_STATUS_DISCONNECTED = 'disconnected';
+export const CONNECTION_STATUS_RESTORING = 'restoring';
+
 // Workflow State
 export const WORKFLOW_STATE_IDLE = 'idle';
 export const WORKFLOW_STATE_PAUSED = 'paused';

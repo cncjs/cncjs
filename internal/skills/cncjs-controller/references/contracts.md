@@ -88,8 +88,8 @@ owned by `cncjs-workspace`. Examples from the current widgets:
   or `25`.
 - Axes jogging sends the `G91`, `G0`/`G1`, `G90` sequence through `gcode`.
 
-There is no widget test suite in this checkout, so widget code proves intent
-only, not protocol delivery. The server tests in
+Widget tests cover selected behavior, but widget code alone does not prove
+protocol delivery. The server tests in
 `src/server/controllers/Grbl/__tests__/GrblController.test.js` assert the
 override character values and feeder/sender channels through a fake connection,
 not the encoded bytes delivered by a serial transport.
