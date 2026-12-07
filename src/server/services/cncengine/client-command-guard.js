@@ -1,3 +1,4 @@
+import { ensureArray } from 'ensure-type';
 import {
   CLIENT_COMMAND_POLICY_ALLOWED,
   CLIENT_COMMAND_POLICY_PAUSED_LOCKED,
@@ -17,6 +18,23 @@ const policyOf = (controller) => (
     ? controller.getClientCommandPolicy()
     : CLIENT_COMMAND_POLICY_ALLOWED
 );
+
+/**
+ * @brief Builds the refusal message for a client request, with the controller's hint for the refused line when it has one.
+ * @param controller - the controller the request is addressed to
+ * @param request - a short description of the request
+ * @param policy - the CLIENT_COMMAND_POLICY_* value that caused the refusal
+ * @param isQuery - true when the request was a read-only query
+ * @param line - the refused line, or null when the request carries no G-code line
+ * @return the refusal message
+ */
+const refusalOf = (controller, request, policy, isQuery, line) => {
+  const message = getRefusalMessage(request, policy, isQuery);
+  const hint = (typeof line === 'string' && controller && typeof controller.getClientCommandRefusalHint === 'function')
+    ? controller.getClientCommandRefusalHint(line, policy)
+    : '';
+  return hint ? `${message} ${hint}` : message;
+};
 
 /**
  * @brief Decides whether a client `command` request may be forwarded to the controller.
@@ -39,7 +57,8 @@ export const screenClientCommand = (controller, cmd, args = []) => {
     return null;
   }
 
-  return getRefusalMessage(`command "${cmd}"`, policy, isQuery);
+  const line = (cmd === 'gcode') ? ensureArray(args[0]).join('\n') : null;
+  return refusalOf(controller, `command "${cmd}"`, policy, isQuery, line);
 };
 
 /**
@@ -68,5 +87,5 @@ export const screenClientWrite = (controller, data, request) => {
     return { data, realtime: false };
   }
 
-  return { refused: getRefusalMessage(request, policy, isQuery) };
+  return { refused: refusalOf(controller, request, policy, isQuery, data) };
 };

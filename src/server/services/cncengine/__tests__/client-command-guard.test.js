@@ -105,3 +105,32 @@ describe('screenClientWrite', () => {
     expect(screenClientWrite(controller, '$C\n', 'write').refused).toBeDefined();
   });
 });
+
+describe('controller refusal hints', () => {
+  const controllerWithHint = (policy) => ({
+    getClientCommandPolicy: () => policy,
+    getClientCommandRefusalHint: jest.fn((line) => (line.includes('M5') ? 'Use the Spindle widget.' : '')),
+  });
+
+  test('appends the controller hint for a refused gcode command', () => {
+    const controller = controllerWithHint(CLIENT_COMMAND_POLICY_PAUSED_PENDING);
+
+    expect(screenClientCommand(controller, 'gcode', ['M5'])).toMatch(/ Use the Spindle widget\.$/);
+    expect(controller.getClientCommandRefusalHint).toHaveBeenCalledWith('M5', CLIENT_COMMAND_POLICY_PAUSED_PENDING);
+  });
+
+  test('appends the controller hint for a refused write', () => {
+    const controller = controllerWithHint(CLIENT_COMMAND_POLICY_PAUSED_PENDING);
+
+    expect(screenClientWrite(controller, 'M5\n', 'writeln "M5"').refused).toMatch(/ Use the Spindle widget\.$/);
+  });
+
+  test('leaves the message unchanged when the controller has no hint', () => {
+    const controller = controllerWithHint(CLIENT_COMMAND_POLICY_PAUSED_PENDING);
+    const plain = controllerWith(CLIENT_COMMAND_POLICY_PAUSED_PENDING);
+
+    expect(screenClientCommand(controller, 'gcode', ['G0 X1'])).toBe(screenClientCommand(plain, 'gcode', ['G0 X1']));
+    expect(screenClientCommand(controller, 'homing')).toBe(screenClientCommand(plain, 'homing'));
+    expect(controller.getClientCommandRefusalHint).toHaveBeenCalledTimes(1);
+  });
+});
