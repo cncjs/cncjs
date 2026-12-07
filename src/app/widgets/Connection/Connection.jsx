@@ -144,7 +144,7 @@ class Connection extends PureComponent {
               role="status"
               aria-live="polite"
               style={{ margin: '-10px -10px 10px -10px' }}
-              type="info"
+              type="warning"
               dismissible={false}
             >
               {i18n._('Restoring connection')}
