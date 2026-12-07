@@ -1222,7 +1222,7 @@ class SmoothieController {
 
     /**
      * @brief Decides whether commands from clients may reach the controller in the current job state.
-     * @return one of the CLIENT_COMMAND_POLICY_* values (allowed, running, paused-pending, paused-locked)
+     * @return one of the CLIENT_COMMAND_POLICY_* values (allowed, running, paused-pending, paused-locked, paused-jogging)
      */
     getClientCommandPolicy() {
       return resolveClientCommandPolicy(this.getClientCommandState());

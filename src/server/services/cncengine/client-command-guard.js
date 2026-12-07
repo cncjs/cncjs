@@ -1,9 +1,11 @@
 import { ensureArray } from 'ensure-type';
 import {
   CLIENT_COMMAND_POLICY_ALLOWED,
+  CLIENT_COMMAND_POLICY_PAUSED_JOGGING,
   CLIENT_COMMAND_POLICY_PAUSED_LOCKED,
   CLIENT_COMMANDS_ALLOWED_DURING_JOB,
   getRefusalMessage,
+  isJogCommand,
   isReadOnlyQuery,
   toRealtimeCommand,
 } from '../../controllers/utils/client-command-policy';
@@ -57,6 +59,11 @@ export const screenClientCommand = (controller, cmd, args = []) => {
     return null;
   }
 
+  // A jog at a tool change while the previous jog is still executing (handwheel)
+  if ((cmd === 'gcode') && policy === CLIENT_COMMAND_POLICY_PAUSED_JOGGING && isJogCommand(ensureArray(args[0]).join('\n'))) {
+    return null;
+  }
+
   const line = (cmd === 'gcode') ? ensureArray(args[0]).join('\n') : null;
   return refusalOf(controller, `command "${cmd}"`, policy, isQuery, line);
 };
@@ -84,6 +91,10 @@ export const screenClientWrite = (controller, data, request) => {
 
   const isQuery = isReadOnlyQuery(data);
   if (isQuery && policy === CLIENT_COMMAND_POLICY_PAUSED_LOCKED) {
+    return { data, realtime: false };
+  }
+
+  if (policy === CLIENT_COMMAND_POLICY_PAUSED_JOGGING && isJogCommand(data)) {
     return { data, realtime: false };
   }
 

@@ -12,11 +12,15 @@ import {
  *   lines, queued or held motion); a line command would run inside the program after resuming.
  * - PAUSED_LOCKED: the job is paused and the controller is idle at the pause point; a line command
  *   would run now but change the state (position, modal state, offsets) the program resumes from.
+ * - PAUSED_JOGGING: the job is paused for an M6 tool change and the controller is executing a jog a
+ *   client sent; further jog commands are accepted, other line commands are refused until it ends
+ *   (Grbl rejects G-code while jogging).
  */
 export const CLIENT_COMMAND_POLICY_ALLOWED = 'allowed';
 export const CLIENT_COMMAND_POLICY_RUNNING = 'running';
 export const CLIENT_COMMAND_POLICY_PAUSED_PENDING = 'paused-pending';
 export const CLIENT_COMMAND_POLICY_PAUSED_LOCKED = 'paused-locked';
+export const CLIENT_COMMAND_POLICY_PAUSED_JOGGING = 'paused-jogging';
 
 /**
  * Client commands that cannot splice G-code into a running or paused program. They are
@@ -74,6 +78,7 @@ const REALTIME_ASCII_COMMANDS = ['~', '!', '?', '\x18', '%'];
  * @brief Decides whether commands from clients may reach the controller in the current job state.
  * @param workflowState - the current workflow state
  * @param machineIdle - true when the controller reports no queued or held motion
+ * @param machineJogging - true when the controller reports that it executes a jog (Grbl's Jog state); optional
  * @param senderState - the sender state, with the number of lines sent and acknowledged
  * @param feederPending - true while the feeder waits for an acknowledgement
  * @param pauseReason - the reason the sender is held (e.g. { data: 'M6' }), or null
@@ -82,6 +87,7 @@ const REALTIME_ASCII_COMMANDS = ['~', '!', '?', '\x18', '%'];
 export const getClientCommandPolicy = ({
   workflowState,
   machineIdle,
+  machineJogging = false,
   senderState,
   feederPending,
   pauseReason,
@@ -96,13 +102,22 @@ export const getClientCommandPolicy = ({
 
   const { sent = 0, received = 0 } = { ...senderState };
   const senderDrained = (received >= sent);
-  if (!(machineIdle && senderDrained && !feederPending)) {
+  if (!senderDrained || feederPending) {
     return CLIENT_COMMAND_POLICY_PAUSED_PENDING;
   }
 
   // An M6 pause (ignore-M6 or manual tool change policy) exists so the operator can change
-  // the tool: jog, probe and re-zero. Keep it open once the controller is idle.
-  if (pauseReason && pauseReason.data === 'M6') {
+  // the tool: jog, probe and re-zero. Keep it open once the controller is idle, and keep jogging
+  // possible while a jog is executing: a jog only follows the program once the program has been
+  // drained, and a handwheel sends the next jog long before the previous one ends.
+  const isToolChange = Boolean(pauseReason && pauseReason.data === 'M6');
+  if (!machineIdle) {
+    return (isToolChange && machineJogging)
+      ? CLIENT_COMMAND_POLICY_PAUSED_JOGGING
+      : CLIENT_COMMAND_POLICY_PAUSED_PENDING;
+  }
+
+  if (isToolChange) {
     return CLIENT_COMMAND_POLICY_ALLOWED;
   }
 
@@ -142,6 +157,19 @@ export const toRealtimeCommand = (data) => {
 };
 
 /**
+ * @brief Checks whether client data consists of jog commands only (`$J=...` lines, Grbl).
+ * @param data - one or more lines, with or without line endings
+ * @return true when every non-empty line is a jog command
+ */
+export const isJogCommand = (data) => {
+  if (typeof data !== 'string') {
+    return false;
+  }
+  const lines = data.split(/\r?\n/).map(line => line.trim()).filter(line => line.length > 0);
+  return (lines.length > 0) && lines.every(line => /^\$J=/i.test(line));
+};
+
+/**
  * @brief Checks whether a client write is one read-only query line, such as `$$` or `$G`.
  * @param data - the data the client asked to write, with or without a trailing line ending
  * @return true when the line, without its line ending and surrounding whitespace, is in READ_ONLY_QUERIES
@@ -162,6 +190,7 @@ export const getRefusalMessage = (request, policy, isQuery = false) => {
     [CLIENT_COMMAND_POLICY_RUNNING]: 'a program is running and the command would be inserted into it at an unpredictable point. Pause or stop the program first.',
     [CLIENT_COMMAND_POLICY_PAUSED_PENDING]: 'the program is paused but the controller still holds part of it, so the command would run inside the program after resuming. Resume or stop the program first.',
     [CLIENT_COMMAND_POLICY_PAUSED_LOCKED]: 'the program is paused and the command would change the state (position, modal state, offsets) the program resumes from. Resume or stop the program first.',
+    [CLIENT_COMMAND_POLICY_PAUSED_JOGGING]: 'a jog is in progress. Only further jog commands are accepted until it has finished.',
   };
   const reason = reasons[policy] || 'a program is active.';
   const hint = isQuery

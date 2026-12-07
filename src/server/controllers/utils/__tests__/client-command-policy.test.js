@@ -6,12 +6,14 @@ import {
 } from '../../../lib/Workflow';
 import {
   CLIENT_COMMAND_POLICY_ALLOWED,
+  CLIENT_COMMAND_POLICY_PAUSED_JOGGING,
   CLIENT_COMMAND_POLICY_PAUSED_LOCKED,
   CLIENT_COMMAND_POLICY_PAUSED_PENDING,
   CLIENT_COMMAND_POLICY_RUNNING,
   CLIENT_COMMANDS_ALLOWED_DURING_JOB,
   getClientCommandPolicy,
   getRefusalMessage,
+  isJogCommand,
   isPausedProgramPending,
   isReadOnlyQuery,
   toRealtimeCommand,
@@ -75,6 +77,19 @@ describe('getClientCommandPolicy', () => {
     })).toBe(CLIENT_COMMAND_POLICY_ALLOWED);
   });
 
+  test('is paused-jogging at an M6 pause while the controller executes a jog, once drained', () => {
+    const atToolChange = { ...pausedDrainedIdle, pauseReason: { data: 'M6' }, machineIdle: false, machineJogging: true };
+
+    expect(getClientCommandPolicy(atToolChange)).toBe(CLIENT_COMMAND_POLICY_PAUSED_JOGGING);
+    expect(getClientCommandPolicy({ ...atToolChange, feederPending: true })).toBe(CLIENT_COMMAND_POLICY_PAUSED_PENDING);
+    expect(getClientCommandPolicy({ ...atToolChange, senderState: { sent: 10, received: 9 } })).toBe(CLIENT_COMMAND_POLICY_PAUSED_PENDING);
+    expect(getClientCommandPolicy({ ...atToolChange, machineJogging: false })).toBe(CLIENT_COMMAND_POLICY_PAUSED_PENDING);
+  });
+
+  test('stays paused-pending while jogging at a pause other than a tool change', () => {
+    expect(getClientCommandPolicy({ ...pausedDrainedIdle, machineIdle: false, machineJogging: true })).toBe(CLIENT_COMMAND_POLICY_PAUSED_PENDING);
+  });
+
   test('treats a missing sender state as drained', () => {
     expect(getClientCommandPolicy({ ...pausedDrainedIdle, senderState: undefined })).toBe(CLIENT_COMMAND_POLICY_PAUSED_LOCKED);
   });
@@ -121,6 +136,22 @@ describe('toRealtimeCommand', () => {
   });
 });
 
+describe('isJogCommand', () => {
+  test.each([
+    ['$J=G91 X1 F500', true],
+    ['$j=G91X-0.1F2000\n', true],
+    ['  $J=G91 Y1 F500  ', true],
+    ['$J=G91 X1 F500\n$J=G91 Y1 F500', true],
+    ['$J=G91 X1 F500\nG0 X1', false],
+    ['G91 G0 X1', false],
+    ['$G', false],
+    ['', false],
+    [null, false],
+  ])('%j -> %j', (data, expected) => {
+    expect(isJogCommand(data)).toBe(expected);
+  });
+});
+
 describe('isReadOnlyQuery', () => {
   test.each([
     ['$$'],
@@ -160,6 +191,10 @@ describe('getRefusalMessage', () => {
     expect(msg).toMatch(/^Refused writeln "M5": /);
     expect(msg).toContain(reason);
     expect(msg).not.toContain('Settings and parameters');
+  });
+
+  test('explains the paused-jogging refusal', () => {
+    expect(getRefusalMessage('command "gcode"', CLIENT_COMMAND_POLICY_PAUSED_JOGGING)).toMatch(/a jog is in progress/);
   });
 
   test('adds a hint for read-only queries', () => {

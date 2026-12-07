@@ -37,6 +37,9 @@ const setup = (configValues = {}) => {
   });
   const { controller, writes } = createController(GrblController);
   clearInterval(controller.queryTimer);
+  // As after Grbl's startup message, so a status report does not start the controller initialization
+  controller.ready = true;
+  controller.initialized = true;
   controller.sockets.test = { emit: () => {} };
   activeControllers.push(controller);
   return { controller, writes };
@@ -109,6 +112,13 @@ describe('GrblController spindle restore', () => {
     };
 
     const writtenSince = (writes, start) => writes.slice(start).map(write => write.data);
+
+    // Answers a status query sent now (later than any line answered so far)
+    const reportIdle = (controller) => {
+      jest.advanceTimersByTime(10);
+      controller.actionTime.queryStatusReport = Date.now();
+      controller.runner.parse('<Idle|MPos:0.000,0.000,0.000|FS:0,0>');
+    };
 
     describe('feed hold', () => {
       test('releases the spindle stop override and waits for the spin-up delay before cycle start', () => {
@@ -327,14 +337,18 @@ describe('GrblController spindle restore', () => {
         controller.requestParserState();
         controller.command('gcode', 'M5');
 
-        // M5 is written already, so the resume asks for a parser state that follows it
+        // The resume waits until M5 is answered and a later status report shows Grbl at rest
         const start = writes.length;
         controller.command('gcode:resume');
-        expect(writtenSince(writes, start)).toEqual(['$G\n']);
+        expect(writtenSince(writes, start)).toEqual([]);
 
-        // Grbl answers in order: the earlier query (spindle still on), then M5, then the new query
+        // Grbl answers in order: the earlier query (spindle still on), then M5
         replyParserState(controller, PARSER_STATE_M3_M8);
         controller.runner.parse('ok');
+        expect(writtenSince(writes, start)).toEqual([]);
+
+        // The stale reply did not settle anything: a new query follows M5
+        reportIdle(controller);
         expect(writtenSince(writes, start)).toEqual(['$G\n']);
 
         replyParserState(controller, PARSER_STATE_M5_M9.replace('M9', 'M8'));

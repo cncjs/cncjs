@@ -65,6 +65,7 @@ import {
   GRBL,
   GRBL_ACTIVE_STATE_IDLE,
   GRBL_ACTIVE_STATE_RUN,
+  GRBL_ACTIVE_STATE_JOG,
   GRBL_ACTIVE_STATE_HOLD,
   GRBL_REALTIME_COMMANDS,
   GRBL_ALARMS,
@@ -76,6 +77,7 @@ const log = logger('controller:Grbl');
 const noop = _.noop;
 
 // Resume steps that wait before the program continues
+const RESUME_STEP_SETTLE = 'settle'; // a client jog or line sent during the pause is still executing
 const RESUME_STEP_SPIN_UP = 'spin-up'; // the spindle stop override was released; waiting for the spindle to spin up
 const RESUME_STEP_SYNC = 'sync'; // waiting for a parser state that reflects every line written during the pause
 const RESUME_STEP_RESTORE = 'restore'; // spindle and coolant commands are being sent
@@ -157,6 +159,10 @@ class GrblController {
     // Number of lines written to Grbl, other than parser state ($G) queries
     lineSeq = 0;
 
+    // Lines from clients or the feeder (not the program) written to Grbl and not yet answered.
+    // The feeder stops being pending as soon as it sends its last line, so it cannot tell.
+    clientLinesInFlight = 0;
+
     // Parser state ($G) queries waiting for their reply, oldest first: { lineSeq, settled, frozen }
     parserStateQueries = [];
 
@@ -167,7 +173,7 @@ class GrblController {
     // - spindleOnBeforeStop: true when Grbl reported the spindle running at the last stopping toggle
     pauseState = null;
 
-    // While a resume waits for the spindle: { step, timer, pendingAcks }
+    // While a resume waits (for client lines to finish, or for the spindle): { step, timer, pendingAcks, drainedAt }
     resumeRestore = null;
 
     // Message Slot
@@ -551,12 +557,15 @@ class GrblController {
       this.workflow.on('stop', (...args) => {
         this.cancelResumeRestore();
         this.pauseState = null;
+        this.clientLinesInFlight = 0;
         this.emit('workflow:state', this.workflow.state);
         this.sender.rewind();
       });
       this.workflow.on('pause', (...args) => {
         this.cancelResumeRestore();
         this.pauseState = { snapshot: null, frozen: false, spindleStopToggles: 0, spindleOnBeforeStop: false };
+        // Client lines are refused while running; an answer credited to the program must not leave a count behind
+        this.clientLinesInFlight = 0;
         this.emit('workflow:state', this.workflow.state);
 
         if (args.length > 0) {
@@ -608,6 +617,9 @@ class GrblController {
           this.actionMask.replyStatusReport = false;
           this.emit('serialport:read', res.raw);
         }
+
+        // A resume may wait for a client jog to finish
+        this.continueResumeRestore(true);
 
         // Check if the receive buffer is available in the status report
         // @see https://github.com/cncjs/cncjs/issues/115
@@ -672,6 +684,7 @@ class GrblController {
         }
 
         this.emit('serialport:read', res.raw);
+        this.noteClientLineAnswered();
 
         // A restore line before resuming was acknowledged
         if (this.resumeRestore && this.resumeRestore.step === RESUME_STEP_RESTORE) {
@@ -731,6 +744,7 @@ class GrblController {
           // Grbl v0.9
           this.emit('serialport:read', res.raw);
         }
+        this.noteClientLineAnswered();
 
         if (this.resumeRestore && this.resumeRestore.step === RESUME_STEP_RESTORE) {
           // Do not resume with the spindle or coolant in an unknown state
@@ -897,8 +911,9 @@ class GrblController {
       this.runner.on('startup', (res) => {
         this.emit('serialport:read', res.raw);
 
-        // A reset discards the parser state queries Grbl has not answered yet
+        // A reset discards the parser state queries and lines Grbl has not answered yet
         this.parserStateQueries = [];
+        this.clientLinesInFlight = 0;
 
         if (!this.ready) {
           // The startup message always prints upon startup, after a reset, or at program end.
@@ -1327,6 +1342,7 @@ class GrblController {
       // Drop a resume that waits for the spindle
       this.cancelResumeRestore();
       this.pauseState = null;
+      this.clientLinesInFlight = 0;
 
       // Clear initialized flag
       this.initialized = false;
@@ -1372,6 +1388,8 @@ class GrblController {
       return {
         workflowState: this.workflow.state,
         machineIdle: this.runner.isIdle(),
+        // A jog runs, and Grbl has answered the last jog line (so at most one jog waits in Grbl)
+        machineJogging: (_.get(this.runner, 'state.status.activeState') === GRBL_ACTIVE_STATE_JOG) && (this.clientLinesInFlight === 0),
         senderState: this.sender.state,
         feederPending: this.feeder.isPending(),
         pauseReason: this.sender.state.holdReason,
@@ -1380,7 +1398,7 @@ class GrblController {
 
     /**
      * @brief Decides whether commands from clients may reach the controller in the current job state.
-     * @return one of the CLIENT_COMMAND_POLICY_* values (allowed, running, paused-pending, paused-locked)
+     * @return one of the CLIENT_COMMAND_POLICY_* values (allowed, running, paused-pending, paused-locked, paused-jogging)
      */
     getClientCommandPolicy() {
       return resolveClientCommandPolicy(this.getClientCommandState());
@@ -1420,11 +1438,29 @@ class GrblController {
       }
 
       this.lineSeq += 1;
+      if (!fromProgram) {
+        this.clientLinesInFlight += 1;
+      }
 
       // From now on Grbl's parser state no longer shows where the paused program stopped
       if (!fromProgram && this.pauseState && this.workflow.isPaused()) {
         this.pauseState.frozen = true;
       }
+    }
+
+    /**
+     * @brief Records that Grbl answered (ok or error) a line from a client or the feeder.
+     */
+    noteClientLineAnswered() {
+      this.clientLinesInFlight = Math.max(0, this.clientLinesInFlight - 1);
+    }
+
+    /**
+     * @brief Checks whether a line from a client or the feeder is queued or waits for Grbl's answer.
+     * @return true while the feeder has lines queued or a written line is unanswered
+     */
+    isClientLineInFlight() {
+      return this.feeder.isPending() || (this.clientLinesInFlight > 0);
     }
 
     /**
@@ -1523,6 +1559,15 @@ class GrblController {
       const spinUpDelay = getSpindleSpinUpDelay(config.get('state.controller.spindleSpinUpDelay'));
       const activeState = _.get(this.runner, 'state.status.activeState');
 
+      // A jog or line a client sent during the pause (e.g. at a tool change) is still executing.
+      // Grbl would reject the program's G-code while jogging (error:9), so wait until it is done.
+      if (activeState === GRBL_ACTIVE_STATE_JOG || this.isClientLineInFlight()) {
+        this.resumeRestore = { step: RESUME_STEP_SETTLE, timer: null, drainedAt: 0 };
+        this.emit('serialport:read', 'Waiting for the jog or command in progress to finish before resuming the program.');
+        this.continueResumeRestore(false);
+        return;
+      }
+
       // Feed hold: release the spindle stop override, then give the spindle time to spin up.
       // Grbl restores the spindle on cycle start too, but continues without waiting for it.
       if (activeState === GRBL_ACTIVE_STATE_HOLD && this.isSpindleStoppedByOverride()) {
@@ -1575,10 +1620,32 @@ class GrblController {
     }
 
     /**
-     * @brief Moves a waiting resume on: asks for the parser state once the lines written during the pause are acknowledged, or resumes once the restore commands are acknowledged.
+     * @brief Moves a waiting resume on: resumes once client lines sent during the pause have finished, asks for the parser state once the lines written during the pause are acknowledged, or resumes once the restore commands are acknowledged.
+     * @param fromStatusReport - true when called for a status report, which tells whether Grbl is still jogging
      */
-    continueResumeRestore() {
+    continueResumeRestore(fromStatusReport = false) {
       if (!this.resumeRestore) {
+        return;
+      }
+
+      if (this.resumeRestore.step === RESUME_STEP_SETTLE) {
+        if (this.isClientLineInFlight()) {
+          this.resumeRestore.drainedAt = 0;
+          return;
+        }
+        // Only a status report queried after the last client line was acknowledged shows
+        // whether that line (a jog) is still executing
+        if (!this.resumeRestore.drainedAt) {
+          this.resumeRestore.drainedAt = new Date().getTime();
+          return;
+        }
+        const activeState = _.get(this.runner, 'state.status.activeState');
+        const isCurrent = (this.actionTime.queryStatusReport > this.resumeRestore.drainedAt);
+        if (!fromStatusReport || !isCurrent || activeState === GRBL_ACTIVE_STATE_JOG) {
+          return;
+        }
+        this.resumeRestore = null;
+        this.resumeProgram();
         return;
       }
 

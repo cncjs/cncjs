@@ -1,6 +1,7 @@
 /* eslint-env jest */
 import {
   CLIENT_COMMAND_POLICY_ALLOWED,
+  CLIENT_COMMAND_POLICY_PAUSED_JOGGING,
   CLIENT_COMMAND_POLICY_PAUSED_LOCKED,
   CLIENT_COMMAND_POLICY_PAUSED_PENDING,
   CLIENT_COMMAND_POLICY_RUNNING,
@@ -132,5 +133,26 @@ describe('controller refusal hints', () => {
     expect(screenClientCommand(controller, 'gcode', ['G0 X1'])).toBe(screenClientCommand(plain, 'gcode', ['G0 X1']));
     expect(screenClientCommand(controller, 'homing')).toBe(screenClientCommand(plain, 'homing'));
     expect(controller.getClientCommandRefusalHint).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('jogging at a tool change', () => {
+  const controller = controllerWith(CLIENT_COMMAND_POLICY_PAUSED_JOGGING);
+
+  test('forwards jog commands', () => {
+    expect(screenClientCommand(controller, 'gcode', ['$J=G91 X0.1 F2000'])).toBeNull();
+    expect(screenClientWrite(controller, '$J=G91 X0.1 F2000\n', 'writeln')).toEqual({ data: '$J=G91 X0.1 F2000\n', realtime: false });
+  });
+
+  test('refuses other line commands and macros', () => {
+    expect(screenClientCommand(controller, 'gcode', ['G4 P5'])).toMatch(/a jog is in progress/);
+    expect(screenClientCommand(controller, 'gcode', ['$J=G91 X1 F500\nG0 X1'])).toMatch(/a jog is in progress/);
+    expect(screenClientCommand(controller, 'macro:run', ['id'])).toMatch(/a jog is in progress/);
+    expect(screenClientWrite(controller, 'M5\n', 'writeln "M5"').refused).toMatch(/a jog is in progress/);
+  });
+
+  test('forwards jog cancel and other realtime commands', () => {
+    expect(screenClientCommand(controller, 'jogCancel')).toBeNull();
+    expect(screenClientWrite(controller, '\x85', 'write')).toEqual({ data: '\x85', realtime: true });
   });
 });

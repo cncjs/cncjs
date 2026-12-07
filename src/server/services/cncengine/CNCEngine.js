@@ -35,14 +35,15 @@ const log = logger('service:cncengine');
  * @brief Tells the client that its request was refused because a job is active, and logs it.
  * @param socket - the client socket the request came from
  * @param msg - the refusal message
- * @param callback - optional acknowledgement callback of the request; it receives the refusal as an error
+ * @param callback - optional acknowledgement callback of the request; it receives { message } as its error argument
  */
 const refuseClientRequest = (socket, msg, callback) => {
   log.warn(`${msg} id=${socket.id}`);
   socket.emit('serialport:read', msg);
 
   if (typeof callback === 'function') {
-    callback(new Error(msg));
+    // socket.io sends an Error as {}, so pass the message as a plain object (err.message works either way)
+    callback({ message: msg });
   }
 };
 
