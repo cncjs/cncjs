@@ -140,15 +140,15 @@ class Connection extends PureComponent {
             </ToastNotification>
           )}
           {connectionStatus === CONNECTION_STATUS_RESTORING && (
-            <ToastNotification
+            <div
               role="status"
               aria-live="polite"
+              className="alert alert-warning"
               style={{ margin: '-10px -10px 10px -10px' }}
-              type="warning"
-              dismissible={false}
             >
-              {i18n._('Restoring connection')}
-            </ToastNotification>
+              <i aria-hidden="true" className="fa fa-circle-o-notch fa-spin" style={{ marginRight: 8 }} />
+              {i18n._('Reconnecting')}
+            </div>
           )}
           {canSelectControllers && (
             <div className="form-group">

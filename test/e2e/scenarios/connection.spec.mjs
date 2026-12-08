@@ -2,7 +2,7 @@ import { test, expect } from '../support/fixture.mjs';
 
 const connectionWidget = (cnc) => cnc.page.getByRole('region', { name: 'Connection widget' });
 const disconnectedBanner = (cnc) => cnc.page.getByText('Disconnected from the server.', { exact: true });
-const restoringStatus = (cnc) => connectionWidget(cnc).getByRole('status').filter({ hasText: 'Restoring connection' });
+const restoringStatus = (cnc) => connectionWidget(cnc).getByRole('status').filter({ hasText: 'Reconnecting' });
 const openButton = (cnc) => connectionWidget(cnc).getByRole('button', { name: 'Open', exact: true });
 const closeButton = (cnc) => connectionWidget(cnc).getByRole('button', { name: 'Close', exact: true });
 

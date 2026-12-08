@@ -318,7 +318,7 @@
   "Baud rate": "鮑率",
   "Choose a baud rate": "選擇鮑率",
   "Connect automatically": "自動連線",
-  "Restoring connection": "正在恢復連線",
+  "Reconnecting": "正在重新連線",
   "Open": "開啟",
   "Error opening serial port '{{- port}}'": "打開串行端口 '{{- port}}' 時出錯",
   "Connection": "連線",
