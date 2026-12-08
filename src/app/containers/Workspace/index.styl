@@ -1,6 +1,31 @@
 @import "../variables";
 
+$server-connection-banner-height = 48px;
+
 .workspace {
+    &.server-disconnected {
+        --workspace-fullscreen-top: ($navbar-height + $server-connection-banner-height); // @stylint ignore
+    }
+
+    .server-connection-banner {
+        position: sticky;
+        top: $navbar-height;
+        z-index: 101;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        box-sizing: border-box;
+        min-height: $server-connection-banner-height;
+        padding: 8px 12px;
+        color: var(--color-warning-text);
+        background-color: var(--color-warning-bg);
+        border-bottom: 1px solid var(--color-warning-border);
+
+        > span {
+            margin-right: 12px;
+        }
+    }
+
     .dropzone-overlay {
         position: fixed;
         top: $navbar-height;

@@ -32,12 +32,13 @@ call `clearInterval(controller.queryTimer)` because the controller starts a
 
 Direct unit calls to `controller.command` bypass the `CNCEngine` socket guard,
 so a closed-connection test must set `connection.isOpen = false` and assert no
-writes. There is no existing `CNCEngine` test; a change to the missing/closed
-port guard needs a new narrow test or must be reported as unverified.
+writes. For the Socket.IO missing/closed-port guard, use
+`src/server/services/cncengine/__tests__/CNCEngine.test.js` and add a focused
+case when needed.
 
 ## L0: app component tests
 
-The only app test in this checkout is the Webcam component test:
+The Webcam component test is one example:
 
 ```sh
 yarn jest src/app/components/Webcam/__tests__/Webcam.test.js
@@ -99,10 +100,12 @@ Useful simulator surfaces for targeted probes: `processRealtimeCommand(char)`,
 
 ## L3: isolated manual app check
 
-This checkout has no Playwright configuration, no `test/e2e` directory, and no
-`test:e2e` script. Do not describe or add a browser test runner as existing
-infrastructure, and do not run a plain `yarn dev` server or reuse
-`~/.cncrc`/`/tmp/ttyGRBL` for validation.
+Use `yarn test:e2e` for the automated connection scenarios in `test/e2e`.
+The runner builds an isolated checkout and uses a mock serial port. Its
+screenshots are saved under `output/e2e/`; preserve them before a build that
+cleans `output/`. It does not prove simulator or physical machine behavior.
+For a manual check, do not use a plain `yarn dev` server or reuse
+`~/.cncrc` or `/tmp/ttyGRBL`.
 
 This is a Grbl-only manual check. It requires a task-owned backend home, config
 and watch directory, simulator path, browser profile, and loopback app origin:

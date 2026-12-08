@@ -99,15 +99,15 @@ layout, configuration, or lifecycle.
 1. Trace the affected path: registry and host, widget state, config
    persistence, then the server event or API if used. Identify whether the
    change is local-only or cross-boundary.
-2. Read the nearest existing tests before writing code. There is no widget test
-   suite; reuse the Webcam test pattern for a focused component test, and the
-   controller tests for a server contract.
+2. Read the nearest existing tests before writing code. Use the Webcam test
+   pattern for a focused component test and controller tests for a server
+   contract.
 3. Make the smallest source change. Keep JavaScript-only patterns, Stylus, and
    `i18n._` for user-facing strings.
 4. Run source lint before manual checks: `yarn lint` (or `yarn eslint` while
    iterating). Fix Webpack ESLint overlays at source.
 5. Run the narrow unit suite first, then the integration suite that crosses the
    changed boundary. Finish edits before the manual check; Webpack HMR rebuilds
-   the app and there is no e2e runner to coordinate with.
+   the app.
 6. Review the actual running app at the sizes and states you changed. Report
    the boundary you exercised and the evidence kind, not just "it works".

@@ -16,9 +16,8 @@ store, Socket.IO, and the server. Verify each boundary the change actually
 touches.
 
 Controller command/state contracts, protocol bytes, and state normalization
-belong to `cncjs-controller`; localized strings to `cncjs-i18n`. This checkout
-has no browser test runner; read the verification reference before choosing
-checks.
+belong to `cncjs-controller`; localized strings to `cncjs-i18n`. Read the
+verification reference before choosing checks.
 Source paths are repository-relative; reference links are skill-relative.
 
 ## Safety bottom lines
@@ -32,8 +31,8 @@ Source paths are repository-relative; reference links are skill-relative.
 - Before `yarn build-dev`, account for its deletion of `output/*` and writes to
   `src/package.json` and locale files. Never delete or overwrite unrelated data
   without authorization; use an isolated checkout when needed.
-- This checkout has no Playwright or e2e suite. Do not claim one exists or
-  describe manual browser observation as an automated test.
+- The connection E2E tests use a mock serial port, not physical hardware or a
+  simulator. Do not describe manual browser observation as an automated test.
 - Persisted workspace state is local (`localStorage.cnc` or the Electron user
   config), not server state. Do not send workspace layout to a server API.
 - Do not add retries, disable guards, or loosen assertions to make a manual
@@ -49,7 +48,7 @@ selecting or running checks.
 | If the task changes | Read |
 | --- | --- |
 | registry and host anchors, layout, fork/remove, collapse/fullscreen, widget config and persistence, widget lifecycle, config normalization | [Layout and state](references/layout-and-state.md) |
-| available tests, lint, manual browser checks, persistence checks, evidence reporting | [Verification](references/verification.md) |
+| available tests, lint, browser checks, persistence checks, evidence reporting | [Verification](references/verification.md) |
 | command names or payloads, controller state, protocol bytes | `cncjs-controller` skill |
 | user-facing strings | `cncjs-i18n` skill |
 
@@ -61,9 +60,9 @@ duplicate its rules here.
 1. Trace the path: registry and host, widget state, config persistence, then
    the server event or API if used. Decide whether the change is local-only or
    cross-boundary.
-2. Read the nearest existing tests and reuse their patterns. There is no
-   widget test suite; the only app component test is the Webcam test. Server
-   controller tests cover the command/state boundary.
+2. Read the nearest existing tests and reuse their patterns. Use the isolated
+   Playwright runner for the connection scenarios it covers. Server controller
+   tests cover the command/state boundary.
 3. Prove local behavior with the available unit/component tests. For a
    cross-boundary change, use tests for the affected controller and the
    in-process simulator when applicable to Grbl; state what remains manual or
@@ -71,15 +70,14 @@ duplicate its rules here.
    Socket.IO or server behavior.
 4. Verify persistence by reloading, not by one successful click. For visual
    changes, review the running app at the sizes and states you changed.
-5. Report the boundary exercised and the evidence kind: unit/component, mocked
-   or captured, simulator, or manual browser/visual observation. Do not present
-   a mock as simulator or execution evidence, and do not call a manual
-   observation an automated browser test.
+5. Report the boundary exercised and the evidence kind: unit/component,
+   automated browser with a mock, simulator, or manual browser observation.
+   Do not present a mock as simulator or physical execution evidence, and do
+   not call a manual observation an automated browser test.
 
 ## Boundaries
 
 - Do not add a second state or persistence mechanism.
 - Keep JavaScript-only patterns, Stylus, and `i18n._` for user-facing strings.
-- Finish edits before the manual check; Webpack HMR rebuilds the app, and there
-  is no e2e runner to coordinate with.
+- Finish edits before browser verification.
 - Keep controller protocol changes and release work in their own skills.
