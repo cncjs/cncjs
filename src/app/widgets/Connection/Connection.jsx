@@ -144,7 +144,7 @@ class Connection extends PureComponent {
               role="status"
               aria-live="polite"
               className="alert alert-warning"
-              style={{ margin: '-10px -10px 10px -10px' }}
+              style={{ margin: '-10px -10px 10px -10px', padding: '8px 15px' }}
             >
               <i aria-hidden="true" className="fa fa-circle-o-notch fa-spin" style={{ marginRight: 8 }} />
               {i18n._('Reconnecting')}
