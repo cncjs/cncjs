@@ -103,6 +103,8 @@
   "Click the Continue button to resume execution.": "動作を再開するには、続行ボタンをクリックします。",
   "Stop": "停止",
   "Continue": "続行",
+  "The connection to {{- port}} was lost. Check the machine before reconnecting.": "{{- port}} との接続が失われました。再接続する前にマシンを確認してください。",
+  "Reconnect": "再接続",
   "Disconnected from the server.": "",
   "Reload": "リロード",
   "Fork Widget": "ウィジェットの複製",

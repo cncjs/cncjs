@@ -103,6 +103,8 @@
   "Click the Continue button to resume execution.": "Zum Fortfahren der Programmausführung den Fortfahren-Button anklicken.",
   "Stop": "Stopp",
   "Continue": "Fortfahren",
+  "The connection to {{- port}} was lost. Check the machine before reconnecting.": "Die Verbindung zu {{- port}} wurde unterbrochen. Vor dem erneuten Verbinden die Maschine prüfen.",
+  "Reconnect": "Erneut verbinden",
   "Disconnected from the server.": "",
   "Reload": "Neu laden",
   "Fork Widget": "Widget abzweigen",

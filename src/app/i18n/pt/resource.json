@@ -103,6 +103,8 @@
   "Click the Continue button to resume execution.": "Clique no botão Continuar para continuar a execução.",
   "Stop": "Parar",
   "Continue": "Continuar",
+  "The connection to {{- port}} was lost. Check the machine before reconnecting.": "A conexão a {{- port}} foi perdida. Verifique a máquina antes de voltar a ligar.",
+  "Reconnect": "Reconectar",
   "Disconnected from the server.": "",
   "Reload": "Recarregar",
   "Fork Widget": "Duplicar Módulo",

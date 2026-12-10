@@ -116,6 +116,8 @@
   "Stop": "Стоп",
   "Continue": "Продовжити",
   "Waiting for the planner to empty...": "Чекаємо, поки планувальник спорожніє...",
+  "The connection to {{- port}} was lost. Check the machine before reconnecting.": "Підключення до {{- port}} втрачено. Перед повторним підключенням перевірте верстат.",
+  "Reconnect": "Перепідключити",
   "Disconnected from the server.": "",
   "Reload": "Перезавантажити",
   "Fork Widget": "Дублювати віджет",

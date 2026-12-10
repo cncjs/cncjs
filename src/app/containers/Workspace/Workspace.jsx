@@ -18,6 +18,7 @@ import * as widgetManager from './WidgetManager';
 import DefaultWidgets from './DefaultWidgets';
 import PrimaryWidgets from './PrimaryWidgets';
 import SecondaryWidgets from './SecondaryWidgets';
+import SerialPortLostBanner from './SerialPortLostBanner';
 import ServerConnectionBanner from './ServerConnectionBanner';
 import ServerConnectionWatcher from './ServerConnectionWatcher';
 import FeederPaused from './modals/FeederPaused';
@@ -50,6 +51,8 @@ class Workspace extends PureComponent {
     state = {
       mounted: false,
       port: '',
+      // The serial port that closed on its own (power loss, cable unplugged), if any
+      lostPort: '',
       serverConnectionStatus: null,
       modal: {
         name: MODAL_NONE,
@@ -79,6 +82,16 @@ class Workspace extends PureComponent {
             params: {}
           }
         }));
+      },
+      // Asks the Connection widget to reopen the lost port, so the open goes through its usual checks
+      reconnectLostPort: () => {
+        const { lostPort } = this.state;
+        if (lostPort) {
+          pubsub.publish('connection:open', { port: lostPort });
+        }
+      },
+      dismissLostPort: () => {
+        this.setState({ lostPort: '' });
       },
       updateModalParams: (params = {}) => {
         this.setState(state => ({
@@ -127,10 +140,11 @@ class Workspace extends PureComponent {
       'disconnect': this.updateServerConnectionStatus,
       'serialport:open': (options) => {
         const { port } = options;
-        this.setState({ port: port });
+        this.setState({ port: port, lostPort: '' });
       },
       'serialport:close': (options) => {
-        this.setState({ port: '' });
+        const { port, lost } = { ...options };
+        this.setState({ port: '', lostPort: lost ? port : '' });
       },
       'feeder:status': (status) => {
         const { modal } = this.state;
@@ -419,6 +433,7 @@ class Workspace extends PureComponent {
       const { style, className } = this.props;
       const {
         port,
+        lostPort,
         serverConnectionStatus,
         modal,
         isDraggingFile,
@@ -430,6 +445,8 @@ class Workspace extends PureComponent {
       const hidePrimaryContainer = !showPrimaryContainer;
       const hideSecondaryContainer = !showSecondaryContainer;
       const isServerDisconnected = serverConnectionStatus === 'disconnected';
+      // The server banner takes precedence: the port cannot be reopened without the server
+      const isSerialPortLost = !isServerDisconnected && !!lostPort;
       const isWorkflowActive = controller.workflow.state !== WORKFLOW_STATE_IDLE;
       const isFileDropBlocked = isServerDisconnected || isWorkflowActive;
 
@@ -437,10 +454,18 @@ class Workspace extends PureComponent {
         <div
           style={style}
           className={classNames(className, styles.workspace, {
-            [styles.serverDisconnected]: isServerDisconnected
+            [styles.serverDisconnected]: isServerDisconnected,
+            [styles.serialPortLost]: isSerialPortLost
           })}
         >
           {isServerDisconnected && <ServerConnectionBanner />}
+          {isSerialPortLost && (
+            <SerialPortLostBanner
+              port={lostPort}
+              onReconnect={this.action.reconnectLostPort}
+              onDismiss={this.action.dismissLostPort}
+            />
+          )}
           {!isServerDisconnected && modal.name === MODAL_FEEDER_PAUSED && (
             <FeederPaused
               title={modal.params.title}

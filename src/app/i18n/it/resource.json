@@ -103,6 +103,8 @@
   "Click the Continue button to resume execution.": "Clicca il pulsante Continua per riprendere l'esecuzione.",
   "Stop": "Stop",
   "Continue": "Continua",
+  "The connection to {{- port}} was lost. Check the machine before reconnecting.": "La connessione a {{- port}} è stata persa. Controlla la macchina prima di riconnetterti.",
+  "Reconnect": "Riconnetti",
   "Disconnected from the server.": "",
   "Reload": "Ricarica",
   "Fork Widget": "Dividi Widget",

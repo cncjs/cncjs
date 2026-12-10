@@ -103,6 +103,8 @@
   "Click the Continue button to resume execution.": "點擊繼續按鈕以恢復執行。",
   "Stop": "停止",
   "Continue": "繼續",
+  "The connection to {{- port}} was lost. Check the machine before reconnecting.": "與 {{- port}} 的連線已中斷。重新連線前請檢查機器。",
+  "Reconnect": "重新連線",
   "Disconnected from the server.": "已中斷與伺服器的連線。",
   "Reload": "重新載入",
   "Fork Widget": "分叉小部件",

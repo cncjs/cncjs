@@ -103,6 +103,8 @@
   "Click the Continue button to resume execution.": "Нажмите кнопку «Продолжить» для возобновления выполнения.",
   "Stop": "Стоп",
   "Continue": "Продолжить",
+  "The connection to {{- port}} was lost. Check the machine before reconnecting.": "Подключение к {{- port}} потеряно. Перед повторным подключением проверьте станок.",
+  "Reconnect": "Переподключить",
   "Disconnected from the server.": "",
   "Reload": "Перезагрузить",
   "Fork Widget": "Форкнуть виджет",

@@ -103,6 +103,8 @@
   "Click the Continue button to resume execution.": "Uygulamaya devam etmek için Devam düğmesini tıklayın.",
   "Stop": "Durdur",
   "Continue": "Devam Et",
+  "The connection to {{- port}} was lost. Check the machine before reconnecting.": "{{- port}} bağlantısı kesildi. Yeniden bağlanmadan önce makineyi kontrol edin.",
+  "Reconnect": "Yeniden bağlan",
   "Disconnected from the server.": "",
   "Reload": "Tekrar yükle",
   "Fork Widget": "Pencere Öğesini çoğalt",

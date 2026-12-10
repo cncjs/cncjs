@@ -6,6 +6,7 @@ import uniq from 'lodash/uniq';
 import includes from 'lodash/includes';
 import map from 'lodash/map';
 import PropTypes from 'prop-types';
+import pubsub from 'pubsub-js';
 import React, { PureComponent } from 'react';
 import Space from 'app/components/Space';
 import Widget from 'app/components/Widget';
@@ -326,6 +327,7 @@ class ConnectionWidget extends PureComponent {
 
     componentDidMount() {
       this.addControllerEvents();
+      this.subscribe();
       if (controller.connected) {
         this.refreshPorts();
       } else {
@@ -334,6 +336,7 @@ class ConnectionWidget extends PureComponent {
     }
 
     componentWillUnmount() {
+      this.unsubscribe();
       this._pendingRequest = null;
       clearTimeout(this._loadingTimer);
       this.removeControllerEvents();
@@ -451,6 +454,26 @@ class ConnectionWidget extends PureComponent {
     refreshPorts() {
       this.startLoading();
       controller.listPorts();
+    }
+
+    pubsubTokens = [];
+
+    subscribe() {
+      const tokens = [
+        // Published by the workspace's lost serial port banner
+        pubsub.subscribe('connection:open', (msg, { port }) => {
+          const { baudrate } = this.state;
+          this.openPort(port, { baudrate: baudrate });
+        })
+      ];
+      this.pubsubTokens = this.pubsubTokens.concat(tokens);
+    }
+
+    unsubscribe() {
+      this.pubsubTokens.forEach((token) => {
+        pubsub.unsubscribe(token);
+      });
+      this.pubsubTokens = [];
     }
 
     openPort(port, options) {
