@@ -318,6 +318,7 @@
   "Baud rate": "Velocità di Baud",
   "Choose a baud rate": "Scegli una velocità di baud",
   "Connect automatically": "Connetti automaticamente",
+  "Reconnecting": "Riconnessione in corso",
   "Open": "Apri",
   "Error opening serial port '{{- port}}'": "Errore nell'apertura della porta seriale '{{- port}}'",
   "Connection": "Connessione",

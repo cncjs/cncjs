@@ -318,6 +318,7 @@
   "Baud rate": "Baud-hastighet",
   "Choose a baud rate": "Velg baud-hastighet",
   "Connect automatically": "Koble til automatisk",
+  "Reconnecting": "Kobler til på nytt",
   "Open": "Åpne",
   "Error opening serial port '{{- port}}'": "Feil i åpning av seriellport '{{- port}}'",
   "Connection": "Tilkobling",

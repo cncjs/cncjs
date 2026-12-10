@@ -318,6 +318,7 @@
   "Baud rate": "Band hızı",
   "Choose a baud rate": "Bir band hızı seçin",
   "Connect automatically": "Otomatik bağlan",
+  "Reconnecting": "Yeniden bağlanıyor",
   "Open": "Aç",
   "Error opening serial port '{{- port}}'": "Seri bağlantı noktası açılırken hata oluştu '{{- port}}'",
   "Connection": "Bağlantı",

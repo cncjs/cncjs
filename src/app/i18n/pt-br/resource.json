@@ -318,6 +318,7 @@
   "Baud rate": "Taxa de transmissão",
   "Choose a baud rate": "Escolha uma taxa de transmissão (baud rate)",
   "Connect automatically": "Conectar automaticamente",
+  "Reconnecting": "Reconectando",
   "Open": "Abrir",
   "Error opening serial port '{{- port}}'": "Erro abrindo porta serial '{{- port}}'",
   "Connection": "Conexão",

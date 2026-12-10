@@ -318,6 +318,7 @@
   "Baud rate": "Átviteli sebesség",
   "Choose a baud rate": "Átviteli sebesség választás",
   "Connect automatically": "Automatikus csatlakozás",
+  "Reconnecting": "Újracsatlakozás",
   "Open": "Csatlakozás",
   "Error opening serial port '{{- port}}'": "Hiba a '{{- port}}' soros port megnyitásakor",
   "Connection": "Kapcsolat",

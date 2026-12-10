@@ -346,6 +346,7 @@
   "Set RTS line status upon opening": "Встановити статус лінії RTS під час відкриття",
   "Use RTS/CTS flow control": "Використовувати керування потоком RTS/CTS",
   "Connect automatically": "Автоматичне підключення",
+  "Reconnecting": "Перепідключення",
   "Open": "Відкрити",
   "Error opening serial port '{{- port}}'": "Помилка відкриття послідовного порту '{{- port}}'",
   "Connection": "Підключення",

@@ -318,6 +318,7 @@
   "Baud rate": "Скорость передачи (baud rate)",
   "Choose a baud rate": "Выберите скорость (baud rate)",
   "Connect automatically": "Подключать автоматически",
+  "Reconnecting": "Переподключение",
   "Open": "Открыть",
   "Error opening serial port '{{- port}}'": "Ошибка открытия последовательного порта '{{- port}}'",
   "Connection": "Подключение",

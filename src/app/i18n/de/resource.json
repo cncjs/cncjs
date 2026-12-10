@@ -318,6 +318,7 @@
   "Baud rate": "Baudrate",
   "Choose a baud rate": "Baudrate wählen",
   "Connect automatically": "Automatisch verbinden",
+  "Reconnecting": "Wiederverbinden",
   "Open": "Öffnen",
   "Error opening serial port '{{- port}}'": "Fehler beim Öffnen des seriellen Ports '{{- port}}'",
   "Connection": "Verbindung",
