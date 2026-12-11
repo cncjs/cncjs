@@ -105,7 +105,7 @@ describe('Workspace lost serial port banner', () => {
     expect(banners(renderer)[0].props.errorMessage).toBe('');
 
     request.callback(new Error('Port unavailable'));
-    expect(banners(renderer)[0].props.errorMessage).toBe("Error opening serial port '{{- port}}'");
+    expect(banners(renderer)[0].props.errorMessage).toBe('Error opening serial port \'{{- port}}\'');
 
     banners(renderer)[0].props.onReconnect();
     expect(banners(renderer)[0].props.errorMessage).toBe('');

@@ -34,7 +34,7 @@ describe('SerialPortLostBanner', () => {
   });
 
   it('announces a failed retry without removing the machine check', () => {
-    const errorMessage = "Error opening serial port '/dev/ttyUSB0'";
+    const errorMessage = 'Error opening serial port \'/dev/ttyUSB0\'';
     const alert = children(render({ errorMessage }))[message];
 
     expect(alert.props.role).toBe('alert');

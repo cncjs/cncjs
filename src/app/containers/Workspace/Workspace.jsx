@@ -96,7 +96,7 @@ class Workspace extends PureComponent {
                 return;
               }
               const message = i18n._('Error opening serial port \'{{- port}}\'', { port: lostPort });
-              this.setState(state => state.lostPort === lostPort ? { reconnectError: message } : null);
+              this.setState(state => (state.lostPort === lostPort ? { reconnectError: message } : null));
             }
           });
         }
