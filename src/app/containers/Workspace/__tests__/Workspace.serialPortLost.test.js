@@ -92,7 +92,23 @@ describe('Workspace lost serial port banner', () => {
 
     banners(renderer)[0].props.onReconnect();
 
-    expect(publish).toHaveBeenCalledWith('connection:open', { port: PORT });
+    expect(publish).toHaveBeenCalledWith('connection:open', {
+      port: PORT,
+      callback: expect.any(Function)
+    });
+
+    const [, request] = publish.mock.calls[0];
+    request.callback(null);
+    const blocked = new Error('Busy');
+    blocked.code = 'PORT_OPEN_BLOCKED';
+    request.callback(blocked);
+    expect(banners(renderer)[0].props.errorMessage).toBe('');
+
+    request.callback(new Error('Port unavailable'));
+    expect(banners(renderer)[0].props.errorMessage).toBe("Error opening serial port '{{- port}}'");
+
+    banners(renderer)[0].props.onReconnect();
+    expect(banners(renderer)[0].props.errorMessage).toBe('');
   });
 
   it('shows only the server banner while the server is disconnected', () => {

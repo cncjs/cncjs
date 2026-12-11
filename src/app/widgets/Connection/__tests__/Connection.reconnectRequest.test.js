@@ -104,14 +104,51 @@ describe('reopen requested by the lost serial port banner', () => {
     expect(options).toMatchObject({ controllerType: 'Grbl', baudrate: 115200 });
   });
 
+  test('reports a failed retry to the banner even when the widget is collapsed', () => {
+    connectThenLose();
+    widget.collapse();
+    const callback = jest.fn();
+    const error = new Error('Port unavailable');
+    controller.openPort.mockImplementationOnce((target, options, acknowledge) => {
+      acknowledge(error);
+    });
+
+    pubsub.publishSync('connection:open', { port, callback });
+
+    expect(callback).toHaveBeenCalledWith(error);
+  });
+
+  test('reports a successful acknowledgement as null', () => {
+    connectThenLose();
+    const callback = jest.fn();
+    pubsub.publishSync('connection:open', { port, callback });
+    const [, , acknowledge] = controller.openPort.mock.calls[0];
+
+    acknowledge(null);
+    expect(callback).toHaveBeenCalledWith(null);
+  });
+
+  test('does not report an acknowledgement after a close invalidates the request', () => {
+    connectThenLose();
+    const callback = jest.fn();
+    pubsub.publishSync('connection:open', { port, callback });
+    const [, , acknowledge] = controller.openPort.mock.calls[0];
+    controller.emit('serialport:close', { port, inuse: false, lost: false });
+
+    acknowledge(new Error('Late failure'));
+
+    expect(callback).not.toHaveBeenCalled();
+  });
+
   test('goes through the widget open guards', () => {
     connectThenLose();
 
+    const callback = jest.fn();
     pubsub.publishSync('connection:open', { port });
-    pubsub.publishSync('connection:open', { port });
+    pubsub.publishSync('connection:open', { port, callback });
 
-    // The second request is ignored while the first open is pending
     expect(controller.openPort).toHaveBeenCalledTimes(1);
+    expect(callback).toHaveBeenCalledWith(expect.objectContaining({ code: 'PORT_OPEN_BLOCKED' }));
   });
 
   test('stops listening when the widget unmounts', () => {

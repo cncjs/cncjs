@@ -30,7 +30,17 @@ describe('SerialPortLostBanner', () => {
     const alert = children(output)[message];
 
     expect(alert.props.role).toBe('alert');
-    expect(alert.props.children).toBe('The connection to /dev/ttyUSB0 was lost. Check the machine before reconnecting.');
+    expect(children(alert).join('')).toBe('The connection to /dev/ttyUSB0 was lost. Check the machine before reconnecting.');
+  });
+
+  it('announces a failed retry without removing the machine check', () => {
+    const errorMessage = "Error opening serial port '/dev/ttyUSB0'";
+    const alert = children(render({ errorMessage }))[message];
+
+    expect(alert.props.role).toBe('alert');
+    expect(children(alert).join('')).toBe(
+      `The connection to /dev/ttyUSB0 was lost. Check the machine before reconnecting. ${errorMessage}`
+    );
   });
 
   it('calls onReconnect and onDismiss from its buttons', () => {
