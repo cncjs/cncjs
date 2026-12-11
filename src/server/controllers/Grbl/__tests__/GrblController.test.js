@@ -207,6 +207,27 @@ describe('GrblController', () => {
     jest.restoreAllMocks();
   });
 
+  test('cancels pending activity and parser queries on destroy', () => {
+    jest.useFakeTimers();
+    const { controller, writes } = createController(GrblController);
+    try {
+      jest.advanceTimersByTime(250);
+      controller.ready = true;
+      jest.advanceTimersByTime(500);
+      expect(writes.map(write => write.data)).toContain('$G\n');
+      expect(jest.getTimerCount()).toBe(3);
+
+      const writesBeforeDestroy = writes.slice();
+      controller.destroy();
+      expect(jest.getTimerCount()).toBe(0);
+      jest.advanceTimersByTime(2500);
+      expect(writes).toEqual(writesBeforeDestroy);
+    } finally {
+      controller.destroy();
+      jest.useRealTimers();
+    }
+  });
+
   describe('realtime and simple commands', () => {
     test.each([
       ['feed_hold', '!'],
