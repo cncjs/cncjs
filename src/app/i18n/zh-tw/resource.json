@@ -688,5 +688,7 @@
   "Show command input": "顯示命令輸入",
   "Heightmap opacity": "高度圖不透明度",
   "Lower the opacity to see the toolpath more clearly. The Z-offset labels remain visible.": "降低不透明度可更清楚地查看刀具路徑。Z 軸偏移量標籤仍會顯示。",
-  "Heightmap opacity: {{opacity}}%": "高度圖不透明度：{{opacity}}%"
+  "Heightmap opacity: {{opacity}}%": "高度圖不透明度：{{opacity}}%",
+  "Restore the spindle stopped during the hold": "重新啟動在進給保持期間停止的主軸",
+  "Stop the spindle during the hold (restored when resuming)": "在進給保持期間停止主軸（恢復時重新啟動）"
 }

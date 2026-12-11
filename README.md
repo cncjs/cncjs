@@ -282,7 +282,8 @@ See https://github.com/cncjs/cncjs/issues/242#issuecomment-352294549 for a detai
     "controller": {
       "exception": {
         "ignoreErrors": false
-      }
+      },
+      "spindleSpinUpDelay": 5
     }
   },
   "commands": [

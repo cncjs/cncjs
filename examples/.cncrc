@@ -25,7 +25,8 @@
     "controller": {
       "exception": {
         "ignoreErrors": false
-      }
+      },
+      "spindleSpinUpDelay": 5
     }
   },
   "commands": [
