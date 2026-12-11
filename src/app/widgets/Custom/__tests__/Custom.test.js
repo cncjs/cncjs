@@ -10,8 +10,7 @@ jest.mock('app/lib/log', () => ({ error: jest.fn() }));
 jest.mock('../index.styl', () => ({
   inactiveContent: 'inactive-content',
   disabledContent: 'disabled-content',
-  disabledMessage: 'disabled-message',
-  enableButton: 'enable-button'
+  enableLink: 'enable-link'
 }));
 
 const pubsub = require('pubsub-js');
@@ -298,23 +297,22 @@ describe('disabled widget', () => {
   };
   const isButton = element => element.type === 'button';
 
-  test('shows the disabled message with an Enable widget button', () => {
+  test('shows an Enable widget button', () => {
     const instance = new Custom({ ...defaultProps, disabled: true });
 
     const markup = renderToStaticMarkup(instance.render());
 
-    expect(markup).toContain('The widget is currently disabled');
     expect(markup).toContain('Enable widget');
     expect(markup).not.toContain('<iframe');
   });
 
-  test('the button uses the themed default button style', () => {
+  test('the button uses the link style', () => {
     const instance = new Custom({ ...defaultProps, disabled: true });
 
     const button = findElement(instance.render(), isButton);
 
     expect(button.props.type).toBe('button');
-    expect(button.props.className.split(' ')).toEqual(expect.arrayContaining(['btn', 'btn-default', 'enable-button']));
+    expect(button.props.className.split(' ')).toEqual(expect.arrayContaining(['btn', 'btn-link', 'btn-sm', 'enable-link']));
   });
 
   test('the button asks the widget to enable itself', () => {

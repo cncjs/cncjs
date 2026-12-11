@@ -1,4 +1,3 @@
-import cx from 'classnames';
 import get from 'lodash/get';
 import Uri from 'jsuri';
 import pubsub from 'pubsub-js';
@@ -173,12 +172,9 @@ class Custom extends PureComponent {
       if (disabled) {
         return (
           <div className={styles.disabledContent}>
-            <div className={styles.disabledMessage}>
-              {i18n._('The widget is currently disabled')}
-            </div>
             <button
               type="button"
-              className={cx('btn', 'btn-default', styles.enableButton)}
+              className={`btn btn-link btn-sm ${styles.enableLink}`}
               onClick={() => this.props.onChange('disabled', false)}
             >
               {i18n._('Enable widget')}
