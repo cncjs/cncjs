@@ -152,8 +152,9 @@ module.exports = {
       ],
     }),
     new MiniCssExtractPlugin({
-      filename: '[name].css',
-      chunkFilename: '[id].css',
+      // Hash the file names like the JS bundles, so a changed stylesheet is not served from a stale cache
+      filename: '[name].[contenthash].css',
+      chunkFilename: '[id].[contenthash].css',
     }),
     new HtmlWebpackPlugin({
       filename: 'index.hbs',
