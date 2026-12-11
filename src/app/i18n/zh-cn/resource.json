@@ -318,6 +318,7 @@
   "Baud rate": "波特率",
   "Choose a baud rate": "选择波特率",
   "Connect automatically": "自动连接",
+  "Reconnecting": "正在重新连接",
   "Open": "打开",
   "Error opening serial port '{{- port}}'": "打开端口'{{- port}}'失败",
   "Connection": "连接",

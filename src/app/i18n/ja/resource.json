@@ -318,6 +318,7 @@
   "Baud rate": "ボーレート",
   "Choose a baud rate": "ボーレートを選択",
   "Connect automatically": "自動的に接続",
+  "Reconnecting": "再接続中",
   "Open": "開く",
   "Error opening serial port '{{- port}}'": "シリアルポート '{{- port}}' を開くのに失敗しました",
   "Connection": "接続",

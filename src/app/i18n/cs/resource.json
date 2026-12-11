@@ -318,6 +318,7 @@
   "Baud rate": "Rychlost",
   "Choose a baud rate": "Zvolte rychlost",
   "Connect automatically": "Automaticky připojit",
+  "Reconnecting": "Opětovné připojování",
   "Open": "Otevřít",
   "Error opening serial port '{{- port}}'": "Chyba při otevírání sériového portu '{{- port}}'",
   "Connection": "Připojení",

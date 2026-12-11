@@ -318,6 +318,7 @@
   "Baud rate": "Verbindingssnelheid",
   "Choose a baud rate": "Kies een verbindingssnelheid",
   "Connect automatically": "Verbind automatisch",
+  "Reconnecting": "Opnieuw verbinden",
   "Open": "Open",
   "Error opening serial port '{{- port}}'": "Fout bij openen seriële poort '{{- port}}'",
   "Connection": "Verbinding",

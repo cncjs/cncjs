@@ -13,7 +13,9 @@ const pkgApp = require('../src/package.json');
 
 const files = [
   'src/*.js',
-  'src/server/**/*.{js,jsx}'
+  'src/server/**/*.{js,jsx}',
+  // Test files are not part of the application; their imports must not become runtime dependencies
+  '!src/server/**/__tests__/**'
 ];
 
 const resolvedImports = findImports(files, {
