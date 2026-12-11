@@ -85,9 +85,6 @@ class GrblController {
           log.warn(`Disconnected from serial port "${this.options.port}":`, err);
         }
 
-        // The port went away on its own (power loss, cable pulled), not via a close request
-        this.portLost = true;
-
         this.close(err => {
           // Remove controller from store
           const port = this.options.port;
@@ -95,7 +92,7 @@ class GrblController {
 
           // Destroy controller
           this.destroy();
-        });
+        }, { lost: true });
       },
       error: (err) => {
         this.ready = false;
@@ -1252,7 +1249,7 @@ class GrblController {
       });
     }
 
-    close(callback) {
+    close(callback, { lost = false } = {}) {
       const { port } = this.options;
 
       // Assertion check
@@ -1271,9 +1268,8 @@ class GrblController {
       this.emit('serialport:close', {
         port: port,
         inuse: false,
-        lost: !!this.portLost
+        lost: lost
       });
-      this.portLost = false;
 
       // Emit a change event to all connected sockets
       if (this.engine.io) {

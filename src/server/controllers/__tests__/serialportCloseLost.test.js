@@ -71,14 +71,4 @@ describe.each([
 
     expect(closeEvents(events)).toEqual([{ port: '/dev/null', inuse: false, lost: true }]);
   });
-
-  test('the lost flag does not carry over to a later requested close', () => {
-    const { controller, events } = setup(ControllerClass);
-
-    controller.portLost = true;
-    controller.close(() => {});
-    controller.close(() => {});
-
-    expect(closeEvents(events).map(({ lost }) => lost)).toEqual([true, false]);
-  });
 });
