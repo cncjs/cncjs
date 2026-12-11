@@ -115,6 +115,8 @@ class GrblController {
 
     queryTimer = null;
 
+    cancelPendingQueries = null;
+
     actionMask = {
       queryParserState: {
         state: false, // wait for a message containing the current G-code parser modal state
@@ -941,6 +943,11 @@ class GrblController {
         }
       }, 500);
 
+      this.cancelPendingQueries = () => {
+        queryActivity.cancel();
+        queryParserState.cancel();
+      };
+
       this.queryTimer = setInterval(() => {
         if (this.isClose()) {
           // Serial port is closed
@@ -1118,6 +1125,11 @@ class GrblController {
       if (this.queryTimer) {
         clearInterval(this.queryTimer);
         this.queryTimer = null;
+      }
+
+      if (this.cancelPendingQueries) {
+        this.cancelPendingQueries();
+        this.cancelPendingQueries = null;
       }
 
       if (this.runner) {
