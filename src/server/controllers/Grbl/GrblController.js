@@ -47,6 +47,7 @@ import {
 } from '../constants';
 import * as builtinCommand from '../utils/builtin-command';
 import { isM0, isM1, isM6, replaceM6 } from '../utils/gcode';
+import ManualWriteTracker from '../utils/manual-writes';
 import { isRealtimeCommand } from '../utils/realtime';
 import { in2mm, mapPositionToUnits, mapValueToUnits } from '../utils/units';
 import GrblRunner from './GrblRunner';
@@ -158,6 +159,10 @@ class GrblController {
 
     // Feeder
     feeder = null;
+
+    // Lines from clients, macros and the feeder that Grbl has not answered yet.
+    // Grbl answers every CR and every LF, an empty line included.
+    manualWrites = new ManualWriteTracker({ lineTerminator: /\r|\n/ });
 
     // Sender
     sender = null;
@@ -357,6 +362,7 @@ class GrblController {
           source: WRITE_SOURCE_FEEDER
         });
 
+        this.manualWrites.noteWrite(line + '\n');
         this.connection.write(line + '\n');
         log.silly(`> ${line}`);
       });
@@ -596,7 +602,9 @@ class GrblController {
       this.runner.on('ok', (res) => {
         if (this.actionMask.queryParserState.reply) {
           if (this.actionMask.replyParserState) {
+            // A client's $G: its reply ends with this ok
             this.actionMask.replyParserState = false;
+            this.manualWrites.noteReply();
             this.emit('serialport:read', res.raw);
           }
           this.actionMask.queryParserState.reply = false;
@@ -627,6 +635,7 @@ class GrblController {
           return;
         }
 
+        this.manualWrites.noteReply();
         this.emit('serialport:read', res.raw);
 
         // Feeder
@@ -637,7 +646,13 @@ class GrblController {
         const code = Number(res.message) || undefined;
         const error = _.find(GRBL_ERRORS, { code: code });
 
-        if (this.workflow.state === WORKFLOW_STATE_RUNNING) {
+        // A program line answers before any manual line written later: while the job runs, and
+        // while it is paused with program lines still unanswered (an error can arrive after Pause)
+        const isRunning = (this.workflow.state === WORKFLOW_STATE_RUNNING);
+        const isPausedWithProgramPending = (this.workflow.state === WORKFLOW_STATE_PAUSED) &&
+          (this.sender.state.received < this.sender.state.sent);
+
+        if (isRunning || isPausedWithProgramPending) {
           const ignoreErrors = config.get('state.controller.exception.ignoreErrors');
           const pauseError = !ignoreErrors;
           const { lines, received } = this.sender.state;
@@ -673,6 +688,7 @@ class GrblController {
           return;
         }
 
+        this.manualWrites.noteReply();
         if (error) {
           // Grbl v1.1
           this.emit('serialport:read', `error:${code} (${error.message})`);
@@ -836,6 +852,9 @@ class GrblController {
 
       this.runner.on('startup', (res) => {
         this.emit('serialport:read', res.raw);
+
+        // The startup message follows a reset, which discards the lines Grbl has not answered
+        this.manualWrites.reset();
 
         if (!this.ready) {
           // The startup message always prints upon startup, after a reset, or at program end.
@@ -1265,6 +1284,9 @@ class GrblController {
 
       // Clear initialized flag
       this.initialized = false;
+
+      // No reply will arrive for lines written to the closed connection
+      this.manualWrites.reset();
 
       this.emit('serialport:close', {
         port: port,
@@ -2008,6 +2030,7 @@ class GrblController {
         ...context,
         source: WRITE_SOURCE_CLIENT
       });
+      this.manualWrites.noteWrite(data);
       this.connection.write(data);
       log.silly(`> ${data}`);
     }

@@ -47,6 +47,8 @@ import {
 } from '../constants';
 import * as builtinCommand from '../utils/builtin-command';
 import { isM0, isM1, isM6, replaceM6 } from '../utils/gcode';
+import ManualWriteTracker from '../utils/manual-writes';
+import { isRealtimeCommand } from '../utils/realtime';
 import { in2mm, mapPositionToUnits, mapValueToUnits } from '../utils/units';
 import SmoothieRunner from './SmoothieRunner';
 import {
@@ -155,6 +157,10 @@ class SmoothieController {
 
     // Feeder
     feeder = null;
+
+    // Lines from clients, macros and the feeder that Smoothie has not answered yet.
+    // Smoothie ends a line at LF; a CRLF ending counts once.
+    manualWrites = new ManualWriteTracker({ lineTerminator: /\r?\n/ });
 
     // Sender
     sender = null;
@@ -332,6 +338,7 @@ class SmoothieController {
           source: WRITE_SOURCE_FEEDER
         });
 
+        this.manualWrites.noteWrite(line + '\n');
         this.connection.write(line + '\n');
         log.silly(`> ${line}`);
       });
@@ -556,7 +563,9 @@ class SmoothieController {
       this.runner.on('ok', (res) => {
         if (this.actionMask.queryParserState.reply) {
           if (this.actionMask.replyParserState) {
+            // A client's $G: its reply ends with this ok
             this.actionMask.replyParserState = false;
+            this.manualWrites.noteReply();
             this.emit('serialport:read', res.raw);
           }
           this.actionMask.queryParserState.reply = false;
@@ -587,6 +596,7 @@ class SmoothieController {
           return;
         }
 
+        this.manualWrites.noteReply();
         this.emit('serialport:read', res.raw);
 
         // Feeder
@@ -594,7 +604,13 @@ class SmoothieController {
       });
 
       this.runner.on('error', (res) => {
-        if (this.workflow.state === WORKFLOW_STATE_RUNNING) {
+        // A program line answers before any manual line written later: while the job runs, and
+        // while it is paused with program lines still unanswered (an error can arrive after Pause)
+        const isRunning = (this.workflow.state === WORKFLOW_STATE_RUNNING);
+        const isPausedWithProgramPending = (this.workflow.state === WORKFLOW_STATE_PAUSED) &&
+          (this.sender.state.received < this.sender.state.sent);
+
+        if (isRunning || isPausedWithProgramPending) {
           const ignoreErrors = config.get('state.controller.exception.ignoreErrors');
           const pauseError = !ignoreErrors;
           const { lines, received } = this.sender.state;
@@ -617,6 +633,7 @@ class SmoothieController {
           return;
         }
 
+        this.manualWrites.noteReply();
         this.emit('serialport:read', res.raw);
 
         // Feeder
@@ -1170,6 +1187,9 @@ class SmoothieController {
       // Stop status query
       this.ready = false;
 
+      // No reply will arrive for lines written to the closed connection
+      this.manualWrites.reset();
+
       this.emit('serialport:close', {
         port: port,
         inuse: false,
@@ -1406,6 +1426,9 @@ class SmoothieController {
           this.feeder.reset();
 
           this.write('\x18'); // ^x
+
+          // The reset discards the lines Smoothie has not answered
+          this.manualWrites.reset();
         },
         // Feed Overrides
         // @param {number} value A percentage value between 10 and 200. A value of zero will reset to 100%.
@@ -1882,6 +1905,10 @@ class SmoothieController {
         ...context,
         source: WRITE_SOURCE_CLIENT
       });
+      // A realtime command (status query, reset) is no line and gets no ok
+      if (!isRealtimeCommand(data, SMOOTHIE_REALTIME_COMMANDS)) {
+        this.manualWrites.noteWrite(data);
+      }
       this.connection.write(data);
       log.silly(`> ${data}`);
     }
