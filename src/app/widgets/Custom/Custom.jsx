@@ -1,6 +1,5 @@
 import get from 'lodash/get';
 import Uri from 'jsuri';
-import pubsub from 'pubsub-js';
 import PropTypes from 'prop-types';
 import React, { PureComponent } from 'react';
 import ReactDOM from 'react-dom';
@@ -23,28 +22,49 @@ const IFRAME_SANDBOX = [
   'allow-scripts'
 ].join(' ');
 
+const SUPPORTED_ACTION_TYPES = new Set(['connect', 'resize', 'widget:setState']);
+
 class Custom extends PureComponent {
     static propTypes = {
       config: PropTypes.object,
       disabled: PropTypes.bool,
+      expanded: PropTypes.bool,
       fullscreen: PropTypes.bool,
       url: PropTypes.string,
       port: PropTypes.string,
-      onChange: PropTypes.func
+      onChange: PropTypes.func,
+      onWidgetAction: PropTypes.func
     };
-
-    pubsubTokens = [];
 
     iframe = null;
 
     observer = null;
 
+    handleWindowMessage = (event) => {
+      if (!event.source || get(this.iframe, 'contentWindow') !== event.source) {
+        return;
+      }
+
+      const { token = '', action } = { ...event.data };
+      if (token !== store.get('session.token')) {
+        log.warn('Received a message with an unauthorized token.');
+        return;
+      }
+
+      const { type, payload } = { ...action };
+      if (SUPPORTED_ACTION_TYPES.has(type)) {
+        this.handleIframeMessage(type, payload);
+      } else {
+        log.warn(`No valid action type (${type}) specified in the message.`);
+      }
+    };
+
     componentDidMount() {
-      this.subscribe();
+      window.addEventListener('message', this.handleWindowMessage, false);
     }
 
     componentWillUnmount() {
-      this.unsubscribe();
+      window.removeEventListener('message', this.handleWindowMessage, false);
     }
 
     componentWillReceiveProps(nextProps) {
@@ -58,35 +78,33 @@ class Custom extends PureComponent {
           controller: controller.type
         });
       }
-      if (!nextProps.disabled && !!nextProps.fullscreen !== !!this.props.fullscreen) {
-        this.postMessage('widget:state', { fullscreen: !!nextProps.fullscreen });
+      if (!nextProps.disabled && (
+        !!nextProps.fullscreen !== !!this.props.fullscreen ||
+        !!nextProps.expanded !== !!this.props.expanded
+      )) {
+        this.postMessage('widget:state', {
+          fullscreen: !!nextProps.fullscreen,
+          expanded: !!nextProps.expanded
+        });
       }
     }
 
-    subscribe() {
-      const tokens = [
-        pubsub.subscribe('message:connect', () => {
-          this.postMessage('change', {
-            port: controller.port,
-            controller: controller.type
-          });
-        }),
-        pubsub.subscribe('message:connect', () => {
-          this.postMessage('widget:state', { fullscreen: !!this.props.fullscreen });
-        }),
-        pubsub.subscribe('message:resize', (type, payload) => {
-          const { scrollHeight } = { ...payload };
-          this.resize({ height: scrollHeight });
-        })
-      ];
-      this.pubsubTokens = this.pubsubTokens.concat(tokens);
-    }
-
-    unsubscribe() {
-      this.pubsubTokens.forEach((token) => {
-        pubsub.unsubscribe(token);
-      });
-      this.pubsubTokens = [];
+    handleIframeMessage(type, payload) {
+      if (type === 'connect') {
+        this.postMessage('change', {
+          port: controller.port,
+          controller: controller.type
+        });
+        this.postMessage('widget:state', {
+          fullscreen: !!this.props.fullscreen,
+          expanded: !!this.props.expanded
+        });
+      } else if (type === 'resize') {
+        const { scrollHeight } = { ...payload };
+        this.resize({ height: scrollHeight });
+      } else {
+        this.props.onWidgetAction(type, payload);
+      }
     }
 
     postMessage(type = '', payload) {

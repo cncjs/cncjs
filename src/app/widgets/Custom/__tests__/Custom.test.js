@@ -6,14 +6,13 @@ jest.mock('app/store', () => ({
 jest.mock('app/lib/ResizeObserver', () => jest.fn());
 jest.mock('app/lib/controller', () => ({ port: '/dev/ttyUSB0', type: 'Grbl' }));
 jest.mock('app/lib/i18n', () => ({ _: text => text }));
-jest.mock('app/lib/log', () => ({ error: jest.fn() }));
+jest.mock('app/lib/log', () => ({ error: jest.fn(), warn: jest.fn() }));
 jest.mock('../index.styl', () => ({
   inactiveContent: 'inactive-content',
   disabledContent: 'disabled-content',
   enableLink: 'enable-link'
 }));
 
-const pubsub = require('pubsub-js');
 const { renderToStaticMarkup } = require('react-dom/server');
 const controller = require('app/lib/controller');
 const Custom = require('../Custom').default;
@@ -21,12 +20,30 @@ const Custom = require('../Custom').default;
 const defaultProps = {
   config: {},
   disabled: false,
+  expanded: true,
   fullscreen: false,
   url: 'http://localhost:8000/widget/',
   port: '/dev/ttyUSB0'
 };
 
 const mounted = [];
+let previousWindow;
+
+beforeEach(() => {
+  previousWindow = global.window;
+  global.window = new EventTarget();
+});
+
+const dispatch = (type, payload, token = 'test-token', source = mounted[0] && mounted[0].iframe && mounted[0].iframe.contentWindow) => {
+  const event = new MessageEvent('message', { data: { token, action: { type, payload } } });
+  Object.defineProperty(event, 'source', { value: source });
+  window.dispatchEvent(event);
+};
+
+const unmount = instance => {
+  instance.componentWillUnmount();
+  mounted.splice(mounted.indexOf(instance), 1);
+};
 
 // Create the component without rendering it and give it a fake iframe window.
 const mount = (props = {}) => {
@@ -55,6 +72,7 @@ afterEach(() => {
   mounted.splice(0).forEach(instance => instance.componentWillUnmount());
   controller.port = '/dev/ttyUSB0';
   controller.type = 'Grbl';
+  global.window = previousWindow;
 });
 
 describe('widget notifications', () => {
@@ -69,7 +87,7 @@ describe('widget notifications', () => {
       version: '1.2.3',
       action: {
         type: 'widget:state',
-        payload: { fullscreen: true }
+        payload: { fullscreen: true, expanded: true }
       }
     }, '*');
   });
@@ -82,6 +100,16 @@ describe('widget notifications', () => {
     updateProps(instance, { fullscreen: true });
 
     expect(fullscreenValues(postMessage)).toEqual([true, false, true]);
+  });
+
+  test('reports expanded changes and combines simultaneous state updates', () => {
+    const { instance, postMessage } = mount();
+    updateProps(instance, { expanded: false });
+    updateProps(instance, { expanded: true, fullscreen: true });
+    expect(actions(postMessage)).toEqual([
+      { type: 'widget:state', payload: { fullscreen: false, expanded: false } },
+      { type: 'widget:state', payload: { fullscreen: true, expanded: true } }
+    ]);
   });
 
   test('still notifies the iframe when the port changes', () => {
@@ -104,7 +132,7 @@ describe('widget notifications', () => {
 
     expect(actions(postMessage)).toEqual(expect.arrayContaining([
       { type: 'change', payload: { port: '/dev/ttyUSB0', controller: 'Grbl' } },
-      { type: 'widget:state', payload: { fullscreen: true } }
+      { type: 'widget:state', payload: { fullscreen: true, expanded: true } }
     ]));
     expect(postMessage).toHaveBeenCalledTimes(2);
   });
@@ -143,117 +171,195 @@ describe('widget notifications', () => {
   });
 });
 
-describe('message:connect handshake', () => {
-  test.each([false, true])('reports fullscreen=%s without emitting a transition', fullscreen => {
+describe('iframe messages', () => {
+  test.each([false, true])('connect reports fullscreen=%s', fullscreen => {
     const { postMessage } = mount({ fullscreen });
-
-    pubsub.publishSync('message:connect');
-
-    expect(actions(postMessage)).toEqual(expect.arrayContaining([
+    dispatch('connect');
+    expect(actions(postMessage)).toEqual([
       { type: 'change', payload: { port: '/dev/ttyUSB0', controller: 'Grbl' } },
-      { type: 'widget:state', payload: { fullscreen } }
-    ]));
-    expect(postMessage).toHaveBeenCalledTimes(2);
+      { type: 'widget:state', payload: { fullscreen, expanded: true } }
+    ]);
   });
 
-  test('reports the full screen state as of the handshake, not as of mount', () => {
+  test('connect reports the current expanded state', () => {
+    const { postMessage } = mount({ expanded: false });
+    dispatch('connect');
+    expect(actions(postMessage)).toEqual([
+      { type: 'change', payload: { port: '/dev/ttyUSB0', controller: 'Grbl' } },
+      { type: 'widget:state', payload: { fullscreen: false, expanded: false } }
+    ]);
+  });
+
+  test('reconnect repeats independent snapshots', () => {
+    const { postMessage } = mount({ fullscreen: true });
+    dispatch('connect');
+    dispatch('connect');
+    expect(actions(postMessage)).toEqual([
+      { type: 'change', payload: { port: '/dev/ttyUSB0', controller: 'Grbl' } },
+      { type: 'widget:state', payload: { fullscreen: true, expanded: true } },
+      { type: 'change', payload: { port: '/dev/ttyUSB0', controller: 'Grbl' } },
+      { type: 'widget:state', payload: { fullscreen: true, expanded: true } }
+    ]);
+  });
+
+  test('connect uses the state when the message is received', () => {
     const { instance, postMessage } = mount();
     updateProps(instance, { fullscreen: true });
     postMessage.mockClear();
-
-    pubsub.publishSync('message:connect');
-
-    expect(fullscreenValues(postMessage)).toEqual([true]);
-  });
-
-  test('stops sending after unmount', () => {
-    const { instance, postMessage } = mount();
-    instance.componentWillUnmount();
-    mounted.splice(mounted.indexOf(instance), 1);
-
-    pubsub.publishSync('message:connect');
-
-    expect(postMessage).not.toHaveBeenCalled();
-  });
-
-  test.each([false, true])('reconnect repeats independent snapshots with fullscreen=%s', fullscreen => {
-    const { postMessage } = mount({ fullscreen });
-
-    pubsub.publishSync('message:connect');
-    pubsub.publishSync('message:connect');
-
-    expect(actions(postMessage).filter(action => action.type === 'change')).toEqual([
-      { type: 'change', payload: { port: '/dev/ttyUSB0', controller: 'Grbl' } },
-      { type: 'change', payload: { port: '/dev/ttyUSB0', controller: 'Grbl' } }
-    ]);
-    expect(fullscreenValues(postMessage)).toEqual([fullscreen, fullscreen]);
-    expect(postMessage).toHaveBeenCalledTimes(4);
-  });
-
-  test('connect subscribers deliver independently in either order', () => {
-    const subscribe = jest.spyOn(pubsub, 'subscribe');
-    const { postMessage } = mount({ fullscreen: true });
-    const callbacks = subscribe.mock.calls
-      .filter(([topic]) => topic === 'message:connect')
-      .map(([, callback]) => callback);
-    subscribe.mockRestore();
-
-    callbacks.reverse().forEach(callback => callback());
-
+    controller.port = '/dev/ttyACM0';
+    dispatch('connect');
+    updateProps(instance, { fullscreen: false });
     expect(actions(postMessage)).toEqual([
-      { type: 'widget:state', payload: { fullscreen: true } },
-      { type: 'change', payload: { port: '/dev/ttyUSB0', controller: 'Grbl' } }
+      { type: 'change', payload: { port: '/dev/ttyACM0', controller: 'Grbl' } },
+      { type: 'widget:state', payload: { fullscreen: true, expanded: true } },
+      { type: 'widget:state', payload: { fullscreen: false, expanded: true } }
     ]);
   });
 
-  test.each(['before', 'after'])('queued connect uses current state when transitions happen %s publication', timing => {
-    jest.useFakeTimers();
-    try {
-      const { instance, postMessage } = mount();
-      if (timing === 'before') {
-        updateProps(instance, { fullscreen: true });
-      }
-      pubsub.publish('message:connect');
-      if (timing === 'after') {
-        updateProps(instance, { fullscreen: true });
-      }
-      updateProps(instance, { fullscreen: false });
-      jest.runAllTimers();
+  test('connect and resize affect only the sending widget', () => {
+    const first = mount();
+    const second = mount({ fullscreen: true });
+    first.instance.iframe.style = {};
+    second.instance.iframe.style = {};
+    const firstWindow = first.instance.iframe.contentWindow;
+    const secondWindow = second.instance.iframe.contentWindow;
+    dispatch('connect', undefined, 'test-token', secondWindow);
+    dispatch('resize', { scrollHeight: 200 }, 'test-token', secondWindow);
+    expect(first.postMessage).not.toHaveBeenCalled();
+    expect(first.instance.iframe.style.height).toBeUndefined();
+    expect(fullscreenValues(second.postMessage)).toEqual([true]);
+    expect(second.postMessage).toHaveBeenCalledTimes(2);
+    expect(second.instance.iframe.style.height).toBe('200px');
+    dispatch('connect', undefined, 'test-token', firstWindow);
+    dispatch('resize', { scrollHeight: 250 }, 'test-token', firstWindow);
+    expect(fullscreenValues(first.postMessage)).toEqual([false]);
+    expect(first.postMessage).toHaveBeenCalledTimes(2);
+    expect(first.instance.iframe.style.height).toBe('250px');
+    expect(second.postMessage).toHaveBeenCalledTimes(2);
+    expect(second.instance.iframe.style.height).toBe('200px');
+  });
 
-      expect(fullscreenValues(postMessage)).toEqual([true, false, false]);
-      expect(actions(postMessage).filter(action => action.type === 'change')).toEqual([
-        { type: 'change', payload: { port: '/dev/ttyUSB0', controller: 'Grbl' } }
-      ]);
-      expect(postMessage).toHaveBeenCalledTimes(4);
+  test('forwards state changes only from the authenticated iframe', () => {
+    const first = mount({ onWidgetAction: jest.fn() });
+    const second = mount({ onWidgetAction: jest.fn() });
+    const source = second.instance.iframe.contentWindow;
+    dispatch('widget:setState', { expanded: false }, 'wrong-token', source);
+    dispatch('widget:setState', { expanded: true }, 'test-token', {});
+    expect(first.instance.props.onWidgetAction).not.toHaveBeenCalled();
+    expect(second.instance.props.onWidgetAction).not.toHaveBeenCalled();
+    dispatch('widget:setState', { expanded: false, fullscreen: false }, 'test-token', source);
+    expect(first.instance.props.onWidgetAction).not.toHaveBeenCalled();
+    expect(second.instance.props.onWidgetAction).toHaveBeenCalledWith(
+      'widget:setState', { expanded: false, fullscreen: false }
+    );
+  });
+
+  test('ignores messages from an unknown or absent source', () => {
+    const { instance, postMessage } = mount();
+    instance.iframe.style = {};
+    dispatch('connect', undefined, 'test-token', {});
+    dispatch('resize', { scrollHeight: 200 }, 'test-token', null);
+    expect(postMessage).not.toHaveBeenCalled();
+    expect(instance.iframe.style.height).toBeUndefined();
+  });
+
+  test.each([undefined, null, {}, { scrollHeight: 0 }, { scrollHeight: 'invalid' }])(
+    'uses the readable iframe document height for resize payload %p',
+    payload => {
+      const { instance } = mount();
+      instance.iframe.style = {};
+      instance.iframe.contentDocument = { body: { scrollHeight: 315 } };
+      dispatch('resize', payload);
+      expect(instance.iframe.style.height).toBe('315px');
+    }
+  );
+
+  test('retains the existing height when a cross-origin document cannot be read', () => {
+    const { instance } = mount();
+    instance.iframe.style = { height: '120px' };
+    Object.defineProperty(instance.iframe, 'contentDocument', {
+      get: () => {
+        throw new Error('Cross-origin document');
+      }
+    });
+    dispatch('resize', {});
+    expect(instance.iframe.style.height).toBe('120px');
+  });
+
+  test('continues delivering resize when another widget has no iframe', () => {
+    const first = mount();
+    const second = mount();
+    first.instance.iframe = null;
+    second.instance.iframe.style = {};
+    dispatch('resize', { scrollHeight: 200 }, 'test-token', second.instance.iframe.contentWindow);
+    expect(second.instance.iframe.style.height).toBe('200px');
+  });
+
+  test('resizes when the iframe document observer reports a change', () => {
+    const ResizeObserver = require('app/lib/ResizeObserver');
+    const findDOMNode = jest.spyOn(require('react-dom'), 'findDOMNode');
+    const { instance } = mount();
+    const body = { scrollHeight: 375 };
+    const iframe = {
+      style: {},
+      contentDocument: { body },
+      addEventListener: jest.fn()
+    };
+    const observer = { observe: jest.fn(), disconnect: jest.fn() };
+    let onResize;
+    ResizeObserver.mockImplementation(callback => {
+      onResize = callback;
+      return observer;
+    });
+    findDOMNode.mockReturnValue(iframe);
+    try {
+      const ref = instance.render().ref;
+      ref({});
+      iframe.addEventListener.mock.calls.find(([type]) => type === 'load')[1]();
+      expect(observer.observe).toHaveBeenCalledWith(body);
+      onResize();
+      expect(iframe.style.height).toBe('375px');
+      ref(null);
+      expect(observer.disconnect).toHaveBeenCalledTimes(1);
     } finally {
-      jest.useRealTimers();
+      findDOMNode.mockRestore();
+      ResizeObserver.mockReset();
     }
   });
 
-  test('keeps each widget state separate across transitions and broadcast reconnect', () => {
-    const first = mount();
-    const second = mount({ fullscreen: true });
-
-    updateProps(first.instance, { fullscreen: true });
-    expect(fullscreenValues(first.postMessage)).toEqual([true]);
-    expect(second.postMessage).not.toHaveBeenCalled();
-    pubsub.publishSync('message:connect');
-    updateProps(second.instance, { fullscreen: false });
-
-    expect(fullscreenValues(first.postMessage)).toEqual([true, true]);
-    expect(fullscreenValues(second.postMessage)).toEqual([true, false]);
-    expect(actions(first.postMessage).concat(actions(second.postMessage))
-      .some(action => action.type === 'widget:fullscreenchange')).toBe(false);
-  });
-
-  test('retains the resize subscription alongside the two connect subscribers', () => {
+  test('ignores invalid tokens and unknown types', () => {
     const { instance, postMessage } = mount();
     instance.iframe.style = {};
-
-    pubsub.publishSync('message:resize', { scrollHeight: 200 });
-
-    expect(instance.iframe.style.height).toBe('200px');
+    dispatch('connect', undefined, 'wrong-token');
+    dispatch('resize', { scrollHeight: 200 }, 'wrong-token');
+    dispatch('unknown', { scrollHeight: 200 });
     expect(postMessage).not.toHaveBeenCalled();
+    expect(instance.iframe.style.height).toBeUndefined();
+    expect(require('app/lib/log').warn).toHaveBeenCalledWith('Received a message with an unauthorized token.');
+  });
+
+  test('does not handle messages after the sending widget unmounts', () => {
+    const first = mount();
+    const second = mount();
+    const source = first.instance.iframe.contentWindow;
+    unmount(first.instance);
+    dispatch('connect', undefined, 'test-token', source);
+    expect(first.postMessage).not.toHaveBeenCalled();
+    expect(second.postMessage).not.toHaveBeenCalled();
+  });
+
+  test('does not retain messages while no widget is mounted', () => {
+    const first = mount();
+    unmount(first.instance);
+    dispatch('connect');
+    const second = mount();
+    expect(first.postMessage).not.toHaveBeenCalled();
+    expect(second.postMessage).not.toHaveBeenCalled();
+    dispatch('connect', undefined, 'test-token', second.instance.iframe.contentWindow);
+    expect(actions(second.postMessage)).toEqual([
+      { type: 'change', payload: { port: '/dev/ttyUSB0', controller: 'Grbl' } },
+      { type: 'widget:state', payload: { fullscreen: false, expanded: true } }
+    ]);
   });
 });
 

@@ -74,6 +74,39 @@ describe('fullscreen', () => {
   });
 });
 
+describe('iframe widget actions', () => {
+  test('applies partial state updates and preserves fullscreen invariants', () => {
+    const widget = new CustomWidget(props);
+    widget.setState = update => {
+      const changes = typeof update === 'function' ? update(widget.state, widget.props) : update;
+      if (changes) {
+        widget.state = { ...widget.state, ...changes };
+      }
+    };
+    const onWidgetAction = findElement(widget.render(), 'CustomContent').props.onWidgetAction;
+
+    onWidgetAction('widget:setState', { expanded: false });
+    onWidgetAction('widget:setState', { expanded: false });
+    expect(widget.state.minimized).toBe(true);
+    onWidgetAction('widget:setState', { expanded: true });
+    expect(widget.state.minimized).toBe(false);
+    onWidgetAction('widget:setState', { expanded: false, fullscreen: true });
+    expect(widget.state).toMatchObject({ minimized: false, isFullscreen: true });
+    onWidgetAction('widget:setState', { expanded: false });
+    expect(widget.state).toMatchObject({ minimized: false, isFullscreen: true });
+    widget.collapse();
+    onWidgetAction('widget:setState', { expanded: false });
+    expect(widget.state).toMatchObject({ minimized: true, isFullscreen: true });
+    onWidgetAction('widget:setState', { fullscreen: true });
+    expect(widget.state).toMatchObject({ minimized: false, isFullscreen: true });
+    onWidgetAction('widget:setState', { fullscreen: false, expanded: false });
+    expect(widget.state).toMatchObject({ minimized: true, isFullscreen: false });
+    onWidgetAction('widget:setState', { expanded: 'true', fullscreen: null });
+    onWidgetAction('widget:setState', null);
+    expect(widget.state).toMatchObject({ minimized: true, isFullscreen: false });
+  });
+});
+
 describe('enable from the disabled notice', () => {
   test('onChange from the content updates the widget state', () => {
     const widget = new CustomWidget(props);
