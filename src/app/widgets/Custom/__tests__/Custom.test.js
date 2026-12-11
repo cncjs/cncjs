@@ -7,7 +7,12 @@ jest.mock('app/lib/ResizeObserver', () => jest.fn());
 jest.mock('app/lib/controller', () => ({ port: '/dev/ttyUSB0', type: 'Grbl' }));
 jest.mock('app/lib/i18n', () => ({ _: text => text }));
 jest.mock('app/lib/log', () => ({ error: jest.fn() }));
-jest.mock('../index.styl', () => ({ inactiveContent: 'inactive-content' }));
+jest.mock('../index.styl', () => ({
+  inactiveContent: 'inactive-content',
+  disabledContent: 'disabled-content',
+  disabledMessage: 'disabled-message',
+  enableButton: 'enable-button'
+}));
 
 const pubsub = require('pubsub-js');
 const { renderToStaticMarkup } = require('react-dom/server');
@@ -268,5 +273,75 @@ describe('iframe sandbox', () => {
     ].join(' ');
 
     expect(markup).toContain(`sandbox="${sandbox}"`);
+  });
+});
+
+describe('disabled widget', () => {
+  // Find the first element in a render() tree that matches a test
+  const findElement = (element, match) => {
+    if (!element || typeof element !== 'object') {
+      return null;
+    }
+    if (Array.isArray(element)) {
+      for (const child of element) {
+        const found = findElement(child, match);
+        if (found) {
+          return found;
+        }
+      }
+      return null;
+    }
+    if (match(element)) {
+      return element;
+    }
+    return findElement(element.props && element.props.children, match);
+  };
+  const isButton = element => element.type === 'button';
+
+  test('shows the disabled message with an Enable widget button', () => {
+    const instance = new Custom({ ...defaultProps, disabled: true });
+
+    const markup = renderToStaticMarkup(instance.render());
+
+    expect(markup).toContain('The widget is currently disabled');
+    expect(markup).toContain('Enable widget');
+    expect(markup).not.toContain('<iframe');
+  });
+
+  test('the button uses the themed default button style', () => {
+    const instance = new Custom({ ...defaultProps, disabled: true });
+
+    const button = findElement(instance.render(), isButton);
+
+    expect(button.props.type).toBe('button');
+    expect(button.props.className.split(' ')).toEqual(expect.arrayContaining(['btn', 'btn-default', 'enable-button']));
+  });
+
+  test('the button asks the widget to enable itself', () => {
+    const onChange = jest.fn();
+    const instance = new Custom({ ...defaultProps, disabled: true, onChange });
+
+    findElement(instance.render(), isButton).props.onClick();
+
+    expect(onChange).toHaveBeenCalledTimes(1);
+    expect(onChange).toHaveBeenCalledWith('disabled', false);
+  });
+
+  test('a widget without a URL shows only the URL message, with no button', () => {
+    const instance = new Custom({ ...defaultProps, disabled: true, url: '' });
+
+    const markup = renderToStaticMarkup(instance.render());
+
+    expect(markup).toContain('URL not configured');
+    expect(markup).not.toContain('Enable widget');
+  });
+
+  test('an enabled widget shows the iframe and no button', () => {
+    const instance = new Custom(defaultProps);
+
+    const markup = renderToStaticMarkup(instance.render());
+
+    expect(markup).toContain('<iframe');
+    expect(markup).not.toContain('Enable widget');
   });
 });

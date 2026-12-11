@@ -1,3 +1,4 @@
+import cx from 'classnames';
 import get from 'lodash/get';
 import Uri from 'jsuri';
 import pubsub from 'pubsub-js';
@@ -29,7 +30,8 @@ class Custom extends PureComponent {
       disabled: PropTypes.bool,
       fullscreen: PropTypes.bool,
       url: PropTypes.string,
-      port: PropTypes.string
+      port: PropTypes.string,
+      onChange: PropTypes.func
     };
 
     pubsubTokens = [];
@@ -170,8 +172,17 @@ class Custom extends PureComponent {
 
       if (disabled) {
         return (
-          <div className={styles.inactiveContent}>
-            {i18n._('The widget is currently disabled')}
+          <div className={styles.disabledContent}>
+            <div className={styles.disabledMessage}>
+              {i18n._('The widget is currently disabled')}
+            </div>
+            <button
+              type="button"
+              className={cx('btn', 'btn-default', styles.enableButton)}
+              onClick={() => this.props.onChange('disabled', false)}
+            >
+              {i18n._('Enable widget')}
+            </button>
           </div>
         );
       }

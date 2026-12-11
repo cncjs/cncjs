@@ -73,3 +73,20 @@ describe('fullscreen', () => {
     expect(findElement(widget.render(), 'CustomContent').props.fullscreen).toBe(false);
   });
 });
+
+describe('enable from the disabled notice', () => {
+  test('onChange from the content updates the widget state', () => {
+    const widget = new CustomWidget(props);
+    widget.setState = update => {
+      const changes = typeof update === 'function' ? update(widget.state, widget.props) : update;
+      widget.state = { ...widget.state, ...changes };
+    };
+    widget.state = { ...widget.state, disabled: true, minimized: false };
+
+    findElement(widget.render(), 'CustomContent').props.onChange('disabled', false);
+
+    expect(widget.state.disabled).toBe(false);
+    expect(widget.state.minimized).toBe(false);
+    expect(findElement(widget.render(), 'CustomContent').props.disabled).toBe(false);
+  });
+});

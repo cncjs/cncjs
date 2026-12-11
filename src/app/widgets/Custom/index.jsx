@@ -304,6 +304,9 @@ class CustomWidget extends PureComponent {
               fullscreen={isFullscreen}
               url={state.url}
               port={state.port}
+              onChange={(name, value) => {
+                this.setState({ [name]: value });
+              }}
             />
           </Widget.Content>
         </Widget>

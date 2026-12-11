@@ -12,4 +12,24 @@
         color: var(--color-text-alt);
         opacity: .65;
     }
+
+    // The disabled notice and its Enable button share a row: the message on the left, the button
+    // on the right. In a column too narrow for both, the button wraps onto its own line, still on the right.
+    // The spacing uses margins instead of `gap`, which stylint does not recognize.
+    .disabled-content {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        padding: 6px 10px;
+    }
+
+    .disabled-message {
+        margin: 4px 16px 4px 0;
+        color: var(--color-text-alt);
+        opacity: .65;
+    }
+
+    .enable-button {
+        margin: 4px 0 4px auto;
+    }
 }

@@ -85,3 +85,19 @@ test('preserves legacy Console backgrounds on load and persists the named colors
   expect(widgets.console).not.toHaveProperty('terminalCursorColor');
   expect(widgets['console:copy']).not.toHaveProperty('terminalCursorColor');
 });
+
+test('starts the Custom widget enabled when no setting was saved', async () => {
+  const store = await loadStore();
+
+  expect(store.get('widgets.custom.disabled')).toBe(false);
+});
+
+test('keeps a saved disabled setting for the Custom widget', async () => {
+  localStorage.getItem.mockReturnValue(JSON.stringify({
+    state: { widgets: { custom: { disabled: true } } }
+  }));
+
+  const store = await loadStore();
+
+  expect(store.get('widgets.custom.disabled')).toBe(true);
+});
