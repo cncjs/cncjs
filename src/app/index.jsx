@@ -2,7 +2,6 @@
 import chainedFunction from 'chained-function';
 import GoogleAnalytics4 from 'react-ga4';
 import moment from 'moment';
-import pubsub from 'pubsub-js';
 import qs from 'qs';
 import React from 'react';
 import ReactDOM from 'react-dom';
@@ -136,28 +135,6 @@ series([
   })(),
 ]).then(async () => {
   log.info(`${settings.productName} ${settings.version}`);
-
-  // Cross-origin communication
-  window.addEventListener('message', (event) => {
-    // TODO: event.origin
-
-    const { token = '', action } = { ...event.data };
-
-    // Token authentication
-    if (token !== store.get('session.token')) {
-      log.warn(`Received a message with an unauthorized token (${token}).`);
-      return;
-    }
-
-    const { type, payload } = { ...action };
-    if (type === 'connect') {
-      pubsub.publish('message:connect', payload);
-    } else if (type === 'resize') {
-      pubsub.publish('message:resize', payload);
-    } else {
-      log.warn(`No valid action type (${type}) specified in the message.`);
-    }
-  }, false);
 
   { // Prevent browser from loading a drag-and-dropped file
     // @see http://stackoverflow.com/questions/6756583/prevent-browser-from-loading-a-drag-and-dropped-file

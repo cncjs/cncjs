@@ -75,6 +75,23 @@ class CustomWidget extends PureComponent {
       }
     };
 
+    handleWidgetAction = (type, payload) => {
+      const { expanded, fullscreen } = { ...payload };
+      if (typeof expanded !== 'boolean' && typeof fullscreen !== 'boolean') {
+        return;
+      }
+      this.setState(state => {
+        const isFullscreen = typeof fullscreen === 'boolean' ? fullscreen : state.isFullscreen;
+        let minimized = state.minimized;
+        if (fullscreen === true || expanded === true) {
+          minimized = false;
+        } else if (expanded === false && !isFullscreen) {
+          minimized = true;
+        }
+        return { isFullscreen, minimized };
+      });
+    };
+
     controllerEvents = {
       'serialport:open': (options) => {
         const { port } = options;
@@ -301,9 +318,14 @@ class CustomWidget extends PureComponent {
               }}
               config={config}
               disabled={state.disabled}
+              expanded={!minimized}
               fullscreen={isFullscreen}
               url={state.url}
               port={state.port}
+              onWidgetAction={this.handleWidgetAction}
+              onChange={(name, value) => {
+                this.setState({ [name]: value });
+              }}
             />
           </Widget.Content>
         </Widget>

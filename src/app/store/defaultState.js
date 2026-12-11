@@ -94,7 +94,7 @@ const defaultState = {
       minimized: false
     },
     custom: {
-      disabled: true,
+      disabled: false,
       minimized: false,
       title: '',
       url: ''
