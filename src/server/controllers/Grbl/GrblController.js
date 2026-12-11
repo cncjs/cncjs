@@ -47,6 +47,7 @@ import {
 } from '../constants';
 import * as builtinCommand from '../utils/builtin-command';
 import { isM0, isM1, isM6, replaceM6 } from '../utils/gcode';
+import { isRealtimeCommand } from '../utils/realtime';
 import { in2mm, mapPositionToUnits, mapValueToUnits } from '../utils/units';
 import GrblRunner from './GrblRunner';
 import {
@@ -1983,6 +1984,22 @@ class GrblController {
         return;
       }
 
+      // A realtime command goes out as exactly one byte, without a line ending: written as a string,
+      // an extended ASCII character would be UTF-8 encoded into two bytes ('\x91' becomes C2 91)
+      if (isRealtimeCommand(data, GRBL_REALTIME_COMMANDS)) {
+        const realtimeCommand = data.charAt(0); // without the client's line ending
+
+        this.actionMask.replyStatusReport = (realtimeCommand === '?') || this.actionMask.replyStatusReport;
+
+        this.emit('serialport:write', realtimeCommand, {
+          ...context,
+          source: WRITE_SOURCE_CLIENT
+        });
+        this.connection.writeBytes([realtimeCommand.charCodeAt(0)]);
+        log.silly(`> ${JSON.stringify(realtimeCommand)}`);
+        return;
+      }
+
       const cmd = data.trim();
       this.actionMask.replyStatusReport = (cmd === '?') || this.actionMask.replyStatusReport;
       this.actionMask.replyParserState = (cmd === '$G') || this.actionMask.replyParserState;
@@ -1997,11 +2014,8 @@ class GrblController {
 
     writeln(data, context) {
       // https://github.com/gnea/grbl/blob/master/doc/markdown/commands.md#grbl-v11-realtime-commands
-      const isASCIIRealtimeCommand = _.includes(GRBL_REALTIME_COMMANDS, data);
-      const isExtendedASCIIRealtimeCommand = String(data).match(/[\x80-\xff]/);
-      const isRealtimeCommand = isASCIIRealtimeCommand || isExtendedASCIIRealtimeCommand;
-
-      if (isRealtimeCommand) {
+      // A realtime command takes no line ending; write() sends it as a single byte
+      if (isRealtimeCommand(data, GRBL_REALTIME_COMMANDS)) {
         this.write(data, context);
       } else {
         this.write(data + '\n', context);
