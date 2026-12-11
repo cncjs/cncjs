@@ -103,6 +103,8 @@
   "Click the Continue button to resume execution.": "Trykk Fortsett for å fortsette.",
   "Stop": "Stopp",
   "Continue": "Fortsett",
+  "The connection to {{- port}} was lost. Check the machine before reconnecting.": "Tilkoblingen til {{- port}} ble brutt. Kontroller maskinen før du kobler til igjen.",
+  "Reconnect": "Koble til igjen",
   "Disconnected from the server.": "",
   "Reload": "Last på nytt",
   "Fork Widget": "Fork widget",

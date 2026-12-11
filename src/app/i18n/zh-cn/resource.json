@@ -103,6 +103,8 @@
   "Click the Continue button to resume execution.": "按下继续按钮，将继续执行程序。",
   "Stop": "停止",
   "Continue": "继续",
+  "The connection to {{- port}} was lost. Check the machine before reconnecting.": "与 {{- port}} 的连接已断开。重新连接前请检查机器。",
+  "Reconnect": "重新连接",
   "Disconnected from the server.": "",
   "Reload": "重载",
   "Fork Widget": "复制组件",

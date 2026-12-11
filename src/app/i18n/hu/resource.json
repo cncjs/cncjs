@@ -103,6 +103,8 @@
   "Click the Continue button to resume execution.": "Kattintson a Folytatás gombra a végrehajtás folytatásához.",
   "Stop": "Stop",
   "Continue": "Folytatás",
+  "The connection to {{- port}} was lost. Check the machine before reconnecting.": "A kapcsolat a(z) {{- port}} porttal megszakadt. Az újracsatlakozás előtt ellenőrizze a gépet.",
+  "Reconnect": "Újracsatlakozás",
   "Disconnected from the server.": "",
   "Reload": "Újratöltés",
   "Fork Widget": "Widget kettéválasztása",

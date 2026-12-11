@@ -6,6 +6,7 @@ import uniq from 'lodash/uniq';
 import includes from 'lodash/includes';
 import map from 'lodash/map';
 import PropTypes from 'prop-types';
+import pubsub from 'pubsub-js';
 import React, { PureComponent } from 'react';
 import Space from 'app/components/Space';
 import Widget from 'app/components/Widget';
@@ -326,6 +327,7 @@ class ConnectionWidget extends PureComponent {
 
     componentDidMount() {
       this.addControllerEvents();
+      this.subscribe();
       if (controller.connected) {
         this.refreshPorts();
       } else {
@@ -334,6 +336,7 @@ class ConnectionWidget extends PureComponent {
     }
 
     componentWillUnmount() {
+      this.unsubscribe();
       this._pendingRequest = null;
       clearTimeout(this._loadingTimer);
       this.removeControllerEvents();
@@ -453,15 +456,34 @@ class ConnectionWidget extends PureComponent {
       controller.listPorts();
     }
 
-    openPort(port, options) {
+    pubsubTokens = [];
+
+    subscribe() {
+      const tokens = [
+        // Published by the workspace's lost serial port banner
+        pubsub.subscribe('connection:open', (msg, { port, callback }) => {
+          const { baudrate } = this.state;
+          this.openPort(port, { baudrate: baudrate }, callback);
+        })
+      ];
+      this.pubsubTokens = this.pubsubTokens.concat(tokens);
+    }
+
+    unsubscribe() {
+      this.pubsubTokens.forEach((token) => {
+        pubsub.unsubscribe(token);
+      });
+      this.pubsubTokens = [];
+    }
+
+    openPort(port, options, callback) {
       // Do not queue Open while Socket.IO is offline or another widget request is pending.
-      if (!controller.connected) {
-        return;
-      }
-      if (controller.connectionStatus === CONNECTION_STATUS_RESTORING) {
-        return;
-      }
-      if (this._pendingRequest) {
+      if (!controller.connected || controller.connectionStatus === CONNECTION_STATUS_RESTORING || this._pendingRequest) {
+        if (callback) {
+          const error = new Error('Open request was not started');
+          error.code = 'PORT_OPEN_BLOCKED';
+          callback(error);
+        }
         return;
       }
       const { baudrate } = { ...options };
@@ -486,15 +508,14 @@ class ConnectionWidget extends PureComponent {
         }
         this._pendingRequest = null;
         if (err) {
-          this.setState(state => ({
-            alertMessage: i18n._('Error opening serial port \'{{- port}}\'', { port: port }),
-            connecting: false
-          }));
+          const alertMessage = i18n._('Error opening serial port \'{{- port}}\'', { port: port });
+          this.setState({ alertMessage, connecting: false });
 
           log.error(err);
         } else {
           this.setState({ connecting: false });
         }
+        callback?.(err || null);
       });
     }
 

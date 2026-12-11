@@ -3,11 +3,13 @@
 $server-connection-banner-height = 48px;
 
 .workspace {
-    &.server-disconnected {
+    &.server-disconnected,
+    &.serial-port-lost {
         --workspace-fullscreen-top: ($navbar-height + $server-connection-banner-height); // @stylint ignore
     }
 
-    .server-connection-banner {
+    .server-connection-banner,
+    .serial-port-lost-banner {
         position: sticky;
         top: $navbar-height;
         z-index: 101;
@@ -23,6 +25,26 @@ $server-connection-banner-height = 48px;
 
         > span {
             margin-right: 12px;
+        }
+
+        .banner-actions {
+            display: flex;
+            flex-shrink: 0;
+            align-items: center;
+            margin-right: 0;
+
+            :global(.close) {
+                margin-left: 12px;
+                color: inherit;
+                text-shadow: none;
+                opacity: .7;
+
+                &:hover,
+                &:focus {
+                    color: inherit;
+                    opacity: 1;
+                }
+            }
         }
     }
 

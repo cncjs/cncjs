@@ -91,7 +91,7 @@ class MarlinController {
 
           // Destroy controller
           this.destroy();
-        });
+        }, { lost: true });
       },
       error: (err) => {
         this.ready = false;
@@ -1248,7 +1248,7 @@ class MarlinController {
       });
     }
 
-    close(callback) {
+    close(callback, { lost = false } = {}) {
       const { port } = this.options;
 
       // Assertion check
@@ -1263,7 +1263,8 @@ class MarlinController {
 
       this.emit('serialport:close', {
         port: port,
-        inuse: false
+        inuse: false,
+        lost: lost
       });
 
       // Emit a change event to all connected sockets

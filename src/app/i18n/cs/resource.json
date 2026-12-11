@@ -103,6 +103,8 @@
   "Click the Continue button to resume execution.": "Klikněte na tlačítko Pokračovat, aby se obnovil běh programu.",
   "Stop": "Stop",
   "Continue": "Pokračovat",
+  "The connection to {{- port}} was lost. Check the machine before reconnecting.": "Připojení k {{- port}} bylo ztraceno. Před opětovným připojením zkontrolujte stroj.",
+  "Reconnect": "Znovu připojit",
   "Disconnected from the server.": "",
   "Reload": "Obnovit",
   "Fork Widget": "Vytvořit kopii widgetu",

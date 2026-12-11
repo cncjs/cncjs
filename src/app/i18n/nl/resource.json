@@ -103,6 +103,8 @@
   "Click the Continue button to resume execution.": "Klik de ga verder knop om verder te gaan met de uitvoering van het programma.",
   "Stop": "Stop",
   "Continue": "Ga Verder",
+  "The connection to {{- port}} was lost. Check the machine before reconnecting.": "De verbinding met {{- port}} is verbroken. Controleer de machine voordat je opnieuw verbindt.",
+  "Reconnect": "Opnieuw verbinden",
   "Disconnected from the server.": "",
   "Reload": "Herlaad",
   "Fork Widget": "Widget Binnenhalen",
