@@ -521,3 +521,42 @@ describe('TinyG start hook', () => {
     expect(controller.workflow.state).toBe('running');
   });
 });
+
+describe('Grbl parser state polling', () => {
+  beforeEach(() => {
+    jest.useFakeTimers();
+  });
+
+  afterEach(() => {
+    // Destroy the controllers while their timers are still the fake ones
+    while (activeControllers.length > 0) {
+      activeControllers.pop().destroy();
+    }
+    jest.useRealTimers();
+  });
+
+  test('no $G is written while a job owns the stream; polling resumes once the stream is free', () => {
+    jest.spyOn(config, 'get').mockImplementation((key, defaultValue) => ((key === 'events') ? [] : defaultValue));
+    // The query timer runs on the fake clock
+    const { controller, writes } = createController(GrblController);
+    activeControllers.push(controller);
+    controller.ready = true;
+    controller.initialized = true;
+    controller.command('gcode:load', 'a.gcode', 'G0 X1');
+    controller.command('gcode:start');
+    const unanswered = controller.sender.state.sent - controller.sender.state.received;
+
+    jest.advanceTimersByTime(3000);
+    expect(written(writes)).not.toContain('$G\n');
+
+    controller.command('gcode:stop');
+    for (let i = 0; i < unanswered; ++i) {
+      controller.runner.parse('ok');
+    }
+    controller.runner.parse(GRBL_IDLE);
+    expect(phaseOf(controller)).toBe(JOB_STREAM_FREE);
+
+    jest.advanceTimersByTime(1000);
+    expect(written(writes)).toContain('$G\n');
+  });
+});

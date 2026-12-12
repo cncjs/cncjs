@@ -531,7 +531,7 @@ describe('GrblController', () => {
       expect(controller.sender.state.hold).toBe(true);
     });
 
-    test('gcode:resume writes cycle start and streams the next line', () => {
+    test('gcode:resume writes cycle start; the next line waits until a reply frees receive buffer space', () => {
       const { controller, writes } = setup();
 
       controller.command('gcode:load', 'test.gcode', LONG_PROGRAM);
@@ -539,14 +539,40 @@ describe('GrblController', () => {
       controller.command('gcode:pause');
       controller.command('gcode:resume');
 
+      // Resume is no reply: the receive buffer is as full as before and no program line is written
       expect(writes.map(write => write.data)).toEqual([
         ...Array.from({ length: 17 }, () => 'G0 X10\n'),
         '!',
         '~',
-        'G0 X10\n',
       ]);
       expect(controller.workflow.state).toBe(WORKFLOW_STATE_RUNNING);
       expect(controller.sender.state.hold).toBe(false);
+      expect(controller.sender.state.received).toBe(0);
+      expect(controller.sender.sp.queue).toHaveLength(17);
+
+      // The oldest line's ok frees its bytes once, and the next line fits
+      controller.runner.parse('ok');
+      expect(controller.sender.state.received).toBe(1);
+      expect(writes.map(write => write.data).slice(19)).toEqual(['G0 X10\n']);
+      expect(controller.sender.sp.queue).toHaveLength(17);
+    });
+
+    test('an error after Resume frees the oldest line\'s bytes once and keeps the program-error policy', () => {
+      const { controller, writes } = setup();
+
+      controller.command('gcode:load', 'test.gcode', LONG_PROGRAM);
+      controller.command('gcode:start');
+      controller.command('gcode:pause');
+      controller.command('gcode:resume');
+      const { dataLength } = controller.sender.sp;
+
+      controller.runner.parse('error:20');
+
+      expect(controller.sender.state.received).toBe(1);
+      expect(controller.sender.sp.dataLength).toBe(dataLength - 'G0 X10\n'.length);
+      // The error pauses the program, so nothing more is written
+      expect(controller.workflow.state).toBe(WORKFLOW_STATE_PAUSED);
+      expect(writes.map(write => write.data).slice(19)).toEqual([]);
     });
 
     test('gcode:stop stops the workflow without writing', () => {

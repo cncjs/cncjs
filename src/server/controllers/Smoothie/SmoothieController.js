@@ -893,6 +893,14 @@ class SmoothieController {
           return;
         }
 
+        // No $G while a job owns the stream: it takes receive buffer space the Sender counts on, and
+        // a missed poll is not made up for; the next one after the job releases the stream asks
+        // again. A $G sent just before Start is answered before the first program line, and its
+        // 3 bytes fit in the 8 bytes the Sender leaves free in the receive buffer.
+        if (!this.jobStreamReservation.isFree()) {
+          return;
+        }
+
         const now = new Date().getTime();
 
         // Do not force query parser state ($G) when running a G-code program,

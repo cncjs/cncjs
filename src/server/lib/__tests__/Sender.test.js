@@ -230,4 +230,59 @@ describe('Sender', () => {
       });
     });
   });
+
+  describe('character-counting receive buffer accounting', () => {
+    // Each line takes 7 bytes with its newline; a buffer of 20 bytes holds two
+    const setup = (options = {}) => {
+      const sender = new Sender(SP_TYPE_CHAR_COUNTING, { bufferSize: 20, ...options });
+      const lines = [];
+      sender.on('data', (line) => lines.push(line));
+      return { sender, lines };
+    };
+
+    test('next() sends only into free space; without a reply it sends nothing more', () => {
+      const { sender, lines } = setup();
+      sender.load('test', 'G0 X10\nG0 X20\nG0 X30\nG0 X40');
+
+      sender.next();
+      expect(lines).toEqual(['G0 X10\n', 'G0 X20\n']);
+      expect(sender.sp.dataLength).toBe(14);
+
+      // e.g. Resume: no reply has arrived, so no space was freed
+      sender.next();
+      expect(lines).toHaveLength(2);
+      expect(sender.sp.dataLength).toBe(14);
+      expect(sender.sp.queue).toEqual([7, 7]);
+      expect(sender.state.received).toBe(0);
+    });
+
+    test('ack() frees the oldest line\'s bytes once, and next() fills that space', () => {
+      const { sender, lines } = setup();
+      sender.load('test', 'G0 X10\nG0 X20\nG0 X30\nG0 X40');
+      sender.next();
+
+      expect(sender.ack()).toBe(true);
+      expect(sender.state.received).toBe(1);
+      expect(sender.sp.dataLength).toBe(7);
+      expect(sender.sp.queue).toEqual([7]);
+
+      sender.next();
+      expect(lines).toEqual(['G0 X10\n', 'G0 X20\n', 'G0 X30\n']);
+      expect(sender.sp.queue).toEqual([7, 7]);
+    });
+
+    test('an empty line after filtering takes no space and frees no other line\'s space', () => {
+      const dataFilter = (line) => ((line === 'M0') ? '' : line);
+      const { sender, lines } = setup({ dataFilter });
+      sender.load('test', 'G0 X10\nM0\nG0 X20');
+
+      sender.next();
+
+      expect(lines).toEqual(['G0 X10\n', 'G0 X20\n']);
+      expect(sender.state.sent).toBe(3);
+      expect(sender.state.received).toBe(1);
+      expect(sender.sp.queue).toEqual([7, 7]);
+      expect(sender.sp.dataLength).toBe(14);
+    });
+  });
 });

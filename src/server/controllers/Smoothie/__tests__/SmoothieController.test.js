@@ -310,7 +310,7 @@ describe('SmoothieController', () => {
       expect(written(writes)).toEqual(['G0 X1\n', 'G0 X2\n', 'G4 S0.5\n', 'suspend\n', 'resume\n']);
     });
 
-    test('gcode:resume writes the next line once the buffer has space again', () => {
+    test('gcode:resume writes the next line only once a reply frees buffer space', () => {
       const { controller, writes } = create();
       const program = Array.from({ length: 30 }, () => 'G0 X1').join('\n');
 
@@ -321,6 +321,10 @@ describe('SmoothieController', () => {
       expect(written(writes)[19]).toBe('suspend\n');
       controller.command('gcode:resume');
       expect(written(writes)[20]).toBe('resume\n');
+      // Resume is no reply: the buffer is as full as before
+      expect(written(writes)).toHaveLength(21);
+
+      controller.runner.emit('ok', { raw: 'ok' });
       expect(written(writes)[21]).toBe('G0 X1\n');
       expect(written(writes)).toHaveLength(22);
     });
