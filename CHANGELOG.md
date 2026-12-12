@@ -1,5 +1,22 @@
 # cncjs
 
+## 1.14.3
+
+### Patch Changes
+
+- fde697d: feat(connection): notify the operator when a serial port is lost
+  
+  Show a banner when the serial port closes on its own, for example after a controller power loss or an unplugged cable. The banner asks the operator to check the machine and offers a Reconnect button. CNCjs does not reopen the port on its own.
+- 6956448: feat(connection): reattach to an open serial port after socket reconnect
+  
+  Restore the connection to an open controller after a temporary server connection
+  loss. Show connection status while CNCjs restores the connection, without
+  reopening the port or replaying commands.
+- 9ee03e3: feat(widgets/Custom): add an Enable widget button and start new widgets enabled
+  
+  A disabled Custom widget now shows an Enable widget button next to its notice, which is easier to reach than the header toggle, especially on touch screens. New Custom widgets also start enabled, so the page appears as soon as a URL is set.
+- 76081ee: feat(Grbl): cancel pending queries during teardown
+
 ## 1.14.2
 
 ### Patch Changes
