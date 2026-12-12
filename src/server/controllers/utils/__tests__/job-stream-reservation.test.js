@@ -5,6 +5,7 @@ import JobStreamReservation, {
   JOB_STREAM_AWAITING_DISCARD,
   JOB_STREAM_FREE,
   JOB_STREAM_SETTLING,
+  JOB_STREAM_STARTING,
 } from '../job-stream-reservation';
 
 const setup = () => {
@@ -86,6 +87,43 @@ describe('JobStreamReservation', () => {
     expect(reservation.noteProgramReply()).toBe(true);
     expect(reservation.noteProgramReply()).toBe(false);
     expect(reservation.hasUnansweredProgramLines()).toBe(false);
+  });
+
+  test('a reservation with a start hook waits in starting until it is activated', () => {
+    const { feeder, reservation } = setup();
+
+    reservation.reserve({ withStartHook: true });
+    expect(reservation.getPhase()).toBe(JOB_STREAM_STARTING);
+
+    // The controller lends the Feeder to the start hook; activation locks it again
+    feeder.unlock();
+    expect(reservation.activate()).toBe(true);
+    expect(reservation.getPhase()).toBe(JOB_STREAM_ACTIVE);
+    expect(feeder.isLocked()).toBe(true);
+
+    expect(reservation.activate()).toBe(false);
+  });
+
+  test('a stop during the start hook settles without unanswered program lines and locks the feeder', () => {
+    const { feeder, reservation } = setup();
+    reservation.reserve({ withStartHook: true });
+    feeder.unlock();
+
+    reservation.stop({ unansweredProgramLines: 5 });
+
+    expect(reservation.getPhase()).toBe(JOB_STREAM_SETTLING);
+    expect(reservation.hasUnansweredProgramLines()).toBe(false);
+    expect(feeder.isLocked()).toBe(true);
+  });
+
+  test('release returns the stop hook commands of every stop, once', () => {
+    const { reservation } = setup();
+    reservation.reserve();
+    reservation.stop({ stopHookCommands: ['M5'] });
+    reservation.stop({ held: true, stopHookCommands: ['M9'] });
+
+    expect(reservation.release()).toEqual(['M5', 'M9']);
+    expect(reservation.release()).toEqual([]);
   });
 
   test('release frees the stream and unlocks the feeder', () => {

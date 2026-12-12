@@ -8,6 +8,9 @@
 
 // No job owns the stream
 export const JOB_STREAM_FREE = 'free';
+// Start reserved the stream and the start hook's lines run before the program; the program starts
+// once they are all answered
+export const JOB_STREAM_STARTING = 'starting';
 // Start reserved the stream; the job runs or is paused
 export const JOB_STREAM_ACTIVE = 'active';
 // The job was stopped; its unanswered lines or its moves are still outstanding
@@ -20,6 +23,7 @@ class JobStreamReservation {
   state = {
     phase: JOB_STREAM_FREE,
     unansweredProgramLines: 0,
+    stopHookCommands: [],
   };
 
   /**
@@ -32,7 +36,8 @@ class JobStreamReservation {
 
   /**
    * @brief Returns the reservation phase.
-   * @return JOB_STREAM_FREE, JOB_STREAM_ACTIVE, JOB_STREAM_SETTLING or JOB_STREAM_AWAITING_DISCARD
+   * @return JOB_STREAM_FREE, JOB_STREAM_STARTING, JOB_STREAM_ACTIVE, JOB_STREAM_SETTLING or
+   *   JOB_STREAM_AWAITING_DISCARD
    */
   getPhase() {
     return this.state.phase;
@@ -48,16 +53,19 @@ class JobStreamReservation {
 
   /**
    * @brief Reserves the stream for a job about to start and locks the Feeder.
+   * @param withStartHook - true if the start hook's lines run first; the reservation then starts in
+   *   JOB_STREAM_STARTING and activate() moves it on
    * @return true if the stream was reserved, false if it was reserved already
    */
-  reserve() {
+  reserve({ withStartHook = false } = {}) {
     if (!this.isFree()) {
       return false;
     }
 
     this.state = {
-      phase: JOB_STREAM_ACTIVE,
+      phase: withStartHook ? JOB_STREAM_STARTING : JOB_STREAM_ACTIVE,
       unansweredProgramLines: 0,
+      stopHookCommands: [],
     };
     this.feeder.lock();
 
@@ -65,13 +73,34 @@ class JobStreamReservation {
   }
 
   /**
-   * @brief Marks the job as stopped. The stream stays reserved until the stopped job settles.
+   * @brief Moves a reservation from the start hook to the program and locks the Feeder again.
+   * @return true if the reservation was waiting for its start hook
+   */
+  activate() {
+    if (this.state.phase !== JOB_STREAM_STARTING) {
+      return false;
+    }
+
+    this.state = {
+      ...this.state,
+      phase: JOB_STREAM_ACTIVE,
+    };
+    this.feeder.lock();
+
+    return true;
+  }
+
+  /**
+   * @brief Marks the job as stopped. The stream stays reserved until the stopped job settles, and
+   *   the Feeder stays locked (a tool-change sequence or the start hook may have had it).
    * @param unansweredProgramLines - program lines written but not answered when the job stopped;
    *   only taken when the job was active, a later stop keeps the count it has
    * @param held - true if the firmware holds the job's moves (feed hold) or is being reset, so
    *   only a confirmed discard can end the reservation
+   * @param stopHookCommands - the stop hook's G-code commands, returned by release() once the
+   *   stream is free; added to those of an earlier stop
    */
-  stop({ unansweredProgramLines = 0, held = false } = {}) {
+  stop({ unansweredProgramLines = 0, held = false, stopHookCommands = [] } = {}) {
     const { phase } = this.state;
 
     if (phase === JOB_STREAM_FREE) {
@@ -86,7 +115,9 @@ class JobStreamReservation {
     this.state = {
       phase: isHeld ? JOB_STREAM_AWAITING_DISCARD : JOB_STREAM_SETTLING,
       unansweredProgramLines: Math.max(0, carriedLines),
+      stopHookCommands: [...this.state.stopHookCommands, ...stopHookCommands],
     };
+    this.feeder.lock();
   }
 
   /**
@@ -121,25 +152,35 @@ class JobStreamReservation {
 
   /**
    * @brief Ends the reservation and unlocks the Feeder.
+   * @return the stop hook's G-code commands that waited for the free stream; the caller runs them,
+   *   or drops them when a reset or a closed connection ended the reservation
    */
   release() {
     if (this.isFree()) {
-      return;
+      return [];
     }
+
+    const { stopHookCommands } = this.state;
 
     this.state = {
       phase: JOB_STREAM_FREE,
       unansweredProgramLines: 0,
+      stopHookCommands: [],
     };
     this.feeder.unlock();
+
+    return stopHookCommands;
   }
 
   /**
    * @brief Returns the reservation state for logs and status snapshots.
-   * @return { phase, unansweredProgramLines }
+   * @return { phase, unansweredProgramLines, stopHookCommands }
    */
   toJSON() {
-    return { ...this.state };
+    return {
+      ...this.state,
+      stopHookCommands: [...this.state.stopHookCommands],
+    };
   }
 }
 

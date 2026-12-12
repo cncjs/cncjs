@@ -9,6 +9,7 @@ import {
   JOB_STREAM_AWAITING_DISCARD,
   JOB_STREAM_FREE,
   JOB_STREAM_SETTLING,
+  JOB_STREAM_STARTING,
 } from '../utils/job-stream-reservation';
 import { WRITE_SOURCE_SENDER, WRITE_SOURCE_SERVER } from '../constants';
 import { createController } from './helpers/createController';
@@ -32,8 +33,8 @@ jest.mock('../../lib/logger', () => {
 
 const activeControllers = [];
 
-const setup = (ControllerClass) => {
-  jest.spyOn(config, 'get').mockImplementation((key, defaultValue) => defaultValue);
+const setup = (ControllerClass, { events = [] } = {}) => {
+  jest.spyOn(config, 'get').mockImplementation((key, defaultValue) => ((key === 'events') ? events : defaultValue));
   const { controller, writes } = createController(ControllerClass);
   clearInterval(controller.queryTimer);
   clearInterval(controller.timer?.query);
@@ -313,6 +314,11 @@ describe('TinyG job stream reservation', () => {
     // The program line is still unanswered
     expect(phaseOf(controller)).toBe(JOB_STREAM_SETTLING);
 
+    // The program line's response
+    controller.runner.parse('{"r":{},"f":[1,0,4]}');
+    expect(phaseOf(controller)).toBe(JOB_STREAM_SETTLING);
+
+    // The response to the queue report request that Stop wrote
     controller.runner.parse('{"r":{},"f":[1,0,4]}');
     expect(phaseOf(controller)).toBe(JOB_STREAM_FREE);
   });
@@ -333,5 +339,185 @@ describe('TinyG job stream reservation', () => {
     // After the queue flush the machine has stopped with an empty planner
     controller.runner.parse('{"sr":{"stat":3}}');
     expect(phaseOf(controller)).toBe(JOB_STREAM_FREE);
+  });
+});
+
+const hook = (event, commands) => ({ event, trigger: 'gcode', enabled: true, commands });
+
+describe('Grbl start and stop hooks', () => {
+  const PROGRAM = 'G0 X1\nG0 X2';
+
+  test('the start hook runs before the program, which starts once the hook\'s last line is answered', () => {
+    const { controller, writes } = setup(GrblController, { events: [hook('gcode:start', 'G21\nG90')] });
+    controller.command('gcode:load', 'a.gcode', PROGRAM);
+
+    controller.command('gcode:start');
+    expect(written(writes)).toEqual(['G21\n']);
+    expect(phaseOf(controller)).toBe(JOB_STREAM_STARTING);
+    expect(controller.workflow.state).toBe('idle');
+    // The stream is reserved from Start on, also while the Workflow is still idle
+    expect(controller.checkProgramChange('upload "b.gcode"').reason).toMatch(/its start hook is still running/);
+    expect(controller.checkClientRequest({ type: 'writeln', data: 'M5' }).allowed).toBe(false);
+
+    controller.runner.parse('ok');
+    expect(written(writes)).toEqual(['G21\n', 'G90\n']);
+    expect(controller.workflow.state).toBe('idle');
+
+    controller.runner.parse('ok');
+    expect(written(writes).slice(0, 3)).toEqual(['G21\n', 'G90\n', 'G0 X1\n']);
+    expect(controller.workflow.state).toBe('running');
+    expect(phaseOf(controller)).toBe(JOB_STREAM_ACTIVE);
+    expect(controller.feeder.isLocked()).toBe(true);
+  });
+
+  test('a failing start hook line cancels the start: no further hook line and no program line', () => {
+    const { controller, writes, reads } = setup(GrblController, { events: [hook('gcode:start', 'G99\nG90')] });
+    controller.command('gcode:load', 'a.gcode', PROGRAM);
+    controller.command('gcode:start');
+
+    controller.runner.parse('error:20');
+
+    expect(written(writes)).toEqual(['G99\n']);
+    expect(reads).toContain('Cancelled the program start: a line of the start hook failed.');
+    expect(controller.workflow.state).toBe('idle');
+    expect(phaseOf(controller)).toBe(JOB_STREAM_SETTLING);
+
+    controller.runner.parse(GRBL_IDLE);
+    expect(phaseOf(controller)).toBe(JOB_STREAM_FREE);
+    expect(written(writes)).toEqual(['G99\n']);
+  });
+
+  test('Stop during the start hook cancels the start; the late hook reply does not start the program', () => {
+    const { controller, writes } = setup(GrblController, { events: [hook('gcode:start', 'G21\nG90')] });
+    controller.command('gcode:load', 'a.gcode', PROGRAM);
+    controller.command('gcode:start');
+
+    controller.command('gcode:stop');
+    expect(phaseOf(controller)).toBe(JOB_STREAM_SETTLING);
+
+    controller.runner.parse('ok');
+    controller.runner.parse(GRBL_IDLE);
+
+    expect(written(writes)).toEqual(['G21\n']);
+    expect(controller.workflow.state).toBe('idle');
+    expect(controller.sender.state.sent).toBe(0);
+    expect(phaseOf(controller)).toBe(JOB_STREAM_FREE);
+  });
+
+  test('Reset during the start hook cancels the start', () => {
+    const { controller, writes, reads } = setup(GrblController, { events: [hook('gcode:start', 'G21\nG90')] });
+    controller.command('gcode:load', 'a.gcode', PROGRAM);
+    controller.command('gcode:start');
+
+    controller.command('reset');
+    controller.runner.parse(GRBL_STARTUP);
+
+    expect(written(writes)).toEqual(['G21\n', '\x18']);
+    expect(reads).toContain('Cancelled the program start: the controller is being reset.');
+    expect(controller.workflow.state).toBe('idle');
+    expect(phaseOf(controller)).toBe(JOB_STREAM_FREE);
+  });
+
+  test('the stop hook runs once the stopped job has released the stream', () => {
+    const { controller, writes } = setup(GrblController, { events: [hook('gcode:stop', 'M5')] });
+    controller.command('gcode:load', 'a.gcode', PROGRAM);
+    controller.command('gcode:start');
+    const unanswered = controller.sender.state.sent - controller.sender.state.received;
+
+    controller.command('gcode:stop');
+    expect(written(writes)).not.toContain('M5\n');
+
+    for (let i = 0; i < unanswered; ++i) {
+      controller.runner.parse('ok');
+    }
+    expect(written(writes)).not.toContain('M5\n');
+
+    controller.runner.parse(GRBL_IDLE);
+    expect(phaseOf(controller)).toBe(JOB_STREAM_FREE);
+    expect(written(writes)).toContain('M5\n');
+  });
+
+  test('the stop hook does not run when a reset ended the stopped job', () => {
+    const { controller, writes, reads } = setup(GrblController, { events: [hook('gcode:stop', 'M5')] });
+    controller.command('gcode:load', 'a.gcode', PROGRAM);
+    controller.command('gcode:start');
+    controller.runner.state.status.activeState = 'Hold';
+    controller.state = controller.runner.state;
+
+    controller.command('gcode:stop');
+    controller.command('reset');
+    controller.runner.parse(GRBL_STARTUP);
+
+    expect(written(writes)).not.toContain('M5\n');
+    expect(reads).toContain('Did not run the stop hook: Grbl was reset.');
+  });
+
+  test('without a job, the stop hook runs at once', () => {
+    const { controller, writes } = setup(GrblController, { events: [hook('gcode:stop', 'M5')] });
+
+    controller.command('gcode:stop');
+
+    expect(written(writes)).toEqual(['M5\n']);
+  });
+
+  test('Stop discards a tool-change sequence still queued in the feeder', () => {
+    const { controller } = setup(GrblController);
+    controller.command('gcode:load', 'a.gcode', PROGRAM);
+    controller.command('gcode:start');
+    controller.command('gcode:pause');
+    controller.command('tool:change');
+    expect(controller.feeder.size()).toBeGreaterThan(0);
+
+    controller.command('gcode:stop');
+
+    expect(controller.feeder.size()).toBe(0);
+    expect(controller.feeder.isLocked()).toBe(true);
+  });
+});
+
+describe('Marlin stop hook', () => {
+  test('the stop hook runs after the M400 that confirms the stopped job\'s moves, one line at a time', () => {
+    const { controller, writes } = setup(MarlinController, { events: [hook('gcode:stop', 'M5\nM107')] });
+    controller.command('gcode:load', 'a.gcode', 'G0 X0\nG0 Y2');
+    controller.command('gcode:start');
+    controller.history.writeSource = WRITE_SOURCE_SENDER;
+    controller.history.writeLine = 'G0 X0';
+
+    controller.command('gcode:stop');
+    controller.runner.emit('ok', { raw: 'ok' });
+    expect(written(writes)).toEqual(['G0 X0\n', 'M400\n']);
+
+    controller.history.writeSource = WRITE_SOURCE_SERVER;
+    controller.history.writeLine = 'M400';
+    controller.runner.emit('ok', { raw: 'ok' });
+
+    expect(phaseOf(controller)).toBe(JOB_STREAM_FREE);
+    expect(written(writes)).toEqual(['G0 X0\n', 'M400\n', 'M5\n']);
+  });
+});
+
+describe('TinyG start hook', () => {
+  test('an error in the footer of a start hook line cancels the start before the next hook line', () => {
+    const { controller, writes, reads } = setup(TinyGController, { events: [hook('gcode:start', 'G99\nG90')] });
+    controller.command('gcode:load', 'a.nc', 'G21\nG90');
+    controller.command('gcode:start');
+    expect(written(writes)).toEqual(['G99\n']);
+
+    controller.runner.parse('{"r":{},"f":[1,100,4]}');
+
+    expect(written(writes)).toEqual(['G99\n']);
+    expect(reads).toContain('Cancelled the program start: a line of the start hook failed.');
+    expect(phaseOf(controller)).toBe(JOB_STREAM_SETTLING);
+  });
+
+  test('the program starts after the start hook\'s last response', () => {
+    const { controller, writes } = setup(TinyGController, { events: [hook('gcode:start', 'G20')] });
+    controller.command('gcode:load', 'a.nc', 'G21\nG90');
+    controller.command('gcode:start');
+
+    controller.runner.parse('{"r":{},"f":[1,0,4]}');
+
+    expect(written(writes)).toEqual(['G20\n', 'N1G21\n']);
+    expect(controller.workflow.state).toBe('running');
   });
 });

@@ -4,6 +4,7 @@ import {
   JOB_STREAM_AWAITING_DISCARD,
   JOB_STREAM_FREE,
   JOB_STREAM_SETTLING,
+  JOB_STREAM_STARTING,
 } from './job-stream-reservation';
 import { isRealtimeCommand } from './realtime';
 
@@ -69,6 +70,10 @@ const refuse = (description, why) => ({
  * @return the explanation
  */
 const explainJobState = ({ reservationPhase, workflowState }) => {
+  if (reservationPhase === JOB_STREAM_STARTING) {
+    return 'the program is starting and its start hook is still running. Wait for it, or stop the program.';
+  }
+
   if (reservationPhase === JOB_STREAM_SETTLING) {
     return 'the stopped program is still finishing: its last lines are unanswered or the machine is still moving. Try again when the machine is idle.';
   }
@@ -186,7 +191,8 @@ export const checkClientRequestDuringJob = (request, rules) => {
   }
 
   // After Stop, cycle start would run the stopped job's remaining moves
-  const isStopped = (jobState.reservationPhase !== JOB_STREAM_ACTIVE);
+  const isStopped = (jobState.reservationPhase === JOB_STREAM_SETTLING) ||
+    (jobState.reservationPhase === JOB_STREAM_AWAITING_DISCARD);
   const why = explainJobState(jobState);
 
   if (type === CLIENT_REQUEST_COMMAND) {

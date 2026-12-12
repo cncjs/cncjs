@@ -11,6 +11,7 @@ import {
   JOB_STREAM_AWAITING_DISCARD,
   JOB_STREAM_FREE,
   JOB_STREAM_SETTLING,
+  JOB_STREAM_STARTING,
 } from '../job-stream-reservation';
 
 const jobState = (overrides = {}) => ({
@@ -25,6 +26,7 @@ const jobState = (overrides = {}) => ({
 
 const running = jobState({ reservationPhase: JOB_STREAM_ACTIVE, workflowState: WORKFLOW_STATE_RUNNING });
 const paused = jobState({ reservationPhase: JOB_STREAM_ACTIVE, workflowState: WORKFLOW_STATE_PAUSED });
+const starting = jobState({ reservationPhase: JOB_STREAM_STARTING });
 const settling = jobState({ reservationPhase: JOB_STREAM_SETTLING });
 const awaitingDiscard = jobState({ reservationPhase: JOB_STREAM_AWAITING_DISCARD });
 
@@ -144,6 +146,14 @@ describe('checkClientRequestDuringJob', () => {
     expect(check({ type: 'command', cmd: 'feedhold', args: [] }, state).allowed).toBe(true);
     expect(check({ type: 'command', cmd: 'reset', args: [] }, state).allowed).toBe(true);
     expect(check({ type: 'write', data: '?' }, state).allowed).toBe(true);
+  });
+
+  test('while the start hook runs, lines, a program change and another start are refused; its prompt can be answered', () => {
+    expect(check({ type: 'writeln', data: 'M5' }, starting).reason).toMatch(/its start hook is still running/);
+    expect(check({ type: 'command', cmd: 'gcode:load', args: [] }, starting).reason).toMatch(/its start hook is still running/);
+    expect(check({ type: 'command', cmd: 'gcode:start', args: [] }, starting).allowed).toBe(false);
+    expect(check({ type: 'command', cmd: 'feeder:start', args: [] }, starting).allowed).toBe(true);
+    expect(check({ type: 'command', cmd: 'reset', args: [] }, starting).allowed).toBe(true);
   });
 
   test.each(['gcode:load', 'gcode:unload', 'macro:load', 'watchdir:load'])('refuses %s with the program change reason', (cmd) => {

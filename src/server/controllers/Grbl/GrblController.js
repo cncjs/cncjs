@@ -52,7 +52,11 @@ import {
   checkProgramChangeDuringJob,
 } from '../utils/client-requests';
 import { isM0, isM1, isM6, replaceM6 } from '../utils/gcode';
-import JobStreamReservation, { JOB_STREAM_ACTIVE, JOB_STREAM_SETTLING } from '../utils/job-stream-reservation';
+import JobStreamReservation, {
+  JOB_STREAM_ACTIVE,
+  JOB_STREAM_SETTLING,
+  JOB_STREAM_STARTING,
+} from '../utils/job-stream-reservation';
 import ManualWriteTracker from '../utils/manual-writes';
 import { isRealtimeCommand } from '../utils/realtime';
 import { in2mm, mapPositionToUnits, mapValueToUnits } from '../utils/units';
@@ -363,6 +367,7 @@ class GrblController {
         }
 
         if (this.runner.isAlarm()) {
+          this.cancelJobStart('Cancelled the program start: Grbl is in alarm, so the start hook cannot run.');
           this.feeder.reset();
           log.warn('Stopped sending G-code commands in Alarm mode');
           return;
@@ -383,7 +388,10 @@ class GrblController {
         log.silly(`> ${line}`);
       });
       this.feeder.on('hold', noop);
-      this.feeder.on('unhold', noop);
+      this.feeder.on('unhold', () => {
+        // The start hook may have waited at a %wait or a prompt as its last step
+        this.continueJobStart();
+      });
 
       // The job's reservation of the serial stream, from Start until the stopped job has settled.
       // It locks the Feeder while the job owns the stream.
@@ -673,6 +681,9 @@ class GrblController {
 
         // Feeder
         this.feeder.next();
+
+        // The reply may have answered the start hook's last line
+        this.continueJobStart();
       });
 
       this.runner.on('error', (res) => {
@@ -734,6 +745,11 @@ class GrblController {
         } else {
           // Grbl v0.9
           this.emit('serialport:read', res.raw);
+        }
+
+        // A failed start hook line cancels the Start before the Feeder sends the hook's next line
+        if (this.cancelJobStart('Cancelled the program start: a line of the start hook failed.')) {
+          return;
         }
 
         // Feeder
@@ -898,11 +914,12 @@ class GrblController {
         // The reset (a reset command, an alarm or a power cycle) also discarded the job's lines and
         // moves: a running job cannot continue, and a stopped one has nothing left to settle
         if (!this.jobStreamReservation.isFree()) {
+          this.cancelJobStart('Cancelled the program start: Grbl was reset.');
           if (this.jobStreamReservation.getPhase() === JOB_STREAM_ACTIVE) {
             this.emit('serialport:read', 'Stopped the program: Grbl was reset and discarded its remaining lines.');
             this.workflow.stop();
           }
-          this.jobStreamReservation.release();
+          this.dropJobStream('Grbl was reset');
         }
 
         if (!this.ready) {
@@ -1338,7 +1355,7 @@ class GrblController {
       this.manualWrites.reset();
 
       // The closed connection ends the job's hold on the stream
-      this.jobStreamReservation.release();
+      this.dropJobStream('the connection was closed');
 
       this.emit('serialport:close', {
         port: port,
@@ -1440,8 +1457,8 @@ class GrblController {
 
     /**
      * @brief Moves a stopped job's reservation on from a status report. Hold or Door keeps the job's
-     *   moves in Grbl, so only a reset can discard them; Idle with every program line answered means
-     *   the job has settled. Grbl writes replies and status reports in order, so a report read after
+     *   moves in Grbl, so only a reset can discard them; Idle with every program line and manual line
+     *   (e.g. of a cancelled start hook) answered means the job has settled. Grbl writes replies and status reports in order, so a report read after
      *   the last reply describes the machine after that reply.
      * @param activeState - the active state from the status report
      */
@@ -1455,8 +1472,114 @@ class GrblController {
         return;
       }
 
-      if (!this.jobStreamReservation.hasUnansweredProgramLines() && (activeState === GRBL_ACTIVE_STATE_IDLE)) {
-        this.jobStreamReservation.release();
+      const isEveryLineAnswered = !this.jobStreamReservation.hasUnansweredProgramLines() &&
+        (this.manualWrites.getUnansweredLineCount() === 0);
+      if (isEveryLineAnswered && (activeState === GRBL_ACTIVE_STATE_IDLE)) {
+        this.releaseJobStream();
+      }
+    }
+
+    /**
+     * @brief Runs an event's system hooks and returns its G-code hooks' commands instead of feeding
+     *   them, for the caller to run when the stream allows it.
+     * @param eventKey - the event, e.g. 'gcode:start'
+     * @return the G-code hooks' commands, one entry per hook
+     */
+    triggerEventAndCollectGcode(eventKey) {
+      const gcodeCommands = [];
+
+      this.event.trigger(eventKey, (event, trigger, commands) => {
+        log.debug(`EventTrigger: event="${event}", trigger="${trigger}", commands="${commands}"`);
+        if (trigger === 'system') {
+          taskRunner.run(commands);
+        } else {
+          gcodeCommands.push(commands);
+        }
+      });
+
+      return gcodeCommands;
+    }
+
+    /**
+     * @brief Starts streaming the loaded program. The stream must be reserved for the job.
+     */
+    startProgram() {
+      this.workflow.start();
+
+      // Feeder
+      this.feeder.reset();
+
+      // Sender
+      this.sender.next();
+    }
+
+    /**
+     * @brief Starts the program once its start hook has finished: every hook line sent and answered,
+     *   and the Feeder not held at a %wait or a prompt.
+     * @return true if the program started
+     */
+    continueJobStart() {
+      if (this.jobStreamReservation.getPhase() !== JOB_STREAM_STARTING) {
+        return false;
+      }
+
+      const isStartHookDone = (this.feeder.size() === 0) && !this.feeder.state.hold &&
+        !this.manualWrites.hasOutstandingWrites();
+      if (!isStartHookDone) {
+        return false;
+      }
+
+      this.jobStreamReservation.activate();
+      this.startProgram();
+
+      return true;
+    }
+
+    /**
+     * @brief Cancels a Start that waits for its start hook. The hook's unsent lines are discarded, and
+     *   the stream stays reserved until the lines already sent are answered and the machine is idle,
+     *   so a late reply to a hook line cannot start the program.
+     * @param reason - the message for the Console
+     * @return true if a waiting Start was cancelled
+     */
+    cancelJobStart(reason) {
+      if (this.jobStreamReservation.getPhase() !== JOB_STREAM_STARTING) {
+        return false;
+      }
+
+      this.feeder.reset();
+      this.jobStreamReservation.stop();
+
+      log.warn(reason);
+      this.emit('serialport:read', reason);
+
+      return true;
+    }
+
+    /**
+     * @brief Ends the reservation of a stopped job that has settled, and runs the stop hook's G-code,
+     *   which waited for the free stream.
+     * @return true if stop hook lines were fed
+     */
+    releaseJobStream() {
+      const stopHookCommands = this.jobStreamReservation.release();
+      if (stopHookCommands.length === 0) {
+        return false;
+      }
+
+      this.command('gcode', stopHookCommands);
+      return true;
+    }
+
+    /**
+     * @brief Ends the reservation after a reset or a closed connection. The stop hook's G-code that
+     *   waited for the free stream is not run: the machine was reset, or is gone.
+     * @param reason - why the stop hook does not run, for the Console (e.g. 'Grbl was reset')
+     */
+    dropJobStream(reason) {
+      const stopHookCommands = this.jobStreamReservation.release();
+      if (stopHookCommands.length > 0) {
+        this.emit('serialport:read', `Did not run the stop hook: ${reason}.`);
       }
     }
 
@@ -1570,17 +1693,19 @@ class GrblController {
             log.warn(jobStart.reason);
             return;
           }
+          // The start hook's G-code runs as a sequence before the program, and the program starts
+          // once its lines are answered (continueJobStart). System hooks run now.
+          const startHookCommands = this.triggerEventAndCollectGcode('gcode:start');
+          if (startHookCommands.length > 0) {
+            this.jobStreamReservation.reserve({ withStartHook: true });
+            this.feeder.unlock(); // the Feeder runs the start hook for the job
+            this.command('gcode', startHookCommands);
+            this.continueJobStart();
+            return;
+          }
+
           this.jobStreamReservation.reserve();
-
-          this.event.trigger('gcode:start');
-
-          this.workflow.start();
-
-          // Feeder
-          this.feeder.reset();
-
-          // Sender
-          this.sender.next();
+          this.startProgram();
         },
         'stop': () => {
           log.warn(`Warning: The "${cmd}" command is deprecated and will be removed in a future release.`);
@@ -1589,18 +1714,32 @@ class GrblController {
         // @param {object} options The options object.
         // @param {boolean} [options.force] Whether to force stop a G-code program. Defaults to false.
         'gcode:stop': async () => {
-          this.event.trigger('gcode:stop');
+          // Stop during the start hook cancels the waiting Start before anything else
+          this.cancelJobStart('Cancelled the program start: Stop arrived while the start hook was running.');
+
+          // The stop hook's G-code runs once the stopped job has released the stream
+          const stopHookCommands = this.triggerEventAndCollectGcode('gcode:stop');
 
           // The stopped job keeps the stream until its unanswered lines are answered and Grbl is
           // Idle. In Hold, Grbl keeps the job's moves until a reset discards them.
           const { sent, received } = this.sender.state;
           const isHeld = (_.get(this.state, 'status.activeState', '') === GRBL_ACTIVE_STATE_HOLD);
+          const isJobStopped = !this.jobStreamReservation.isFree();
 
           this.workflow.stop();
           this.jobStreamReservation.stop({
             unansweredProgramLines: sent - received,
             held: isHeld,
+            stopHookCommands,
           });
+
+          if (isJobStopped) {
+            // Stop ends the job's tool-change sequence: its queued lines and its prompt are discarded
+            this.feeder.reset();
+          } else if (stopHookCommands.length > 0) {
+            // No job owns the stream: the stop hook runs now
+            this.command('gcode', stopHookCommands);
+          }
 
           const [options] = args;
           const { force = false } = { ...options };
@@ -1653,6 +1792,7 @@ class GrblController {
           this.feeder.next();
         },
         'feeder:stop': () => {
+          this.cancelJobStart('Cancelled the program start: the start hook was stopped.');
           this.feeder.reset();
         },
         'feedhold': () => {
@@ -1682,6 +1822,8 @@ class GrblController {
           this.writeln('$X');
         },
         'reset': () => {
+          this.cancelJobStart('Cancelled the program start: the controller is being reset.');
+
           this.workflow.stop();
 
           // The job keeps the stream until Grbl's startup message confirms the reset
