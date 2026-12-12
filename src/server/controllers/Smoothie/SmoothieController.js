@@ -46,13 +46,18 @@ import {
   WRITE_SOURCE_FEEDER
 } from '../constants';
 import * as builtinCommand from '../utils/builtin-command';
+import { checkClientRequestDuringJob, checkProgramChangeDuringJob } from '../utils/client-requests';
 import { isM0, isM1, isM6, replaceM6 } from '../utils/gcode';
+import ManualWriteTracker from '../utils/manual-writes';
+import { isRealtimeCommand } from '../utils/realtime';
 import { in2mm, mapPositionToUnits, mapValueToUnits } from '../utils/units';
 import SmoothieRunner from './SmoothieRunner';
 import {
   SMOOTHIE,
   SMOOTHIE_ACTIVE_STATE_HOLD,
-  SMOOTHIE_REALTIME_COMMANDS
+  SMOOTHIE_REALTIME_COMMANDS,
+  SMOOTHIE_COMMANDS_DURING_JOB,
+  SMOOTHIE_REALTIME_COMMANDS_DURING_JOB,
 } from './constants';
 
 const log = logger('controller:Smoothie');
@@ -155,6 +160,18 @@ class SmoothieController {
 
     // Feeder
     feeder = null;
+
+    // Manual writes: lines written outside the program stream, until Smoothie answers them.
+    // - What counts: CR, LF or a CRLF pair ends a line, and Smoothie answers each line with `ok`,
+    //   an empty line included. Realtime commands (SMOOTHIE_REALTIME_COMMANDS) get no reply and
+    //   are not counted. A CRLF pair split across two writes counts as two lines.
+    //   Source (Smoothieware edge): on_serial_char_received() in SerialConsole.cpp and USBSerial.cpp
+    //   (CR ends a line, the LF of a CRLF pair is dropped) and on_console_line_received() in
+    //   GcodeDispatch.cpp (`ok` for an empty line).
+    // - Whose reply: an `ok` or `error` that the Sender does not take (job running, or paused with
+    //   program lines unanswered) and that does not end the controller's own $G query.
+    // - Cleared: on the reset command and when the connection closes.
+    manualWrites = new ManualWriteTracker({ lineTerminator: /\r\n|\r|\n/ });
 
     // Sender
     sender = null;
@@ -332,6 +349,7 @@ class SmoothieController {
           source: WRITE_SOURCE_FEEDER
         });
 
+        this.manualWrites.noteWrite(line + '\n');
         this.connection.write(line + '\n');
         log.silly(`> ${line}`);
       });
@@ -556,7 +574,9 @@ class SmoothieController {
       this.runner.on('ok', (res) => {
         if (this.actionMask.queryParserState.reply) {
           if (this.actionMask.replyParserState) {
+            // A client's $G: its reply ends with this ok
             this.actionMask.replyParserState = false;
+            this.manualWrites.noteReply();
             this.emit('serialport:read', res.raw);
           }
           this.actionMask.queryParserState.reply = false;
@@ -587,6 +607,7 @@ class SmoothieController {
           return;
         }
 
+        this.manualWrites.noteReply();
         this.emit('serialport:read', res.raw);
 
         // Feeder
@@ -594,7 +615,13 @@ class SmoothieController {
       });
 
       this.runner.on('error', (res) => {
-        if (this.workflow.state === WORKFLOW_STATE_RUNNING) {
+        // A program line answers before any manual line written later: while the job runs, and
+        // while it is paused with program lines still unanswered (an error can arrive after Pause)
+        const isRunning = (this.workflow.state === WORKFLOW_STATE_RUNNING);
+        const isPausedWithProgramPending = (this.workflow.state === WORKFLOW_STATE_PAUSED) &&
+          (this.sender.state.received < this.sender.state.sent);
+
+        if (isRunning || isPausedWithProgramPending) {
           const ignoreErrors = config.get('state.controller.exception.ignoreErrors');
           const pauseError = !ignoreErrors;
           const { lines, received } = this.sender.state;
@@ -617,6 +644,7 @@ class SmoothieController {
           return;
         }
 
+        this.manualWrites.noteReply();
         this.emit('serialport:read', res.raw);
 
         // Feeder
@@ -1170,6 +1198,9 @@ class SmoothieController {
       // Stop status query
       this.ready = false;
 
+      // No reply will arrive for lines written to the closed connection
+      this.manualWrites.reset();
+
       this.emit('serialport:close', {
         port: port,
         inuse: false,
@@ -1268,6 +1299,28 @@ class SmoothieController {
       });
     }
 
+    /**
+     * @brief Checks whether a client request may go to Smoothie now.
+     * @param request - { type: 'command', cmd, args } or { type: 'write' | 'writeln', data }
+     * @return { allowed: true }, or { allowed: false, reason } with the refusal message for the requester
+     */
+    checkClientRequest(request) {
+      return checkClientRequestDuringJob(request, {
+        workflowState: this.workflow.state,
+        commandsDuringJob: SMOOTHIE_COMMANDS_DURING_JOB,
+        realtimeCommandsDuringJob: SMOOTHIE_REALTIME_COMMANDS_DURING_JOB,
+      });
+    }
+
+    /**
+     * @brief Checks whether the loaded program may be replaced or unloaded now.
+     * @param description - what asks for the change, for the refusal message (e.g. `upload "part.gcode"`)
+     * @return { allowed: true }, or { allowed: false, reason } with the refusal message
+     */
+    checkProgramChange(description) {
+      return checkProgramChangeDuringJob(this.workflow.state, description);
+    }
+
     command(cmd, ...args) {
       const handler = {
         'gcode:load': () => {
@@ -1275,6 +1328,13 @@ class SmoothieController {
           if (typeof context === 'function') {
             callback = context;
             context = {};
+          }
+
+          const programChange = this.checkProgramChange('command "gcode:load"');
+          if (!programChange.allowed) {
+            log.warn(programChange.reason);
+            callback(new Error(programChange.reason));
+            return;
           }
 
           // G4 P0 or P with a very small value will empty the planner queue and then
@@ -1298,6 +1358,12 @@ class SmoothieController {
           callback(null, this.sender.toJSON());
         },
         'gcode:unload': () => {
+          const programChange = this.checkProgramChange('command "gcode:unload"');
+          if (!programChange.allowed) {
+            log.warn(programChange.reason);
+            return;
+          }
+
           this.workflow.stop();
 
           // Sender
@@ -1406,6 +1472,9 @@ class SmoothieController {
           this.feeder.reset();
 
           this.write('\x18'); // ^x
+
+          // The reset discards the lines Smoothie has not answered
+          this.manualWrites.reset();
         },
         // Feed Overrides
         // @param {number} value A percentage value between 10 and 200. A value of zero will reset to 100%.
@@ -1874,6 +1943,22 @@ class SmoothieController {
         return;
       }
 
+      if (isRealtimeCommand(data, SMOOTHIE_REALTIME_COMMANDS)) {
+        // The character alone: Smoothie reads a line ending after it as an empty line and answers
+        // it with `ok`, which the Sender would take for a program line's reply
+        const realtimeCommand = data.charAt(0);
+
+        this.actionMask.replyStatusReport = (realtimeCommand === '?') || this.actionMask.replyStatusReport;
+
+        this.emit('serialport:write', realtimeCommand, {
+          ...context,
+          source: WRITE_SOURCE_CLIENT
+        });
+        this.connection.write(realtimeCommand);
+        log.silly(`> ${JSON.stringify(realtimeCommand)}`);
+        return;
+      }
+
       const cmd = data.trim();
       this.actionMask.replyStatusReport = (cmd === '?') || this.actionMask.replyStatusReport;
       this.actionMask.replyParserState = (cmd === '$G') || this.actionMask.replyParserState;
@@ -1882,12 +1967,13 @@ class SmoothieController {
         ...context,
         source: WRITE_SOURCE_CLIENT
       });
+      this.manualWrites.noteWrite(data);
       this.connection.write(data);
       log.silly(`> ${data}`);
     }
 
     writeln(data, context) {
-      if (_.includes(SMOOTHIE_REALTIME_COMMANDS, data)) {
+      if (isRealtimeCommand(data, SMOOTHIE_REALTIME_COMMANDS)) {
         this.write(data, context);
       } else {
         this.write(data + '\n', context);

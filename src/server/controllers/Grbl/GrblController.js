@@ -46,7 +46,10 @@ import {
   WRITE_SOURCE_FEEDER
 } from '../constants';
 import * as builtinCommand from '../utils/builtin-command';
+import { checkClientRequestDuringJob, checkProgramChangeDuringJob } from '../utils/client-requests';
 import { isM0, isM1, isM6, replaceM6 } from '../utils/gcode';
+import ManualWriteTracker from '../utils/manual-writes';
+import { isRealtimeCommand } from '../utils/realtime';
 import { in2mm, mapPositionToUnits, mapValueToUnits } from '../utils/units';
 import GrblRunner from './GrblRunner';
 import {
@@ -57,6 +60,7 @@ import {
   GRBL_ALARMS,
   GRBL_ERRORS,
   GRBL_SETTINGS,
+  GRBL_COMMANDS_DURING_JOB,
 } from './constants';
 
 const log = logger('controller:Grbl');
@@ -157,6 +161,17 @@ class GrblController {
 
     // Feeder
     feeder = null;
+
+    // Manual writes: lines written outside the program stream, until Grbl answers them.
+    // - What counts: every CR and every LF ends a line, and Grbl answers each one, an empty line
+    //   included, so a CRLF ending waits for two replies. Realtime commands get no reply.
+    //   Source (gnea/grbl 1.1h): protocol_main_loop() in protocol.c ends a line at CR or LF and
+    //   answers an empty line with `ok`; the serial RX interrupt in serial.c takes realtime bytes
+    //   out of the stream before they reach a line.
+    // - Whose reply: an `ok` or `error` that the Sender does not take (job running, or paused with
+    //   program lines unanswered) and that does not end the controller's own $G query.
+    // - Cleared: on Grbl's startup message (it follows a reset) and when the connection closes.
+    manualWrites = new ManualWriteTracker({ lineTerminator: /\r|\n/ });
 
     // Sender
     sender = null;
@@ -356,6 +371,7 @@ class GrblController {
           source: WRITE_SOURCE_FEEDER
         });
 
+        this.manualWrites.noteWrite(line + '\n');
         this.connection.write(line + '\n');
         log.silly(`> ${line}`);
       });
@@ -595,7 +611,9 @@ class GrblController {
       this.runner.on('ok', (res) => {
         if (this.actionMask.queryParserState.reply) {
           if (this.actionMask.replyParserState) {
+            // A client's $G: its reply ends with this ok
             this.actionMask.replyParserState = false;
+            this.manualWrites.noteReply();
             this.emit('serialport:read', res.raw);
           }
           this.actionMask.queryParserState.reply = false;
@@ -626,6 +644,7 @@ class GrblController {
           return;
         }
 
+        this.manualWrites.noteReply();
         this.emit('serialport:read', res.raw);
 
         // Feeder
@@ -636,7 +655,13 @@ class GrblController {
         const code = Number(res.message) || undefined;
         const error = _.find(GRBL_ERRORS, { code: code });
 
-        if (this.workflow.state === WORKFLOW_STATE_RUNNING) {
+        // A program line answers before any manual line written later: while the job runs, and
+        // while it is paused with program lines still unanswered (an error can arrive after Pause)
+        const isRunning = (this.workflow.state === WORKFLOW_STATE_RUNNING);
+        const isPausedWithProgramPending = (this.workflow.state === WORKFLOW_STATE_PAUSED) &&
+          (this.sender.state.received < this.sender.state.sent);
+
+        if (isRunning || isPausedWithProgramPending) {
           const ignoreErrors = config.get('state.controller.exception.ignoreErrors');
           const pauseError = !ignoreErrors;
           const { lines, received } = this.sender.state;
@@ -672,6 +697,7 @@ class GrblController {
           return;
         }
 
+        this.manualWrites.noteReply();
         if (error) {
           // Grbl v1.1
           this.emit('serialport:read', `error:${code} (${error.message})`);
@@ -835,6 +861,9 @@ class GrblController {
 
       this.runner.on('startup', (res) => {
         this.emit('serialport:read', res.raw);
+
+        // The startup message follows a reset, which discards the lines Grbl has not answered
+        this.manualWrites.reset();
 
         if (!this.ready) {
           // The startup message always prints upon startup, after a reset, or at program end.
@@ -1265,6 +1294,9 @@ class GrblController {
       // Clear initialized flag
       this.initialized = false;
 
+      // No reply will arrive for lines written to the closed connection
+      this.manualWrites.reset();
+
       this.emit('serialport:close', {
         port: port,
         inuse: false,
@@ -1363,6 +1395,28 @@ class GrblController {
       });
     }
 
+    /**
+     * @brief Checks whether a client request may go to Grbl now.
+     * @param request - { type: 'command', cmd, args } or { type: 'write' | 'writeln', data }
+     * @return { allowed: true }, or { allowed: false, reason } with the refusal message for the requester
+     */
+    checkClientRequest(request) {
+      return checkClientRequestDuringJob(request, {
+        workflowState: this.workflow.state,
+        commandsDuringJob: GRBL_COMMANDS_DURING_JOB,
+        realtimeCommandsDuringJob: GRBL_REALTIME_COMMANDS,
+      });
+    }
+
+    /**
+     * @brief Checks whether the loaded program may be replaced or unloaded now.
+     * @param description - what asks for the change, for the refusal message (e.g. `upload "part.gcode"`)
+     * @return { allowed: true }, or { allowed: false, reason } with the refusal message
+     */
+    checkProgramChange(description) {
+      return checkProgramChangeDuringJob(this.workflow.state, description);
+    }
+
     command(cmd, ...args) {
       const handler = {
         'gcode:load': () => {
@@ -1370,6 +1424,13 @@ class GrblController {
           if (typeof context === 'function') {
             callback = context;
             context = {};
+          }
+
+          const programChange = this.checkProgramChange('command "gcode:load"');
+          if (!programChange.allowed) {
+            log.warn(programChange.reason);
+            callback(new Error(programChange.reason));
+            return;
           }
 
           // G4 P0 or P with a very small value will empty the planner queue and then
@@ -1393,6 +1454,12 @@ class GrblController {
           callback(null, this.sender.toJSON());
         },
         'gcode:unload': () => {
+          const programChange = this.checkProgramChange('command "gcode:unload"');
+          if (!programChange.allowed) {
+            log.warn(programChange.reason);
+            return;
+          }
+
           this.workflow.stop();
 
           // Sender
@@ -1983,6 +2050,22 @@ class GrblController {
         return;
       }
 
+      // A realtime command goes out as exactly one byte, without a line ending: written as a string,
+      // an extended ASCII character would be UTF-8 encoded into two bytes ('\x91' becomes C2 91)
+      if (isRealtimeCommand(data, GRBL_REALTIME_COMMANDS)) {
+        const realtimeCommand = data.charAt(0); // without the client's line ending
+
+        this.actionMask.replyStatusReport = (realtimeCommand === '?') || this.actionMask.replyStatusReport;
+
+        this.emit('serialport:write', realtimeCommand, {
+          ...context,
+          source: WRITE_SOURCE_CLIENT
+        });
+        this.connection.writeBytes([realtimeCommand.charCodeAt(0)]);
+        log.silly(`> ${JSON.stringify(realtimeCommand)}`);
+        return;
+      }
+
       const cmd = data.trim();
       this.actionMask.replyStatusReport = (cmd === '?') || this.actionMask.replyStatusReport;
       this.actionMask.replyParserState = (cmd === '$G') || this.actionMask.replyParserState;
@@ -1991,17 +2074,15 @@ class GrblController {
         ...context,
         source: WRITE_SOURCE_CLIENT
       });
+      this.manualWrites.noteWrite(data);
       this.connection.write(data);
       log.silly(`> ${data}`);
     }
 
     writeln(data, context) {
       // https://github.com/gnea/grbl/blob/master/doc/markdown/commands.md#grbl-v11-realtime-commands
-      const isASCIIRealtimeCommand = _.includes(GRBL_REALTIME_COMMANDS, data);
-      const isExtendedASCIIRealtimeCommand = String(data).match(/[\x80-\xff]/);
-      const isRealtimeCommand = isASCIIRealtimeCommand || isExtendedASCIIRealtimeCommand;
-
-      if (isRealtimeCommand) {
+      // A realtime command takes no line ending; write() sends it as a single byte
+      if (isRealtimeCommand(data, GRBL_REALTIME_COMMANDS)) {
         this.write(data, context);
       } else {
         this.write(data + '\n', context);

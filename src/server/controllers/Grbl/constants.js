@@ -17,7 +17,47 @@ export const GRBL_REALTIME_COMMANDS = [
   '~', // Cycle Start
   '!', // Feed Hold
   '?', // Current Status
-  '\x18' // Reset Grbl (Ctrl-X)
+  '\x18', // Reset Grbl (Ctrl-X)
+  '\x84', // Safety Door
+  '\x85', // Jog Cancel
+  '\x90', // Feed Override: Set 100% of programmed rate
+  '\x91', // Feed Override: Increase 10%
+  '\x92', // Feed Override: Decrease 10%
+  '\x93', // Feed Override: Increase 1%
+  '\x94', // Feed Override: Decrease 1%
+  '\x95', // Rapid Override: Set to 100% full rapid rate
+  '\x96', // Rapid Override: Set to 50% of rapid rate
+  '\x97', // Rapid Override: Set to 25% of rapid rate
+  '\x99', // Spindle Speed Override: Set 100% of programmed spindle speed
+  '\x9a', // Spindle Speed Override: Increase 10%
+  '\x9b', // Spindle Speed Override: Decrease 10%
+  '\x9c', // Spindle Speed Override: Increase 1%
+  '\x9d', // Spindle Speed Override: Decrease 1%
+  '\x9e', // Toggle Spindle Stop
+  '\xa0', // Toggle Flood Coolant
+  '\xa1', // Toggle Mist Coolant
+];
+
+// Commands a client may send while a program runs or is paused: job controls, status, reset, and
+// jog cancel and overrides, which Grbl takes as realtime bytes. A command that writes a line is not
+// listed. A write may carry any of GRBL_REALTIME_COMMANDS then.
+export const GRBL_COMMANDS_DURING_JOB = [
+  'gcode:stop',
+  'stop',
+  'gcode:pause',
+  'pause',
+  'gcode:resume',
+  'resume',
+  'feedhold',
+  'cyclestart',
+  'statusreport',
+  'reset',
+  'jogCancel',
+  'feedOverride',
+  'spindleOverride',
+  'rapidOverride',
+  'feeder:start',
+  'feeder:stop',
 ];
 
 // https://github.com/grbl/grbl/wiki/Configuring-Grbl-v0.9

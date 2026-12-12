@@ -47,15 +47,21 @@ import {
   WRITE_SOURCE_FEEDER
 } from '../constants';
 import * as builtinCommand from '../utils/builtin-command';
+import { checkClientRequestDuringJob, checkProgramChangeDuringJob } from '../utils/client-requests';
 import { isM0, isM1, isM6, replaceM6 } from '../utils/gcode';
+import ManualWriteTracker from '../utils/manual-writes';
+import { isRealtimeCommand } from '../utils/realtime';
 import { in2mm, mapPositionToUnits, mapValueToUnits } from '../utils/units';
 import TinyGRunner from './TinyGRunner';
 import {
   TINYG,
   TINYG_PLANNER_BUFFER_LOW_WATER_MARK,
+  TINYG_SINGLE_CHARACTER_COMMANDS,
   TINYG_PLANNER_BUFFER_HIGH_WATER_MARK,
   TINYG_SERIAL_BUFFER_LIMIT,
-  TINYG_STATUS_CODES
+  TINYG_STATUS_CODES,
+  TINYG_COMMANDS_DURING_JOB,
+  TINYG_SINGLE_CHARACTER_COMMANDS_DURING_JOB,
 } from './constants';
 
 const SENDER_STATUS_NONE = 'none';
@@ -195,6 +201,26 @@ class TinyGController {
 
     // Feeder
     feeder = null;
+
+    // Manual writes: lines written outside the program stream, until TinyG answers them.
+    // - What counts: CR or LF ends a line. TinyG answers every line with a response ({"r":...}),
+    //   but not an empty line or a single-character command (TINYG_SINGLE_CHARACTER_COMMANDS).
+    //   g2core reads `%` as a command only during a feed hold or right after `!`; anywhere else it
+    //   is a G-code comment line and gets a response. The controller writes `%` only after `!`.
+    //   Source (synthetos/g2 edge): LineRXBuffer::_scanBuffer() in xio.cpp skips empty lines and
+    //   the line ending after a single-character command; _dispatch_kernel() in controller.cpp
+    //   handles those commands without a response.
+    // - Whose reply: a response that the Sender does not take (job running, or paused with program
+    //   lines unanswered) and that is not an unsolicited report. Queue and status reports
+    //   ({"qr":...}, {"sr":...}) are not responses.
+    // - Cleared: on the reset command and when the connection closes.
+    manualWrites = new ManualWriteTracker({
+      lineTerminator: /\r|\n/,
+      producesReply: (line) => {
+        const text = line.trim();
+        return (text.length > 0) && !TINYG_SINGLE_CHARACTER_COMMANDS.includes(text);
+      },
+    });
 
     // Sender
     sender = null;
@@ -371,6 +397,7 @@ class TinyGController {
           source: WRITE_SOURCE_FEEDER
         });
 
+        this.manualWrites.noteWrite(line + '\n');
         this.connection.write(line + '\n');
         log.silly(`> ${line}`);
       });
@@ -752,6 +779,9 @@ class TinyGController {
         }
 
         console.assert(this.workflow.state !== WORKFLOW_STATE_RUNNING, `workflow.state !== '${WORKFLOW_STATE_RUNNING}'`);
+
+        // The response to a line from a client, a macro or the feeder
+        this.manualWrites.noteReply();
 
         // Feeder
         this.feeder.next();
@@ -1261,6 +1291,9 @@ class TinyGController {
       // Stop status query
       this.ready = false;
 
+      // No reply will arrive for lines written to the closed connection
+      this.manualWrites.reset();
+
       this.emit('serialport:close', {
         port: port,
         inuse: false,
@@ -1366,6 +1399,28 @@ class TinyGController {
     // %            Queue Flush     Flush remaining moves during feedhold. Ignored if not in feedhold
     // ^d           Kill Job        Trigger ALARM to kill current job. Send {clear:n}, M2 or M30 to end ALARM state
     // ^x           Reset Board     Perform hardware reset to restart the board
+    /**
+     * @brief Checks whether a client request may go to TinyG now.
+     * @param request - { type: 'command', cmd, args } or { type: 'write' | 'writeln', data }
+     * @return { allowed: true }, or { allowed: false, reason } with the refusal message for the requester
+     */
+    checkClientRequest(request) {
+      return checkClientRequestDuringJob(request, {
+        workflowState: this.workflow.state,
+        commandsDuringJob: TINYG_COMMANDS_DURING_JOB,
+        realtimeCommandsDuringJob: TINYG_SINGLE_CHARACTER_COMMANDS_DURING_JOB,
+      });
+    }
+
+    /**
+     * @brief Checks whether the loaded program may be replaced or unloaded now.
+     * @param description - what asks for the change, for the refusal message (e.g. `upload "part.gcode"`)
+     * @return { allowed: true }, or { allowed: false, reason } with the refusal message
+     */
+    checkProgramChange(description) {
+      return checkProgramChangeDuringJob(this.workflow.state, description);
+    }
+
     command(cmd, ...args) {
       const handler = {
         'gcode:load': () => {
@@ -1373,6 +1428,13 @@ class TinyGController {
           if (typeof context === 'function') {
             callback = context;
             context = {};
+          }
+
+          const programChange = this.checkProgramChange('command "gcode:load"');
+          if (!programChange.allowed) {
+            log.warn(programChange.reason);
+            callback(new Error(programChange.reason));
+            return;
           }
 
           // G4 P0 or P with a very small value will empty the planner queue and then
@@ -1396,6 +1458,12 @@ class TinyGController {
           callback(null, this.sender.toJSON());
         },
         'gcode:unload': () => {
+          const programChange = this.checkProgramChange('command "gcode:unload"');
+          if (!programChange.allowed) {
+            log.warn(programChange.reason);
+            return;
+          }
+
           this.workflow.stop();
 
           // Sender
@@ -1524,6 +1592,9 @@ class TinyGController {
           this.workflow.stop();
           this.feeder.reset();
           this.write('\x18'); // reset board (^x)
+
+          // The reset discards the lines TinyG has not answered
+          this.manualWrites.reset();
         },
         'jogCancel': () => {
           // https://github.com/synthetos/g2/wiki/Feedhold,-Resume,-and-Other-Simple-Commands#jogging-using-feedhold-and-queue-flush
@@ -2028,6 +2099,10 @@ class TinyGController {
         ...context,
         source: WRITE_SOURCE_CLIENT
       });
+      // A single-character command (feedhold, cycle start, queue flush, ...) gets no response
+      if (!isRealtimeCommand(data, TINYG_SINGLE_CHARACTER_COMMANDS)) {
+        this.manualWrites.noteWrite(data);
+      }
       this.connection.write(data);
       log.silly(`> ${data}`);
     }

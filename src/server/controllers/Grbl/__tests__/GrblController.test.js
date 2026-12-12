@@ -469,18 +469,31 @@ describe('GrblController', () => {
       expect(json).toEqual(expect.objectContaining({ name: 'test.gcode', total }));
     });
 
-    test('gcode:unload stops the workflow and clears the sender', () => {
+    test('gcode:unload clears the sender', () => {
       const { controller, writes, socketEvents } = setup();
 
       controller.command('gcode:load', 'test.gcode', SHORT_PROGRAM);
-      controller.command('gcode:start');
       controller.command('gcode:unload');
 
-      expect(writes.map(write => write.data)).toEqual(['G0 X0\n', 'G0 Y0\n', 'M30\n', 'G4 P0.5\n']);
+      expect(writes).toEqual([]);
       expect(controller.workflow.state).toBe(WORKFLOW_STATE_IDLE);
       expect(controller.sender.state.name).toBe('');
       expect(controller.sender.state.gcode).toBe('');
       expect(socketEvents.some(({ event }) => event === 'gcode:unload')).toBe(true);
+    });
+
+    test('gcode:unload is refused during a job and leaves the program and workflow as they are', () => {
+      const { controller, writes, socketEvents } = setup();
+
+      controller.command('gcode:load', 'test.gcode', SHORT_PROGRAM);
+      controller.command('gcode:start');
+      const workflowState = controller.workflow.state;
+      controller.command('gcode:unload');
+
+      expect(writes.map(write => write.data)).toEqual(['G0 X0\n', 'G0 Y0\n', 'M30\n', 'G4 P0.5\n']);
+      expect(controller.workflow.state).toBe(workflowState);
+      expect(controller.sender.state.name).toBe('test.gcode');
+      expect(socketEvents.some(({ event }) => event === 'gcode:unload')).toBe(false);
     });
 
     test('gcode:start streams the program up to the buffer limit and reports running state', () => {

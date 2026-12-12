@@ -21,11 +21,49 @@ import { MARLIN } from '../../controllers/Marlin/constants';
 import { SMOOTHIE } from '../../controllers/Smoothie/constants';
 import { G2CORE, TINYG } from '../../controllers/TinyG/constants';
 import {
+  CLIENT_REQUEST_COMMAND,
+  CLIENT_REQUEST_WRITE,
+  CLIENT_REQUEST_WRITELN,
+} from '../../controllers/utils/client-requests';
+import {
   authorizeIPAddress,
   validateUser
 } from '../../access-control';
 
 const log = logger('service:cncengine');
+
+/**
+ * @brief Refuses a client request: logs it, tells only the requesting client and acknowledges it once.
+ * @param socket - the client socket the request came from
+ * @param reason - the refusal message
+ * @param callback - the request's acknowledgement callback, if it has one; it receives { message }
+ */
+const refuseClientRequest = (socket, reason, callback) => {
+  log.warn(`${reason} id=${socket.id}`);
+  socket.emit('serialport:read', reason);
+
+  if (typeof callback === 'function') {
+    // Socket.IO sends an Error as {}, so the message goes as a plain object
+    callback({ message: reason });
+  }
+};
+
+/**
+ * @brief Separates the optional context and acknowledgement callback of a `write` or `writeln` request.
+ * @param context - the argument after the data: the context, the callback, or nothing
+ * @param callback - the argument after the context
+ * @return { context, callback }; callback is null when the request has none
+ */
+const parseWriteArgs = (context, callback) => {
+  if (typeof context === 'function') {
+    return { context: {}, callback: context };
+  }
+
+  return {
+    context: { ...context },
+    callback: (typeof callback === 'function') ? callback : null,
+  };
+};
 
 // Case-insensitive equality checker.
 // @param {string} str1 First string to check.
@@ -374,10 +412,18 @@ class CNCEngine {
             return;
           }
 
+          const admission = controller.checkClientRequest({ type: CLIENT_REQUEST_COMMAND, cmd, args });
+          if (!admission.allowed) {
+            const lastArg = args[args.length - 1];
+            refuseClientRequest(socket, admission.reason, (typeof lastArg === 'function') ? lastArg : null);
+            return;
+          }
+
           controller.command.apply(controller, [cmd].concat(args));
         });
 
-        socket.on('write', (port, data, context = {}) => {
+        socket.on('write', (port, data, ...rest) => {
+          const { context, callback } = parseWriteArgs(...rest);
           log.debug(`socket.write("${port}", "${data}", ${JSON.stringify(context)}): id=${socket.id}`);
 
           const controller = store.get(`controllers["${port}"]`);
@@ -386,10 +432,22 @@ class CNCEngine {
             return;
           }
 
+          const admission = controller.checkClientRequest({ type: CLIENT_REQUEST_WRITE, data });
+          if (!admission.allowed) {
+            refuseClientRequest(socket, admission.reason, callback);
+            return;
+          }
+
           controller.write(data, context);
+
+          // The acknowledgement reports admission, not that the controller has answered the data
+          if (callback) {
+            callback(null);
+          }
         });
 
-        socket.on('writeln', (port, data, context = {}) => {
+        socket.on('writeln', (port, data, ...rest) => {
+          const { context, callback } = parseWriteArgs(...rest);
           log.debug(`socket.writeln("${port}", "${data}", ${JSON.stringify(context)}): id=${socket.id}`);
 
           const controller = store.get(`controllers["${port}"]`);
@@ -398,7 +456,18 @@ class CNCEngine {
             return;
           }
 
+          const admission = controller.checkClientRequest({ type: CLIENT_REQUEST_WRITELN, data });
+          if (!admission.allowed) {
+            refuseClientRequest(socket, admission.reason, callback);
+            return;
+          }
+
           controller.writeln(data, context);
+
+          // The acknowledgement reports admission, not that the controller has answered the data
+          if (callback) {
+            callback(null);
+          }
         });
       });
     }

@@ -48,14 +48,17 @@ import {
   WRITE_SOURCE_SENDER
 } from '../constants';
 import * as builtinCommand from '../utils/builtin-command';
+import { checkClientRequestDuringJob, checkProgramChangeDuringJob } from '../utils/client-requests';
 import { isM0, isM1, isM6, isM109, isM190, replaceM6 } from '../utils/gcode';
+import ManualWriteTracker from '../utils/manual-writes';
 import { in2mm, mapPositionToUnits, mapValueToUnits } from '../utils/units';
 import MarlinRunner from './MarlinRunner';
 import interpret from './interpret';
 import {
   MARLIN,
   QUERY_TYPE_POSITION,
-  QUERY_TYPE_TEMPERATURE
+  QUERY_TYPE_TEMPERATURE,
+  MARLIN_COMMANDS_DURING_JOB,
 } from './constants';
 
 const log = logger('controller:Marlin');
@@ -133,6 +136,23 @@ class MarlinController {
 
     // Feeder
     feeder = null;
+
+    // Manual writes: lines written outside the program stream, until Marlin answers them.
+    // - What counts: CR or LF ends a line. Marlin keeps every character before a `;`, spaces
+    //   included, and answers any line that keeps one: a line of spaces gets "Unknown command"
+    //   and `ok`. A line that is empty before its `;` gets no reply. Parentheses are no comment
+    //   unless the firmware is built with PAREN_COMMENTS (off by default), so `(note)` is answered.
+    //   Source (Marlin bugfix-2.1.x): process_stream_char(), process_line_done() and
+    //   get_serial_commands() in gcode/queue.cpp; process_parsed_command() in gcode/gcode.cpp.
+    // - Whose reply: an `ok` unless the write history credits it to a program line (sender) or to
+    //   the controller's own query (server). The history keeps only the last line written, so an
+    //   `ok` without a source answers a further line of a raw write. Marlin's `ok` follows an error
+    //   message, so only `ok` counts as the reply.
+    // - Cleared: on Marlin's `start` message, after M112 (reset) and when the connection closes.
+    manualWrites = new ManualWriteTracker({
+      lineTerminator: /\r|\n/,
+      producesReply: (line) => line.replace(/;.*$/, '').length > 0,
+    });
 
     // Sender
     sender = null;
@@ -539,6 +559,7 @@ class MarlinController {
           source: WRITE_SOURCE_FEEDER
         });
 
+        this.manualWrites.noteWrite(line + '\n');
         this.connection.write(line + '\n', {
           source: WRITE_SOURCE_FEEDER
         });
@@ -748,6 +769,9 @@ class MarlinController {
 
       this.runner.on('start', (res) => {
         this.emit('serialport:read', res.raw);
+
+        // Marlin restarted: it answers nothing written before
+        this.manualWrites.reset();
         // Marlin sends 'start' as the first message after
         // power-on, but not when the serial port is closed and
         // then re-opened.  Marlin has no software-initiated
@@ -866,6 +890,12 @@ class MarlinController {
 
       this.runner.on('ok', (res) => {
         log.silly(`controller.on('ok'): source=${this.history.writeSource}, line=${JSON.stringify(this.history.writeLine)}, res=${JSON.stringify(res)}`);
+
+        // Not the reply to a program line or to the controller's own query. The history keeps only
+        // the last line written, so an ok without a source answers a further line of a raw write.
+        if (!_.includes([WRITE_SOURCE_SENDER, WRITE_SOURCE_SERVER], this.history.writeSource)) {
+          this.manualWrites.noteReply();
+        }
 
         if (res) {
           if (_.includes([WRITE_SOURCE_CLIENT, WRITE_SOURCE_FEEDER], this.history.writeSource)) {
@@ -1261,6 +1291,9 @@ class MarlinController {
       // Stop status query
       this.ready = false;
 
+      // No reply will arrive for lines written to the closed connection
+      this.manualWrites.reset();
+
       this.emit('serialport:close', {
         port: port,
         inuse: false,
@@ -1359,6 +1392,28 @@ class MarlinController {
       });
     }
 
+    /**
+     * @brief Checks whether a client request may go to Marlin now.
+     * @param request - { type: 'command', cmd, args } or { type: 'write' | 'writeln', data }
+     * @return { allowed: true }, or { allowed: false, reason } with the refusal message for the requester
+     */
+    checkClientRequest(request) {
+      return checkClientRequestDuringJob(request, {
+        workflowState: this.workflow.state,
+        commandsDuringJob: MARLIN_COMMANDS_DURING_JOB,
+        realtimeCommandsDuringJob: [], // Marlin has no realtime commands
+      });
+    }
+
+    /**
+     * @brief Checks whether the loaded program may be replaced or unloaded now.
+     * @param description - what asks for the change, for the refusal message (e.g. `upload "part.gcode"`)
+     * @return { allowed: true }, or { allowed: false, reason } with the refusal message
+     */
+    checkProgramChange(description) {
+      return checkProgramChangeDuringJob(this.workflow.state, description);
+    }
+
     command(cmd, ...args) {
       const handler = {
         'gcode:load': () => {
@@ -1366,6 +1421,13 @@ class MarlinController {
           if (typeof context === 'function') {
             callback = context;
             context = {};
+          }
+
+          const programChange = this.checkProgramChange('command "gcode:load"');
+          if (!programChange.allowed) {
+            log.warn(programChange.reason);
+            callback(new Error(programChange.reason));
+            return;
           }
 
           // G4 P0 or P with a very small value will empty the planner queue and then
@@ -1389,6 +1451,12 @@ class MarlinController {
           callback(null, this.sender.toJSON());
         },
         'gcode:unload': () => {
+          const programChange = this.checkProgramChange('command "gcode:unload"');
+          if (!programChange.allowed) {
+            log.warn(programChange.reason);
+            return;
+          }
+
           this.workflow.stop();
 
           // Sender
@@ -1482,6 +1550,9 @@ class MarlinController {
 
           // M112: Emergency Stop
           this.writeln('M112');
+
+          // Marlin halts and answers no line written before
+          this.manualWrites.reset();
         },
         // Feed Overrides
         // @param {number} value A percentage value between 10 and 500. A value of zero will reset to 100%.
@@ -1954,6 +2025,7 @@ class MarlinController {
         ...context,
         source: WRITE_SOURCE_CLIENT
       });
+      this.manualWrites.noteWrite(data);
       this.connection.write(data, {
         source: WRITE_SOURCE_CLIENT
       });
