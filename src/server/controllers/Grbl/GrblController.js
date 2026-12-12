@@ -117,7 +117,6 @@ class GrblController {
 
     // Throttled queries must be canceled during teardown.
     throttledQueryActivity = null;
-
     throttledQueryParserState = null;
 
     actionMask = {
