@@ -18,28 +18,35 @@ class ManualWriteTracker {
 
     lineTerminator = null;
 
+    producesReply = null;
+
     /**
      * @brief Creates a tracker for one controller.
-     * @param lineTerminator - a regular expression matching what ends one reply-producing line,
+     * @param lineTerminator - a regular expression matching what ends a line,
      *   e.g. /\r|\n/ for Grbl, which answers every CR and every LF (an empty line included)
+     * @param producesReply - optional; tells whether the controller answers a completed line
+     *   (e.g. false for an empty line on Marlin). By default every completed line is answered.
      */
-    constructor({ lineTerminator }) {
+    constructor({ lineTerminator, producesReply = () => true }) {
       this.lineTerminator = new RegExp(lineTerminator.source, 'g');
+      this.producesReply = producesReply;
     }
 
     /**
      * @brief Records data written to the controller by a client, a macro or the feeder.
      * @param data - the text written, which can hold several lines or end in the middle of one
-     * @return the number of lines the data completed, each of which awaits a reply
+     * @return the number of completed lines that await a reply
      */
     noteWrite(data) {
       const parts = (this.state.partialLine + String(data)).split(this.lineTerminator);
 
       // The text after the last line ending is a line still waiting for its end ('' if none)
       this.state.partialLine = parts.pop();
-      this.state.unansweredLines += parts.length;
 
-      return parts.length;
+      const repliesExpected = parts.filter(line => this.producesReply(line)).length;
+      this.state.unansweredLines += repliesExpected;
+
+      return repliesExpected;
     }
 
     /**

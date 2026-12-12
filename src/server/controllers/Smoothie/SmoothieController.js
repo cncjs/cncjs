@@ -158,8 +158,12 @@ class SmoothieController {
     // Feeder
     feeder = null;
 
-    // Lines from clients, macros and the feeder that Smoothie has not answered yet.
-    // Smoothie ends a line at LF; a CRLF ending counts once.
+    // Manual writes: lines written outside the program stream, until Smoothie answers them.
+    // - What counts: LF ends a line (a CRLF ending counts once). The realtime commands `?` and
+    //   ^X get no reply and are not counted.
+    // - Whose reply: an `ok` or `error` that the Sender does not take (job running, or paused with
+    //   program lines unanswered) and that does not end the controller's own $G query.
+    // - Cleared: on the reset command and when the connection closes.
     manualWrites = new ManualWriteTracker({ lineTerminator: /\r?\n/ });
 
     // Sender

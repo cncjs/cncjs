@@ -160,8 +160,12 @@ class GrblController {
     // Feeder
     feeder = null;
 
-    // Lines from clients, macros and the feeder that Grbl has not answered yet.
-    // Grbl answers every CR and every LF, an empty line included.
+    // Manual writes: lines written outside the program stream, until Grbl answers them.
+    // - What counts: every CR and every LF ends a line, and Grbl answers each one, an empty line
+    //   included, so a CRLF ending waits for two replies. Realtime commands get no reply.
+    // - Whose reply: an `ok` or `error` that the Sender does not take (job running, or paused with
+    //   program lines unanswered) and that does not end the controller's own $G query.
+    // - Cleared: on Grbl's startup message (it follows a reset) and when the connection closes.
     manualWrites = new ManualWriteTracker({ lineTerminator: /\r|\n/ });
 
     // Sender

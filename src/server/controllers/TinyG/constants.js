@@ -1116,3 +1116,13 @@ export const TINYG_STATUS_CODES = [
     msg: '255'
   }
 ];
+
+// Single-character commands, acted on at once and answered with no response
+// https://github.com/synthetos/g2/wiki/Feedhold,-Resume,-and-Other-Simple-Commands
+export const TINYG_SINGLE_CHARACTER_COMMANDS = [
+  '!', // Feedhold
+  '~', // Cycle start (resume)
+  '%', // Queue flush
+  '\x04', // Kill job (^d)
+  '\x18', // Reset (^x)
+];

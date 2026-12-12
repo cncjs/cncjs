@@ -54,6 +54,17 @@ describe('ManualWriteTracker', () => {
     expect(smoothieTracker().noteWrite('G0 X1\r\n')).toBe(1);
   });
 
+  test('counts only the lines the controller answers', () => {
+    const tracker = new ManualWriteTracker({
+      lineTerminator: /\r|\n/,
+      producesReply: (line) => line.trim().length > 0,
+    });
+
+    // CRLF ends the line, and the empty line that follows gets no reply
+    expect(tracker.noteWrite('G0 X1\r\n\nG0 Y1\n')).toBe(2);
+    expect(tracker.getUnansweredLineCount()).toBe(2);
+  });
+
   test('a reply that no tracked line waits for is not counted', () => {
     const tracker = grblTracker();
 
