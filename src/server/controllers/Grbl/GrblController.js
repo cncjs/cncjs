@@ -115,7 +115,10 @@ class GrblController {
 
     queryTimer = null;
 
-    cancelPendingQueries = null;
+    // Throttled queries must be canceled during teardown.
+    throttledQueryActivity = null;
+
+    throttledQueryParserState = null;
 
     actionMask = {
       queryParserState: {
@@ -544,7 +547,7 @@ class GrblController {
       this.runner.on('status', (res) => {
         /**
          * Handle the scenario where a startup message is not received during UART communication.
-         * A status query (?) will be issued in the `queryActivity` function.
+         * A status query (?) will be issued in the `throttledQueryActivity` function.
          */
         if (!this.ready) {
           this.ready = true;
@@ -860,7 +863,7 @@ class GrblController {
       });
 
       // Restrict the function to execute once within the specified time interval, occurring only on the trailing edge of the timeout.
-      const queryActivity = _.throttle(() => {
+      this.throttledQueryActivity = _.throttle(() => {
         if (this.isOpen()) {
           this.connection.write('?');
         }
@@ -904,7 +907,7 @@ class GrblController {
         }
       };
 
-      const queryParserState = _.throttle(() => {
+      this.throttledQueryParserState = _.throttle(() => {
         // Check the ready flag
         if (!(this.ready)) {
           return;
@@ -943,11 +946,6 @@ class GrblController {
         }
       }, 500);
 
-      this.cancelPendingQueries = () => {
-        queryActivity.cancel();
-        queryParserState.cancel();
-      };
-
       this.queryTimer = setInterval(() => {
         if (this.isClose()) {
           // Serial port is closed
@@ -985,7 +983,7 @@ class GrblController {
 
         // Check the ready flag
         if (!(this.ready)) {
-          queryActivity();
+          this.throttledQueryActivity();
           return;
         }
 
@@ -993,7 +991,7 @@ class GrblController {
         queryStatusReport();
 
         // $G - Parser State
-        queryParserState();
+        this.throttledQueryParserState();
 
         // Check if the machine has stopped movement after completion
         if (this.actionTime.senderFinishTime > 0) {
@@ -1127,9 +1125,14 @@ class GrblController {
         this.queryTimer = null;
       }
 
-      if (this.cancelPendingQueries) {
-        this.cancelPendingQueries();
-        this.cancelPendingQueries = null;
+      if (this.throttledQueryActivity) {
+        this.throttledQueryActivity.cancel();
+        this.throttledQueryActivity = null;
+      }
+
+      if (this.throttledQueryParserState) {
+        this.throttledQueryParserState.cancel();
+        this.throttledQueryParserState = null;
       }
 
       if (this.runner) {
