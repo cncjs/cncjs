@@ -48,6 +48,7 @@ import {
   WRITE_SOURCE_SENDER
 } from '../constants';
 import * as builtinCommand from '../utils/builtin-command';
+import { checkClientRequestDuringJob, checkProgramChangeDuringJob } from '../utils/client-requests';
 import { isM0, isM1, isM6, isM109, isM190, replaceM6 } from '../utils/gcode';
 import ManualWriteTracker from '../utils/manual-writes';
 import { in2mm, mapPositionToUnits, mapValueToUnits } from '../utils/units';
@@ -56,7 +57,8 @@ import interpret from './interpret';
 import {
   MARLIN,
   QUERY_TYPE_POSITION,
-  QUERY_TYPE_TEMPERATURE
+  QUERY_TYPE_TEMPERATURE,
+  MARLIN_COMMANDS_DURING_JOB,
 } from './constants';
 
 const log = logger('controller:Marlin');
@@ -1390,6 +1392,28 @@ class MarlinController {
       });
     }
 
+    /**
+     * @brief Checks whether a client request may go to Marlin now.
+     * @param request - { type: 'command', cmd, args } or { type: 'write' | 'writeln', data }
+     * @return { allowed: true }, or { allowed: false, reason } with the refusal message for the requester
+     */
+    checkClientRequest(request) {
+      return checkClientRequestDuringJob(request, {
+        workflowState: this.workflow.state,
+        commandsDuringJob: MARLIN_COMMANDS_DURING_JOB,
+        realtimeCommandsDuringJob: [], // Marlin has no realtime commands
+      });
+    }
+
+    /**
+     * @brief Checks whether the loaded program may be replaced or unloaded now.
+     * @param description - what asks for the change, for the refusal message (e.g. `upload "part.gcode"`)
+     * @return { allowed: true }, or { allowed: false, reason } with the refusal message
+     */
+    checkProgramChange(description) {
+      return checkProgramChangeDuringJob(this.workflow.state, description);
+    }
+
     command(cmd, ...args) {
       const handler = {
         'gcode:load': () => {
@@ -1397,6 +1421,13 @@ class MarlinController {
           if (typeof context === 'function') {
             callback = context;
             context = {};
+          }
+
+          const programChange = this.checkProgramChange('command "gcode:load"');
+          if (!programChange.allowed) {
+            log.warn(programChange.reason);
+            callback(new Error(programChange.reason));
+            return;
           }
 
           // G4 P0 or P with a very small value will empty the planner queue and then
@@ -1420,6 +1451,12 @@ class MarlinController {
           callback(null, this.sender.toJSON());
         },
         'gcode:unload': () => {
+          const programChange = this.checkProgramChange('command "gcode:unload"');
+          if (!programChange.allowed) {
+            log.warn(programChange.reason);
+            return;
+          }
+
           this.workflow.stop();
 
           // Sender

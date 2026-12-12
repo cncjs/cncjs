@@ -414,11 +414,21 @@ describe('MarlinController', () => {
     test('gcode:unload clears the sender', () => {
       setup();
       controller.command('gcode:load', 'test', 'G0 X0\nG0 Y2');
-      controller.command('gcode:start');
       controller.command('gcode:unload');
       expect(controller.sender.state.gcode).toBe('');
       expect(controller.sender.state.total).toBe(0);
       expect(controller.workflow.state).toBe('idle');
+      expect(writes).toEqual([]);
+    });
+
+    test('gcode:unload is refused during a job and leaves the program and workflow as they are', () => {
+      setup();
+      controller.command('gcode:load', 'test', 'G0 X0\nG0 Y2');
+      controller.command('gcode:start');
+      controller.command('gcode:unload');
+      expect(controller.sender.state.name).toBe('test');
+      expect(controller.sender.state.total).toBe(3);
+      expect(controller.workflow.state).toBe('running');
       expect(writes.map(write => write.data)).toEqual(['G0 X0\n']);
     });
 

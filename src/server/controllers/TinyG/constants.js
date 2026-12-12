@@ -1126,3 +1126,28 @@ export const TINYG_SINGLE_CHARACTER_COMMANDS = [
   '\x04', // Kill job (^d)
   '\x18', // Reset (^x)
 ];
+
+// Commands a client may send while a program runs or is paused: job controls and reset. The status
+// query ({"sr":null}) and overrides are JSON lines, and jog cancel flushes the planner, which would
+// discard program moves; they are not listed.
+export const TINYG_COMMANDS_DURING_JOB = [
+  'gcode:stop',
+  'stop',
+  'gcode:pause',
+  'pause',
+  'gcode:resume',
+  'resume',
+  'feedhold',
+  'cyclestart',
+  'reset',
+  'feeder:start',
+  'feeder:stop',
+];
+
+// Single-character commands a write may carry while a program runs or is paused. Queue flush (%)
+// and job kill (^d) would discard program moves.
+export const TINYG_SINGLE_CHARACTER_COMMANDS_DURING_JOB = [
+  '!', // Feedhold
+  '~', // Cycle start (resume)
+  '\x18', // Reset (^x)
+];

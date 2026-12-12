@@ -561,3 +561,89 @@ test('does not reopen a serial port lost while the app transport is disconnected
     serialOpen.mockRestore();
   }
 });
+
+const connectAttachedClient = async () => {
+  const other = ioClient(`http://127.0.0.1:${server.address().port}`, {
+    forceNew: true,
+    reconnection: false,
+    transports: ['websocket'],
+  });
+  await new Promise((resolve, reject) => {
+    other.once('connect', resolve);
+    other.once('connect_error', reject);
+  });
+  expect(await new Promise(resolve => {
+    other.emit('attach', PORT, resolve);
+  })).toBeNull();
+  return other;
+};
+
+test('a refused client request goes only to its requester and is acknowledged once', async () => {
+  trackControllers('Grbl', GrblController);
+  expect(await requestOpen()).toBeNull();
+  const { controller } = controllers[0];
+  const port = SerialPort.instances[0];
+  const other = await connectAttachedClient();
+
+  try {
+    expect(await new Promise(resolve => {
+      client.emit('command', PORT, 'gcode:load', 'a.gcode', 'G0 X1\nG0 X2', {}, resolve);
+    })).toBeNull();
+    client.emit('command', PORT, 'gcode:start');
+
+    const reads = [];
+    const otherReads = [];
+    client.on('serialport:read', data => reads.push(data));
+    other.on('serialport:read', data => otherReads.push(data));
+    port.write.mockClear();
+
+    const lineAck = jest.fn();
+    await new Promise(resolve => {
+      client.emit('writeln', PORT, 'M5', {}, (...args) => {
+        lineAck(...args);
+        resolve();
+      });
+    });
+    const loadAck = jest.fn();
+    await new Promise(resolve => {
+      client.emit('command', PORT, 'gcode:load', 'b.gcode', 'G0 Y1', {}, (...args) => {
+        loadAck(...args);
+        resolve();
+      });
+    });
+    // A round trip on the other client: anything sent to it before has arrived
+    expect(await new Promise(resolve => {
+      other.emit('attach', PORT, resolve);
+    })).toBeNull();
+
+    expect(controller.workflow.state).toBe('running');
+    expect(lineAck).toHaveBeenCalledTimes(1);
+    expect(lineAck.mock.calls[0][0].message).toMatch(/^Refused writeln "M5": a program is running/);
+    expect(loadAck).toHaveBeenCalledTimes(1);
+    expect(loadAck.mock.calls[0][0].message).toMatch(/^Refused command "gcode:load": a program is active/);
+    expect(reads).toEqual(expect.arrayContaining([lineAck.mock.calls[0][0].message, loadAck.mock.calls[0][0].message]));
+    expect(otherReads.filter(data => data.startsWith('Refused'))).toEqual([]);
+    expect(port.write.mock.calls.map(([data]) => String(data))).not.toContain('M5\n');
+    expect(controller.sender.state.name).toBe('a.gcode');
+  } finally {
+    other.disconnect();
+  }
+});
+
+test('write and writeln accept an acknowledgement callback without a context', async () => {
+  trackControllers('Grbl', GrblController);
+  expect(await requestOpen()).toBeNull();
+  const { controller } = controllers[0];
+  const write = jest.spyOn(controller, 'write');
+  const writeln = jest.spyOn(controller, 'writeln');
+
+  expect(await new Promise(resolve => {
+    client.emit('write', PORT, 'G0 X1\n', resolve);
+  })).toBeNull();
+  expect(await new Promise(resolve => {
+    client.emit('writeln', PORT, 'G0 X2', resolve);
+  })).toBeNull();
+
+  expect(write).toHaveBeenCalledWith('G0 X1\n', {});
+  expect(writeln).toHaveBeenCalledWith('G0 X2', {});
+});

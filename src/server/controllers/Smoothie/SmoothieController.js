@@ -46,6 +46,7 @@ import {
   WRITE_SOURCE_FEEDER
 } from '../constants';
 import * as builtinCommand from '../utils/builtin-command';
+import { checkClientRequestDuringJob, checkProgramChangeDuringJob } from '../utils/client-requests';
 import { isM0, isM1, isM6, replaceM6 } from '../utils/gcode';
 import ManualWriteTracker from '../utils/manual-writes';
 import { isRealtimeCommand } from '../utils/realtime';
@@ -54,7 +55,9 @@ import SmoothieRunner from './SmoothieRunner';
 import {
   SMOOTHIE,
   SMOOTHIE_ACTIVE_STATE_HOLD,
-  SMOOTHIE_REALTIME_COMMANDS
+  SMOOTHIE_REALTIME_COMMANDS,
+  SMOOTHIE_COMMANDS_DURING_JOB,
+  SMOOTHIE_REALTIME_COMMANDS_DURING_JOB,
 } from './constants';
 
 const log = logger('controller:Smoothie');
@@ -1296,6 +1299,28 @@ class SmoothieController {
       });
     }
 
+    /**
+     * @brief Checks whether a client request may go to Smoothie now.
+     * @param request - { type: 'command', cmd, args } or { type: 'write' | 'writeln', data }
+     * @return { allowed: true }, or { allowed: false, reason } with the refusal message for the requester
+     */
+    checkClientRequest(request) {
+      return checkClientRequestDuringJob(request, {
+        workflowState: this.workflow.state,
+        commandsDuringJob: SMOOTHIE_COMMANDS_DURING_JOB,
+        realtimeCommandsDuringJob: SMOOTHIE_REALTIME_COMMANDS_DURING_JOB,
+      });
+    }
+
+    /**
+     * @brief Checks whether the loaded program may be replaced or unloaded now.
+     * @param description - what asks for the change, for the refusal message (e.g. `upload "part.gcode"`)
+     * @return { allowed: true }, or { allowed: false, reason } with the refusal message
+     */
+    checkProgramChange(description) {
+      return checkProgramChangeDuringJob(this.workflow.state, description);
+    }
+
     command(cmd, ...args) {
       const handler = {
         'gcode:load': () => {
@@ -1303,6 +1328,13 @@ class SmoothieController {
           if (typeof context === 'function') {
             callback = context;
             context = {};
+          }
+
+          const programChange = this.checkProgramChange('command "gcode:load"');
+          if (!programChange.allowed) {
+            log.warn(programChange.reason);
+            callback(new Error(programChange.reason));
+            return;
           }
 
           // G4 P0 or P with a very small value will empty the planner queue and then
@@ -1326,6 +1358,12 @@ class SmoothieController {
           callback(null, this.sender.toJSON());
         },
         'gcode:unload': () => {
+          const programChange = this.checkProgramChange('command "gcode:unload"');
+          if (!programChange.allowed) {
+            log.warn(programChange.reason);
+            return;
+          }
+
           this.workflow.stop();
 
           // Sender
@@ -1905,6 +1943,22 @@ class SmoothieController {
         return;
       }
 
+      if (isRealtimeCommand(data, SMOOTHIE_REALTIME_COMMANDS)) {
+        // The character alone: Smoothie reads a line ending after it as an empty line and answers
+        // it with `ok`, which the Sender would take for a program line's reply
+        const realtimeCommand = data.charAt(0);
+
+        this.actionMask.replyStatusReport = (realtimeCommand === '?') || this.actionMask.replyStatusReport;
+
+        this.emit('serialport:write', realtimeCommand, {
+          ...context,
+          source: WRITE_SOURCE_CLIENT
+        });
+        this.connection.write(realtimeCommand);
+        log.silly(`> ${JSON.stringify(realtimeCommand)}`);
+        return;
+      }
+
       const cmd = data.trim();
       this.actionMask.replyStatusReport = (cmd === '?') || this.actionMask.replyStatusReport;
       this.actionMask.replyParserState = (cmd === '$G') || this.actionMask.replyParserState;
@@ -1913,16 +1967,13 @@ class SmoothieController {
         ...context,
         source: WRITE_SOURCE_CLIENT
       });
-      // A realtime command (status query, reset) is no line and gets no ok
-      if (!isRealtimeCommand(data, SMOOTHIE_REALTIME_COMMANDS)) {
-        this.manualWrites.noteWrite(data);
-      }
+      this.manualWrites.noteWrite(data);
       this.connection.write(data);
       log.silly(`> ${data}`);
     }
 
     writeln(data, context) {
-      if (_.includes(SMOOTHIE_REALTIME_COMMANDS, data)) {
+      if (isRealtimeCommand(data, SMOOTHIE_REALTIME_COMMANDS)) {
         this.write(data, context);
       } else {
         this.write(data + '\n', context);

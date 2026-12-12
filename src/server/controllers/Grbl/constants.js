@@ -38,6 +38,28 @@ export const GRBL_REALTIME_COMMANDS = [
   '\xa1', // Toggle Mist Coolant
 ];
 
+// Commands a client may send while a program runs or is paused: job controls, status, reset, and
+// jog cancel and overrides, which Grbl takes as realtime bytes. A command that writes a line is not
+// listed. A write may carry any of GRBL_REALTIME_COMMANDS then.
+export const GRBL_COMMANDS_DURING_JOB = [
+  'gcode:stop',
+  'stop',
+  'gcode:pause',
+  'pause',
+  'gcode:resume',
+  'resume',
+  'feedhold',
+  'cyclestart',
+  'statusreport',
+  'reset',
+  'jogCancel',
+  'feedOverride',
+  'spindleOverride',
+  'rapidOverride',
+  'feeder:start',
+  'feeder:stop',
+];
+
 // https://github.com/grbl/grbl/wiki/Configuring-Grbl-v0.9
 // http://linuxcnc.org/docs/html/gcode/overview.html#cap:modal-groups
 export const GRBL_MODAL_GROUPS = [
