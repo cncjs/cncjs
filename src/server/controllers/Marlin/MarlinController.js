@@ -136,7 +136,12 @@ class MarlinController {
     feeder = null;
 
     // Manual writes: lines written outside the program stream, until Marlin answers them.
-    // - What counts: CR or LF ends a line. Marlin answers neither an empty nor a comment-only line.
+    // - What counts: CR or LF ends a line. Marlin keeps every character before a `;`, spaces
+    //   included, and answers any line that keeps one: a line of spaces gets "Unknown command"
+    //   and `ok`. A line that is empty before its `;` gets no reply. Parentheses are no comment
+    //   unless the firmware is built with PAREN_COMMENTS (off by default), so `(note)` is answered.
+    //   Source (Marlin bugfix-2.1.x): process_stream_char(), process_line_done() and
+    //   get_serial_commands() in gcode/queue.cpp; process_parsed_command() in gcode/gcode.cpp.
     // - Whose reply: an `ok` unless the write history credits it to a program line (sender) or to
     //   the controller's own query (server). The history keeps only the last line written, so an
     //   `ok` without a source answers a further line of a raw write. Marlin's `ok` follows an error
@@ -144,7 +149,7 @@ class MarlinController {
     // - Cleared: on Marlin's `start` message, after M112 (reset) and when the connection closes.
     manualWrites = new ManualWriteTracker({
       lineTerminator: /\r|\n/,
-      producesReply: (line) => line.replace(/;.*$/, '').trim().length > 0,
+      producesReply: (line) => line.replace(/;.*$/, '').length > 0,
     });
 
     // Sender

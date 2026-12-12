@@ -159,12 +159,16 @@ class SmoothieController {
     feeder = null;
 
     // Manual writes: lines written outside the program stream, until Smoothie answers them.
-    // - What counts: LF ends a line (a CRLF ending counts once). The realtime commands `?` and
-    //   ^X get no reply and are not counted.
+    // - What counts: CR, LF or a CRLF pair ends a line, and Smoothie answers each line with `ok`,
+    //   an empty line included. Realtime commands (SMOOTHIE_REALTIME_COMMANDS) get no reply and
+    //   are not counted. A CRLF pair split across two writes counts as two lines.
+    //   Source (Smoothieware edge): on_serial_char_received() in SerialConsole.cpp and USBSerial.cpp
+    //   (CR ends a line, the LF of a CRLF pair is dropped) and on_console_line_received() in
+    //   GcodeDispatch.cpp (`ok` for an empty line).
     // - Whose reply: an `ok` or `error` that the Sender does not take (job running, or paused with
     //   program lines unanswered) and that does not end the controller's own $G query.
     // - Cleared: on the reset command and when the connection closes.
-    manualWrites = new ManualWriteTracker({ lineTerminator: /\r?\n/ });
+    manualWrites = new ManualWriteTracker({ lineTerminator: /\r\n|\r|\n/ });
 
     // Sender
     sender = null;

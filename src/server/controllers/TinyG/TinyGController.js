@@ -202,6 +202,11 @@ class TinyGController {
     // Manual writes: lines written outside the program stream, until TinyG answers them.
     // - What counts: CR or LF ends a line. TinyG answers every line with a response ({"r":...}),
     //   but not an empty line or a single-character command (TINYG_SINGLE_CHARACTER_COMMANDS).
+    //   g2core reads `%` as a command only during a feed hold or right after `!`; anywhere else it
+    //   is a G-code comment line and gets a response. The controller writes `%` only after `!`.
+    //   Source (synthetos/g2 edge): LineRXBuffer::_scanBuffer() in xio.cpp skips empty lines and
+    //   the line ending after a single-character command; _dispatch_kernel() in controller.cpp
+    //   handles those commands without a response.
     // - Whose reply: a response that the Sender does not take (job running, or paused with program
     //   lines unanswered) and that is not an unsolicited report. Queue and status reports
     //   ({"qr":...}, {"sr":...}) are not responses.

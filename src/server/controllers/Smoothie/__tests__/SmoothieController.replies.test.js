@@ -50,6 +50,15 @@ describe('SmoothieController reply accounting', () => {
     expect(controller.manualWrites.getUnansweredLineCount()).toBe(2);
   });
 
+  test('a CR alone ends a line', () => {
+    const { controller } = setup();
+
+    controller.write('G0 X1\r');
+
+    expect(controller.manualWrites.getUnansweredLineCount()).toBe(1);
+    expect(controller.manualWrites.hasPartialLine()).toBe(false);
+  });
+
   test('realtime commands wait for no reply', () => {
     const { controller } = setup();
 

@@ -163,6 +163,9 @@ class GrblController {
     // Manual writes: lines written outside the program stream, until Grbl answers them.
     // - What counts: every CR and every LF ends a line, and Grbl answers each one, an empty line
     //   included, so a CRLF ending waits for two replies. Realtime commands get no reply.
+    //   Source (gnea/grbl 1.1h): protocol_main_loop() in protocol.c ends a line at CR or LF and
+    //   answers an empty line with `ok`; the serial RX interrupt in serial.c takes realtime bytes
+    //   out of the stream before they reach a line.
     // - Whose reply: an `ok` or `error` that the Sender does not take (job running, or paused with
     //   program lines unanswered) and that does not end the controller's own $G query.
     // - Cleared: on Grbl's startup message (it follows a reset) and when the connection closes.

@@ -44,6 +44,14 @@ describe('MarlinController reply accounting', () => {
     expect(controller.manualWrites.getUnansweredLineCount()).toBe(0);
   });
 
+  test('a line of spaces waits for its ok; Marlin answers it with "Unknown command"', () => {
+    const { controller } = setup();
+
+    controller.write('   \n');
+
+    expect(controller.manualWrites.getUnansweredLineCount()).toBe(1);
+  });
+
   test('an ok for a program line or for the controller\'s own query is not a manual reply', () => {
     const { controller } = setup();
     controller.write('G0 X1\n');
