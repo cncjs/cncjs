@@ -13,33 +13,17 @@ import { FlexContainer, Row, Col } from 'app/components/GridSystem';
 import Margin from 'app/components/Margin';
 import Space from 'app/components/Space';
 import i18n from 'app/lib/i18n';
-import { POSITION_COLORS, normalizePositionColor } from '../constants';
+import styles from './form.styl';
 
 const IMPERIAL_JOG_DISTANCES_MAX = 5;
 const METRIC_JOG_DISTANCES_MAX = 5;
-
-/**
- * @brief Returns the translated label for a position color.
- * @param name - position color name
- * @return the label shown in the color select
- */
-const positionColorLabel = (name) => ({
-  default: i18n._('Default'),
-  green: i18n._('Green'),
-  amber: i18n._('Amber'),
-  cyan: i18n._('Cyan')
-}[name]);
 
 class General extends PureComponent {
     static propTypes = {
       axes: PropTypes.array.isRequired,
       imperialJogDistances: PropTypes.array.isRequired,
-      metricJogDistances: PropTypes.array.isRequired,
-      machinePositionColor: PropTypes.string,
-      workPositionColor: PropTypes.string
+      metricJogDistances: PropTypes.array.isRequired
     };
-
-    id = _uniqueId('axes-settings-');
 
     field = {
       axisX: null,
@@ -52,9 +36,7 @@ class General extends PureComponent {
 
     state = {
       imperialJogDistances: ensureArray(this.props.imperialJogDistances),
-      metricJogDistances: ensureArray(this.props.metricJogDistances),
-      machinePositionColor: normalizePositionColor(this.props.machinePositionColor),
-      workPositionColor: normalizePositionColor(this.props.workPositionColor)
+      metricJogDistances: ensureArray(this.props.metricJogDistances)
     };
 
     get value() {
@@ -88,23 +70,12 @@ class General extends PureComponent {
       return {
         axes,
         imperialJogDistances,
-        metricJogDistances,
-        machinePositionColor: this.state.machinePositionColor,
-        workPositionColor: this.state.workPositionColor
+        metricJogDistances
       };
     }
 
     withFieldRef = (key) => (node) => {
       _set(this.field, key, node);
-    };
-
-    /**
-     * @brief Returns a change handler that stores a position color select's value.
-     * @param key - state key (machinePositionColor or workPositionColor)
-     * @return the onChange handler
-     */
-    changePositionColor = (key) => (event) => {
-      this.setState({ [key]: event.target.value });
     };
 
     addMetricJogDistance = () => (event) => {
@@ -171,13 +142,12 @@ class General extends PureComponent {
 
     render() {
       const { axes } = this.props;
-      const { imperialJogDistances, metricJogDistances, machinePositionColor, workPositionColor } = this.state;
-      const id = this.id;
+      const { imperialJogDistances, metricJogDistances } = this.state;
 
       return (
         <FlexContainer fluid gutterWidth={0}>
-          <div style={{ display: 'flex', columnGap: 24 }}>
-            <div style={{ flex: '1 1 auto', minWidth: 0 }}>
+          <div className={styles.generalLayout}>
+            <div className={styles.generalAxes}>
               <Margin bottom={15}>
                 <label><strong>{i18n._('Axes')}</strong></label>
                 <Row>
@@ -335,37 +305,6 @@ class General extends PureComponent {
                   </Col>
                 </Row>
               </Margin>
-            </div>
-            <div style={{ flex: '0 0 180px' }}>
-              <div role="group" aria-labelledby={`${id}-colors`}>
-                <label id={`${id}-colors`}><strong>{i18n._('Text color')}</strong></label>
-                <FormGroup>
-                  <label htmlFor={`${id}-machine-color`}>{i18n._('Machine Position')}</label>
-                  <select
-                    id={`${id}-machine-color`}
-                    className="form-control"
-                    value={machinePositionColor}
-                    onChange={this.changePositionColor('machinePositionColor')}
-                  >
-                    {POSITION_COLORS.map(name => (
-                      <option key={name} value={name}>{positionColorLabel(name)}</option>
-                    ))}
-                  </select>
-                </FormGroup>
-                <FormGroup>
-                  <label htmlFor={`${id}-work-color`}>{i18n._('Work Position')}</label>
-                  <select
-                    id={`${id}-work-color`}
-                    className="form-control"
-                    value={workPositionColor}
-                    onChange={this.changePositionColor('workPositionColor')}
-                  >
-                    {POSITION_COLORS.map(name => (
-                      <option key={name} value={name}>{positionColorLabel(name)}</option>
-                    ))}
-                  </select>
-                </FormGroup>
-              </div>
             </div>
           </div>
         </FlexContainer>

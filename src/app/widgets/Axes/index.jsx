@@ -9,6 +9,7 @@ import React, { PureComponent } from 'react';
 import api from 'app/api';
 import Space from 'app/components/Space';
 import Widget from 'app/components/Widget';
+import { normalizeHexColor } from 'app/lib/color-utils';
 import combokeys from 'app/lib/combokeys';
 import controller from 'app/lib/controller';
 import { preventDefault } from 'app/lib/dom-events';
@@ -48,15 +49,13 @@ import {
 import {
   MODAL_NONE,
   MODAL_SETTINGS,
-  DEFAULT_AXES,
-  normalizePositionColor
+  DEFAULT_AXES
 } from './constants';
 import styles from './index.styl';
 
 class AxesWidget extends PureComponent {
     static propTypes = {
       widgetId: PropTypes.string.isRequired,
-      onFork: PropTypes.func.isRequired,
       onRemove: PropTypes.func.isRequired,
       sortable: PropTypes.object
     };
@@ -207,17 +206,12 @@ class AxesWidget extends PureComponent {
         this.setState(state => ({
           mdi: {
             ...state.mdi,
-            disabled: !state.mdi.disabled
+            enabled: !state.mdi.enabled
           }
         }));
       },
       toggleKeypadJogging: () => {
-        this.setState(state => ({
-          jog: {
-            ...state.jog,
-            keypad: !state.jog.keypad
-          }
-        }));
+        this.setState(state => ({ jog: { ...state.jog, keypad: !state.jog.keypad } }));
       },
       selectAxis: (axis = '') => {
         this.setState(state => ({
@@ -337,9 +331,9 @@ class AxesWidget extends PureComponent {
 
     shuttleControlEvents = {
       SELECT_AXIS: (event, { axis }) => {
-        const { canClick, jog } = this.state;
+        const { jog } = this.state;
 
-        if (!canClick) {
+        if (!this.canClick()) {
           return;
         }
 
@@ -350,14 +344,14 @@ class AxesWidget extends PureComponent {
         }
       },
       JOG: (event, { axis = null, direction = 1, factor = 1 }) => {
-        const { canClick, jog } = this.state;
+        const { jog } = this.state;
 
-        if (!canClick) {
+        if (!this.canClick()) {
           return;
         }
 
-        if (axis !== null && !jog.keypad) {
-          // keypad jogging is disabled
+        if (axis !== null && (!jog.keypad || this.state.minimized)) {
+          // keypad jogging is unavailable when disabled or collapsed
           return;
         }
 
@@ -377,7 +371,9 @@ class AxesWidget extends PureComponent {
           c: () => this.actions.jog({ C: direction * distance * factor })
         }[axis];
 
-        jogAxis && jogAxis();
+        if (jogAxis) {
+          jogAxis();
+        }
       },
       JOG_LEVER_SWITCH: (event, { key = '' }) => {
         if (key === '-') {
@@ -389,23 +385,19 @@ class AxesWidget extends PureComponent {
         }
       },
       SHUTTLE: (event, { zone = 0 }) => {
-        const { canClick, jog } = this.state;
-
-        if (!canClick) {
-          return;
-        }
+        const { jog } = this.state;
 
         if (zone === 0) {
           // Clear accumulated result
           this.shuttleControl.clear();
 
-          if (jog.axis) {
+          if (jog.axis && this.canClick()) {
             controller.command('gcode', 'G90');
           }
           return;
         }
 
-        if (!jog.axis) {
+        if (!this.canClick() || !jog.axis) {
           return;
         }
 
@@ -427,14 +419,19 @@ class AxesWidget extends PureComponent {
     };
 
     controllerEvents = {
+      'disconnect': () => {
+        this.shuttleControl.clear();
+      },
       'config:change': () => {
         this.fetchMDICommands();
       },
       'serialport:open': (options) => {
         const { port } = options;
+        this.shuttleControl.clear();
         this.setState({ port: port });
       },
       'serialport:close': (options) => {
+        this.shuttleControl.clear();
         const initialState = this.getInitialState();
         this.setState(state => ({
           ...initialState,
@@ -446,6 +443,9 @@ class AxesWidget extends PureComponent {
       },
       'workflow:state': (workflowState) => {
         const canJog = (workflowState !== WORKFLOW_STATE_RUNNING);
+        if (!canJog) {
+          this.shuttleControl.clear();
+        }
 
         // Disable keypad jogging and shuttle wheel when the workflow state is 'running'.
         // This prevents accidental movement while sending G-code commands.
@@ -640,6 +640,10 @@ class AxesWidget extends PureComponent {
         mdi
       } = this.state;
 
+      if (this.shuttleControl && !this.canClick()) {
+        this.shuttleControl.clear();
+      }
+
       this.config.set('minimized', minimized);
       this.config.set('axes', axes);
       this.config.set('jog.keypad', jog.keypad);
@@ -649,14 +653,13 @@ class AxesWidget extends PureComponent {
       if (units === METRIC_UNITS) {
         this.config.set('jog.metric.step', Number(jog.metric.step) || 0);
       }
-      this.config.set('mdi.disabled', mdi.disabled);
+      this.config.set('mdi.enabled', mdi.enabled);
     }
 
     getInitialState() {
       return {
         minimized: this.config.get('minimized', false),
         isFullscreen: false,
-        canClick: true, // Defaults to true
         port: controller.port,
         units: METRIC_UNITS,
         controller: {
@@ -701,12 +704,12 @@ class AxesWidget extends PureComponent {
           }
         },
         mdi: {
-          disabled: this.config.get('mdi.disabled'),
+          enabled: this.config.get('mdi.enabled', true),
           commands: []
         },
         positionColor: {
-          machine: normalizePositionColor(this.config.get('positionColor.machine')),
-          work: normalizePositionColor(this.config.get('positionColor.work'))
+          machine: normalizeHexColor(this.config.get('appearance.machinePositionColor')),
+          work: normalizeHexColor(this.config.get('appearance.workPositionColor'))
         }
       };
     }
@@ -734,6 +737,9 @@ class AxesWidget extends PureComponent {
       // Shuttle Zone
       this.shuttleControl = new ShuttleControl();
       this.shuttleControl.on('flush', ({ axis, feedrate, relativeDistance }) => {
+        if (!this.canClick()) {
+          return;
+        }
         feedrate = feedrate.toFixed(3) * 1;
         relativeDistance = relativeDistance.toFixed(4) * 1;
 
@@ -749,6 +755,7 @@ class AxesWidget extends PureComponent {
         combokeys.removeListener(eventName, callback);
       });
 
+      this.shuttleControl.clear();
       this.shuttleControl.removeAllListeners('flush');
       this.shuttleControl = null;
     }
@@ -807,10 +814,8 @@ class AxesWidget extends PureComponent {
     }
 
     render() {
-      const { widgetId } = this.props;
       const { minimized, isFullscreen } = this.state;
       const { units, machinePosition, workPosition } = this.state;
-      const isForkedWidget = widgetId.match(/\w+:[\w\-]+/);
       const config = this.config;
       const state = {
         ...this.state,
@@ -837,34 +842,9 @@ class AxesWidget extends PureComponent {
                 <i aria-hidden="true" className="fa fa-bars" />
                 <Space width="8" />
               </Widget.Sortable>
-              {isForkedWidget &&
-                <i aria-hidden="true" className="fa fa-code-fork" style={{ marginRight: 5 }} />}
               {i18n._('Axes')}
             </Widget.Title>
             <Widget.Controls className={this.props.sortable.filterClassName}>
-              <KeypadOverlay
-                show={state.canClick && state.jog.keypad}
-              >
-                <Widget.Button
-                  aria-label="Toggle keypad jogging"
-                  title={i18n._('Keypad jogging')}
-                  onClick={actions.toggleKeypadJogging}
-                  inverted={state.jog.keypad}
-                  disabled={!state.canClick}
-                >
-                  <i aria-hidden="true" className="fa fa-keyboard-o" />
-                </Widget.Button>
-              </KeypadOverlay>
-              <Widget.Button
-                aria-label="Toggle manual data input mode"
-                title={i18n._('Manual Data Input')}
-                onClick={actions.toggleMDIMode}
-                inverted={!state.mdi.disabled}
-              >
-                <Space width="4" />
-                {i18n._('MDI')}
-                <Space width="4" />
-              </Widget.Button>
               <Widget.Button
                 aria-label="Axes settings"
                 title={i18n._('Edit')}
@@ -897,8 +877,6 @@ class AxesWidget extends PureComponent {
                 onSelect={(eventKey) => {
                   if (eventKey === 'fullscreen') {
                     actions.toggleFullscreen();
-                  } else if (eventKey === 'fork') {
-                    this.props.onFork();
                   } else if (eventKey === 'remove') {
                     this.props.onRemove();
                   }
@@ -917,11 +895,6 @@ class AxesWidget extends PureComponent {
                   <Space width="4" />
                   {!isFullscreen ? i18n._('Enter Full Screen') : i18n._('Exit Full Screen')}
                 </Widget.DropdownMenuItem>
-                <Widget.DropdownMenuItem eventKey="fork">
-                  <i aria-hidden="true" className="fa fa-fw fa-code-fork" />
-                  <Space width="4" />
-                  {i18n._('Fork Widget')}
-                </Widget.DropdownMenuItem>
                 <Widget.DropdownMenuItem eventKey="remove">
                   <i aria-hidden="true" className="fa fa-fw fa-times" />
                   <Space width="4" />
@@ -934,9 +907,39 @@ class AxesWidget extends PureComponent {
             aria-hidden={minimized}
             className={cx(
               styles['widget-content'],
-              { [styles.hidden]: minimized }
+              { [styles.hidden]: minimized },
+              { [styles.fullscreen]: isFullscreen }
             )}
           >
+            <div className={styles.toolbar}>
+              <div className={styles.toolbarGroup}>
+                <KeypadOverlay show={state.canClick && state.jog.keypad}>
+                  <button
+                    type="button"
+                    className={cx(styles.toolbarButton, { [styles.active]: state.jog.keypad })}
+                    aria-label="Toggle keypad jogging"
+                    aria-pressed={state.jog.keypad}
+                    title={state.jog.keypad ? i18n._('Disable keypad jogging') : i18n._('Enable keypad jogging')}
+                    onClick={actions.toggleKeypadJogging}
+                    disabled={!state.canClick}
+                  >
+                    <i aria-hidden="true" className="fa fa-keyboard-o" />
+                  </button>
+                </KeypadOverlay>
+              </div>
+              <div className={styles.toolbarGroup}>
+                <button
+                  type="button"
+                  className={cx(styles.toolbarButton, styles.mdiButton, { [styles.active]: state.mdi.enabled })}
+                  aria-label={i18n._('Custom Commands')}
+                  aria-pressed={state.mdi.enabled}
+                  title={state.mdi.enabled ? i18n._('Hide custom command buttons') : i18n._('Show custom command buttons')}
+                  onClick={actions.toggleMDIMode}
+                >
+                  {i18n._('MDI')}
+                </button>
+              </div>
+            </div>
             {state.modal.name === MODAL_SETTINGS && (
               <Settings
                 config={config}
@@ -944,14 +947,15 @@ class AxesWidget extends PureComponent {
                   const axes = config.get('axes', DEFAULT_AXES);
                   const imperialJogDistances = ensureArray(config.get('jog.imperial.distances', []));
                   const metricJogDistances = ensureArray(config.get('jog.metric.distances', []));
-                  const positionColor = {
-                    machine: normalizePositionColor(config.get('positionColor.machine')),
-                    work: normalizePositionColor(config.get('positionColor.work'))
-                  };
+                  const machinePositionColor = normalizeHexColor(config.get('appearance.machinePositionColor'));
+                  const workPositionColor = normalizeHexColor(config.get('appearance.workPositionColor'));
 
                   this.setState(state => ({
                     axes: axes,
-                    positionColor: positionColor,
+                    positionColor: {
+                      machine: machinePositionColor,
+                      work: workPositionColor
+                    },
                     jog: {
                       ...state.jog,
                       imperial: {
@@ -970,7 +974,9 @@ class AxesWidget extends PureComponent {
                 onCancel={actions.closeModal}
               />
             )}
-            <Axes config={config} state={state} actions={actions} />
+            <div className={styles.axesContent}>
+              <Axes config={config} state={state} actions={actions} />
+            </div>
           </Widget.Content>
         </Widget>
       );

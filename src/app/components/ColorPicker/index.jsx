@@ -1,0 +1,54 @@
+import PropTypes from 'prop-types';
+import React from 'react';
+import i18n from 'app/lib/i18n';
+import { normalizeHexColor } from 'app/lib/color-utils';
+import styles from './index.styl';
+
+const ColorPicker = ({ id, label, color, isDefault, disabled, onChange }) => {
+  const labelId = `${id}-label`;
+  const valueId = `${id}-value`;
+
+  return (
+    <div role="group" aria-labelledby={labelId}>
+      <label id={labelId} htmlFor={id}>{label}</label>
+      <div className={styles.row}>
+        <input
+          id={id}
+          type="color"
+          className={`form-control ${styles.swatch}`}
+          value={color}
+          disabled={disabled}
+          aria-describedby={valueId}
+          onChange={(event) => {
+            const value = normalizeHexColor(event.target.value);
+            if (value) {
+              onChange(value);
+            }
+          }}
+        />
+        <code id={valueId} className={styles.hex}>{color.toUpperCase()}</code>
+        <button
+          type="button"
+          className={styles.reset}
+          title={i18n._('Reset')}
+          aria-label={i18n._('Reset')}
+          disabled={isDefault}
+          onClick={() => onChange(null)}
+        >
+          <i aria-hidden="true" className="fa fa-undo" />
+        </button>
+      </div>
+    </div>
+  );
+};
+
+ColorPicker.propTypes = {
+  id: PropTypes.string.isRequired,
+  label: PropTypes.string.isRequired,
+  color: PropTypes.string.isRequired,
+  isDefault: PropTypes.bool.isRequired,
+  disabled: PropTypes.bool,
+  onChange: PropTypes.func.isRequired
+};
+
+export default ColorPicker;

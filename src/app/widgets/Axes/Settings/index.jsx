@@ -8,13 +8,12 @@ import { Button } from 'app/components/Buttons';
 import Modal from 'app/components/Modal';
 import { Nav, NavItem } from 'app/components/Navs';
 import i18n from 'app/lib/i18n';
+import { normalizeHexColor } from 'app/lib/color-utils';
 import General from './General';
+import Appearance from './Appearance';
 import MDI from './MDI';
 import ShuttleXpress from './ShuttleXpress';
-import {
-  DEFAULT_AXES,
-  normalizePositionColor
-} from '../constants';
+import { DEFAULT_AXES } from '../constants';
 
 const TabContent = styled.div`
     padding: 10px 15px;
@@ -41,6 +40,7 @@ class Settings extends PureComponent {
 
     node = {
       general: null,
+      appearance: null,
       mdi: null,
       shuttleXpress: null
     };
@@ -51,8 +51,6 @@ class Settings extends PureComponent {
       // General
       general: {
         axes: this.config.get('axes', DEFAULT_AXES),
-        machinePositionColor: normalizePositionColor(this.config.get('positionColor.machine')),
-        workPositionColor: normalizePositionColor(this.config.get('positionColor.work')),
         jog: {
           imperial: {
             distances: ensureArray(this.config.get('jog.imperial.distances', []))
@@ -61,6 +59,11 @@ class Settings extends PureComponent {
             distances: ensureArray(this.config.get('jog.metric.distances', []))
           }
         }
+      },
+
+      appearance: {
+        machinePositionColor: normalizeHexColor(this.config.get('appearance.machinePositionColor')),
+        workPositionColor: normalizeHexColor(this.config.get('appearance.workPositionColor'))
       },
 
       // ShuttleXpress
@@ -87,16 +90,15 @@ class Settings extends PureComponent {
       const {
         axes = DEFAULT_AXES,
         imperialJogDistances,
-        metricJogDistances,
-        machinePositionColor,
-        workPositionColor
+        metricJogDistances
       } = this.node.general.value;
 
       this.config.replace('axes', ensureArray(axes));
       this.config.replace('jog.imperial.distances', ensureArray(imperialJogDistances));
       this.config.replace('jog.metric.distances', ensureArray(metricJogDistances));
-      this.config.set('positionColor.machine', normalizePositionColor(machinePositionColor));
-      this.config.set('positionColor.work', normalizePositionColor(workPositionColor));
+      const { machinePositionColor, workPositionColor } = this.node.appearance.state;
+      this.config.set('appearance.machinePositionColor', machinePositionColor);
+      this.config.set('appearance.workPositionColor', workPositionColor);
 
       // ShuttleXpress
       const { feedrateMin, feedrateMax, hertz, overshoot } = this.node.shuttleXpress.state;
@@ -107,12 +109,13 @@ class Settings extends PureComponent {
     };
 
     render() {
-      const { general, shuttleXpress } = this.state;
+      const { general, appearance, shuttleXpress } = this.state;
 
       return (
         <Modal
           disableOverlay
           size="md"
+          style={{ maxWidth: 'calc(100vw - 30px)', minWidth: 0 }}
           onClose={this.props.onCancel}
         >
           <Modal.Header>
@@ -130,7 +133,8 @@ class Settings extends PureComponent {
                 paddingLeft: 15
               }}
             >
-              <NavItem eventKey="general">{i18n._('General')}</NavItem>
+              <NavItem eventKey="general">{i18n._('Display')}</NavItem>
+              <NavItem eventKey="appearance">{i18n._('Appearance')}</NavItem>
               <NavItem eventKey="mdi">{i18n._('Custom Commands')}</NavItem>
               <NavItem eventKey="shuttleXpress">{i18n._('ShuttleXpress')}</NavItem>
             </Nav>
@@ -143,8 +147,15 @@ class Settings extends PureComponent {
                   axes={general.axes}
                   imperialJogDistances={general.jog.imperial.distances}
                   metricJogDistances={general.jog.metric.distances}
-                  machinePositionColor={general.machinePositionColor}
-                  workPositionColor={general.workPositionColor}
+                />
+              </TabPane>
+              <TabPane active={this.state.activeKey === 'appearance'}>
+                <Appearance
+                  ref={node => {
+                    this.node.appearance = node;
+                  }}
+                  machinePositionColor={appearance.machinePositionColor}
+                  workPositionColor={appearance.workPositionColor}
                 />
               </TabPane>
               <TabPane active={this.state.activeKey === 'mdi'}>

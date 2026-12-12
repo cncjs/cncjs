@@ -1,27 +1,15 @@
 /* eslint-env jest */
-import {
-  POSITION_COLOR_DEFAULT,
-  POSITION_COLORS,
-  normalizePositionColor
-} from '../constants';
+import { normalizeHexColor } from 'app/lib/color-utils';
 
 describe('Axes position colors', () => {
-  test('offers the same choices as the Console text color, default first', () => {
-    expect(POSITION_COLORS).toEqual(['default', 'green', 'amber', 'cyan']);
-    expect(POSITION_COLORS[0]).toBe(POSITION_COLOR_DEFAULT);
+  test('normalizes a custom hex color', () => {
+    expect(normalizeHexColor('#b7418e')).toBe('#b7418e');
+    expect(normalizeHexColor('#B7418E')).toBe('#B7418E');
   });
 
-  test('keeps a known color', () => {
-    POSITION_COLORS.forEach(name => {
-      expect(normalizePositionColor(name)).toBe(name);
+  test('falls back to the default for missing or invalid values', () => {
+    [undefined, null, '', 'default', 'green', '#abc', '#aabbccdd', 123].forEach(value => {
+      expect(normalizeHexColor(value)).toBeNull();
     });
-  });
-
-  test('falls back to the default for a missing or unknown value', () => {
-    expect(normalizePositionColor(undefined)).toBe(POSITION_COLOR_DEFAULT);
-    expect(normalizePositionColor(null)).toBe(POSITION_COLOR_DEFAULT);
-    expect(normalizePositionColor('')).toBe(POSITION_COLOR_DEFAULT);
-    expect(normalizePositionColor('magenta')).toBe(POSITION_COLOR_DEFAULT);
-    expect(normalizePositionColor('Green')).toBe(POSITION_COLOR_DEFAULT);
   });
 });

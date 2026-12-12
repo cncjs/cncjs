@@ -56,9 +56,16 @@ test('redraws and refits the terminal when only the font size changes', () => {
   wrapper.resize = () => measuredFonts.push(terminalOptions.fontSize);
   wrapper.syncScrollbarRail = () => {};
 
-  wrapper.componentWillReceiveProps(next);
-  wrapper.props = next;
-  wrapper.componentDidUpdate(previous);
+  global.document = { documentElement: { getAttribute: () => 'light' } };
+  global.window = { getComputedStyle: () => ({ getPropertyValue: () => '#f5f5f5' }) };
+  try {
+    wrapper.componentWillReceiveProps(next);
+    wrapper.props = next;
+    wrapper.componentDidUpdate(previous);
+  } finally {
+    delete global.document;
+    delete global.window;
+  }
 
   expect(measuredFonts).toEqual([16]);
   expect(renderedSize).toBe(16);

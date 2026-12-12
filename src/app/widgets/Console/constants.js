@@ -10,10 +10,3 @@ export const TERMINAL_COLS_MIN = 80;
 export const TERMINAL_COLS_MAX = 500;
 export const TERMINAL_ROWS_MIN = 5;
 export const TERMINAL_ROWS_MAX = 100;
-
-// Terminal colors
-export const BACKGROUND_BLACK = 'black';
-export const BACKGROUND_WHITE = 'white';
-export const DEFAULT_BACKGROUND = BACKGROUND_BLACK;
-export const DEFAULT_TEXT_COLOR = 'default';
-export const TEXT_COLORS = ['default', 'green', 'amber', 'cyan'];

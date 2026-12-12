@@ -9,7 +9,7 @@ class MDI extends PureComponent {
     static propTypes = {
       canClick: PropTypes.bool,
       mdi: PropTypes.shape({
-        disabled: PropTypes.bool,
+        enabled: PropTypes.bool,
         commands: PropTypes.array
       })
     };
@@ -58,7 +58,7 @@ class MDI extends PureComponent {
     render() {
       const { mdi } = this.props;
 
-      if (mdi.disabled || mdi.commands.length === 0) {
+      if (!mdi.enabled || mdi.commands.length === 0) {
         return null;
       }
 

@@ -31,7 +31,6 @@ import {
   SMOOTHIE,
   TINYG
 } from '../../constants';
-import { POSITION_COLOR_DEFAULT, normalizePositionColor } from './constants';
 import styles from './index.styl';
 import iconMinus from './images/minus.svg';
 import iconPlus from './images/plus.svg';
@@ -147,19 +146,6 @@ const getAxisHomeCommand = (controllerType, axis) => {
   return '';
 };
 
-/**
- * @brief Returns the CSS class that colors a position display.
- * @param color - position color name from the widget config
- * @return the class name, or undefined for the default color
- */
-const getPositionColorClassName = (color) => {
-  const name = normalizePositionColor(color);
-  if (name === POSITION_COLOR_DEFAULT) {
-    return undefined;
-  }
-  return styles[`position-color-${name}`];
-};
-
 class DisplayPanel extends PureComponent {
     static propTypes = {
       canClick: PropTypes.bool,
@@ -178,8 +164,8 @@ class DisplayPanel extends PureComponent {
 
     static defaultProps = {
       positionColor: {
-        machine: POSITION_COLOR_DEFAULT,
-        work: POSITION_COLOR_DEFAULT
+        machine: 'default',
+        work: 'default'
       }
     };
 
@@ -1260,8 +1246,8 @@ class DisplayPanel extends PureComponent {
       const canModifyWorkPosition = canClick && !this.state.positionInput[axis];
       const showPositionInput = canClick && this.state.positionInput[axis];
       const highlightAxis = canClick && (jog.keypad || jog.axis === axis);
-      const machinePositionClassName = getPositionColorClassName(positionColor.machine);
-      const workPositionClassName = getPositionColorClassName(positionColor.work);
+      const machinePositionColor = positionColor.machine;
+      const workPositionColor = positionColor.work;
 
       return (
         <tr>
@@ -1272,7 +1258,7 @@ class DisplayPanel extends PureComponent {
             <AxisSubscript>{displayUnits}</AxisSubscript>
           </td>
           <td className={styles.machinePosition}>
-            <PositionLabel value={mpos} className={machinePositionClassName} />
+            <PositionLabel value={mpos} color={machinePositionColor} />
             <Taskbar>
               <div className="clearfix">
                 <div className="pull-right">
@@ -1326,7 +1312,7 @@ class DisplayPanel extends PureComponent {
               />
             )}
             {!showPositionInput &&
-              <PositionLabel value={wpos} className={workPositionClassName} />}
+              <PositionLabel value={wpos} color={workPositionColor} />}
             <Taskbar>
               <div className="clearfix">
                 <div className="pull-right">

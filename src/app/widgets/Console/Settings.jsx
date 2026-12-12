@@ -2,25 +2,22 @@ import noop from 'lodash/noop';
 import PropTypes from 'prop-types';
 import React, { PureComponent } from 'react';
 import uuid from 'uuid';
+import ColorPicker from 'app/components/ColorPicker';
 import Modal from 'app/components/Modal';
+import { Nav, NavItem } from 'app/components/Navs';
 import i18n from 'app/lib/i18n';
 import {
-  BACKGROUND_BLACK,
-  BACKGROUND_WHITE,
-  DEFAULT_BACKGROUND,
   DEFAULT_FONT_STACK,
   DEFAULT_FONT_SIZE,
-  DEFAULT_TEXT_COLOR,
   FONT_SIZES,
   TERMINAL_COLS,
   TERMINAL_COLS_MAX,
   TERMINAL_COLS_MIN,
   TERMINAL_ROWS,
   TERMINAL_ROWS_MAX,
-  TERMINAL_ROWS_MIN,
-  TEXT_COLORS
+  TERMINAL_ROWS_MIN
 } from './constants';
-import { buildTerminalTheme } from './terminal-theme';
+import { getTerminalTheme } from './terminal-theme';
 
 const parseInteger = (value, min, max) => {
   const text = String(value).trim();
@@ -31,25 +28,19 @@ const parseInteger = (value, min, max) => {
   return (n >= min && n <= max) ? n : null;
 };
 
-const colorLabel = (name) => ({
-  default: i18n._('Default'),
-  green: i18n._('Green'),
-  amber: i18n._('Amber'),
-  cyan: i18n._('Cyan')
-}[name]);
-
 const describedBy = (...ids) => ids.filter(Boolean).join(' ') || undefined;
 
 const errorStyle = { color: 'var(--color-error-text, #a94442)' };
 const hintStyle = { color: 'var(--color-text-hint, #767676)', marginTop: 4 };
 const groupTitleStyle = { marginBottom: 5 };
+const twoColumnGridStyle = { display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', columnGap: 12 };
 
 class Settings extends PureComponent {
     static propTypes = {
       fontSize: PropTypes.number,
       cols: PropTypes.oneOfType([PropTypes.number, PropTypes.string]),
       rows: PropTypes.oneOfType([PropTypes.number, PropTypes.string]),
-      background: PropTypes.string,
+      backgroundColor: PropTypes.string,
       textColor: PropTypes.string,
       onSave: PropTypes.func,
       onCancel: PropTypes.func
@@ -59,8 +50,8 @@ class Settings extends PureComponent {
       fontSize: DEFAULT_FONT_SIZE,
       cols: TERMINAL_COLS,
       rows: TERMINAL_ROWS,
-      background: DEFAULT_BACKGROUND,
-      textColor: DEFAULT_TEXT_COLOR,
+      backgroundColor: null,
+      textColor: null,
       onSave: noop,
       onCancel: noop
     };
@@ -69,13 +60,23 @@ class Settings extends PureComponent {
     fieldId = uuid.v4();
 
     state = {
+      activeKey: 'display',
       fontSize: this.props.fontSize,
       cols: String(this.props.cols),
       rows: String(this.props.rows),
-      background: this.props.background,
+      backgroundColor: this.props.backgroundColor,
       textColor: this.props.textColor,
       errors: {}
     };
+
+    componentDidMount() {
+      this.colorModeObserver = new MutationObserver(() => this.forceUpdate());
+      this.colorModeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['data-color-mode'] });
+    }
+
+    componentWillUnmount() {
+      this.colorModeObserver.disconnect();
+    }
 
     handleChange = (name) => (event) => {
       this.setState({
@@ -95,13 +96,13 @@ class Settings extends PureComponent {
         errors.rows = i18n._('Enter a number between {{min}} and {{max}}', { min: TERMINAL_ROWS_MIN, max: TERMINAL_ROWS_MAX });
       }
       if (errors.cols || errors.rows) {
-        this.setState({ errors });
+        this.setState({ activeKey: 'display', errors });
         return;
       }
 
-      const { fontSize, background, textColor } = this.state;
+      const { fontSize, backgroundColor, textColor } = this.state;
       // onSave returns a message when the settings cannot be applied right now
-      const error = this.props.onSave({ fontSize, cols, rows, background, textColor });
+      const error = this.props.onSave({ fontSize, cols, rows, backgroundColor, textColor });
       if (error) {
         this.setState({ errors: { form: error } });
       }
@@ -112,20 +113,32 @@ class Settings extends PureComponent {
     };
 
     render() {
-      const { fontSize, cols, rows, background, textColor, errors } = this.state;
+      const { activeKey, fontSize, cols, rows, backgroundColor, textColor, errors } = this.state;
       const id = this.fieldId;
-      const theme = buildTerminalTheme(background, textColor);
+      const theme = getTerminalTheme(backgroundColor, textColor);
 
       return (
         <Modal disableOverlay size="sm" onClose={this.handleCancel}>
           <Modal.Header>
             <Modal.Title>{i18n._('Console Settings')}</Modal.Title>
           </Modal.Header>
-          <Modal.Body>
-            <div
-              className="form-group"
-              aria-hidden="true"
-              style={{
+          <Modal.Body padding={false}>
+            <Nav
+              navStyle="tabs"
+              activeKey={activeKey}
+              onSelect={activeKey => this.setState({ activeKey })}
+              style={{ marginTop: 15, paddingLeft: 15 }}
+            >
+              <NavItem eventKey="display" aria-pressed={activeKey === 'display'}>{i18n._('Display')}</NavItem>
+              <NavItem eventKey="appearance" aria-pressed={activeKey === 'appearance'}>{i18n._('Appearance')}</NavItem>
+            </Nav>
+            <div style={{ padding: '10px 15px', minHeight: 240 }}>
+              <div style={{ display: activeKey === 'appearance' ? 'block' : 'none' }}>
+                <div style={groupTitleStyle}><strong>{i18n._('Preview')}</strong></div>
+                <div
+                  className="form-group"
+                  aria-hidden="true"
+                  style={{
                 padding: '6px 8px',
                 border: '1px solid var(--color-border-strong, #ccc)',
                 fontFamily: DEFAULT_FONT_STACK,
@@ -135,99 +148,103 @@ class Settings extends PureComponent {
                 background: theme.background,
                 color: theme.foreground
               }}
-            >
-              <div>{'> $$'}</div>
-              <div>$0=10 (Step pulse time, microseconds)</div>
-              <div>
-                {'> '}
-                <span style={{ background: theme.cursor, color: theme.cursorAccent }}>&nbsp;</span>
-              </div>
-            </div>
-
-            <div className="form-group">
-              <label htmlFor={`${id}-font-size`}><strong>{i18n._('Font size')}</strong></label>
-              <select
-                id={`${id}-font-size`}
-                style={{ width: 'auto' }}
-                className="form-control"
-                value={fontSize}
-                onChange={this.handleChange('fontSize')}
-              >
-                {FONT_SIZES.map(size => (
-                  <option key={size} value={size}>{size}</option>
-                ))}
-              </select>
-            </div>
-
-            <div className="form-group" role="group" aria-labelledby={`${id}-colors`}>
-              <div id={`${id}-colors`} style={groupTitleStyle}><strong>{i18n._('Terminal colors')}</strong></div>
-              <div style={{ display: 'flex', columnGap: 12 }}>
-                <div style={{ flex: 1 }}>
-                  <label htmlFor={`${id}-background`}>{i18n._('Background color')}</label>
-                  <select
-                    id={`${id}-background`}
-                    className="form-control"
-                    value={background}
-                    onChange={this.handleChange('background')}
-                  >
-                    <option value={BACKGROUND_BLACK}>{i18n._('Black')}</option>
-                    <option value={BACKGROUND_WHITE}>{i18n._('White')}</option>
-                  </select>
+                >
+                  <div>{'> $$'}</div>
+                  <div>$0=10 (Step pulse time, microseconds)</div>
+                  <div>
+                    {'> '}
+                    <span style={{ background: theme.cursor, color: theme.cursorAccent }}>&nbsp;</span>
+                  </div>
                 </div>
-                <div style={{ flex: 1 }}>
-                  <label htmlFor={`${id}-text`}>{i18n._('Text color')}</label>
-                  <select
-                    id={`${id}-text`}
-                    className="form-control"
-                    value={textColor}
-                    onChange={this.handleChange('textColor')}
-                  >
-                    {TEXT_COLORS.map(name => (
-                      <option key={name} value={name}>{colorLabel(name)}</option>
-                    ))}
-                  </select>
-                </div>
-              </div>
-            </div>
 
-            <div className="form-group" role="group" aria-labelledby={`${id}-size`}>
-              <div id={`${id}-size`} style={groupTitleStyle}><strong>{i18n._('Terminal size')}</strong></div>
-              <div style={{ display: 'flex', columnGap: 12 }}>
-                <div style={{ flex: 1 }}>
-                  <label htmlFor={`${id}-cols`}>{i18n._('Columns')}</label>
-                  <input
-                    id={`${id}-cols`}
-                    type="text"
-                    inputMode="numeric"
-                    className="form-control"
-                    aria-invalid={!!errors.cols}
-                    aria-describedby={describedBy(errors.cols && `${id}-cols-error`, `${id}-size-hint`)}
-                    value={cols}
-                    onChange={this.handleChange('cols')}
-                  />
-                  {errors.cols && <small id={`${id}-cols-error`} style={errorStyle}>{errors.cols}</small>}
+                <div className="form-group">
+                  <label htmlFor={`${id}-font-size`}><strong>{i18n._('Font size')}</strong></label>
+                  <div style={twoColumnGridStyle}>
+                    <select
+                      id={`${id}-font-size`}
+                      className="form-control"
+                      value={fontSize}
+                      onChange={this.handleChange('fontSize')}
+                    >
+                      {FONT_SIZES.map(size => (
+                        <option key={size} value={size}>{size}</option>
+                  ))}
+                    </select>
+                  </div>
                 </div>
-                <div style={{ flex: 1 }}>
-                  <label htmlFor={`${id}-rows`}>{i18n._('Rows')}</label>
-                  <input
-                    id={`${id}-rows`}
-                    type="text"
-                    inputMode="numeric"
-                    className="form-control"
-                    aria-invalid={!!errors.rows}
-                    aria-describedby={describedBy(errors.rows && `${id}-rows-error`, `${id}-size-hint`)}
-                    value={rows}
-                    onChange={this.handleChange('rows')}
-                  />
-                  {errors.rows && <small id={`${id}-rows-error`} style={errorStyle}>{errors.rows}</small>}
-                </div>
-              </div>
-              <div id={`${id}-size-hint`} style={hintStyle}>
-                {i18n._('Each command must fit on one line. Use more columns for longer commands.')}
-              </div>
-            </div>
 
-            {errors.form && <div role="alert" style={errorStyle}>{errors.form}</div>}
+                <div className="form-group" role="group" aria-labelledby={`${id}-colors`}>
+                  <div id={`${id}-colors`} style={groupTitleStyle}><strong>{i18n._('Terminal colors')}</strong></div>
+                  <div style={twoColumnGridStyle}>
+                    <div>
+                      <ColorPicker
+                        id={`${id}-background`}
+                        label={i18n._('Background color')}
+                        color={theme.background}
+                        isDefault={backgroundColor === null}
+                        onChange={(value) => this.setState({
+                          backgroundColor: value,
+                          errors: { ...this.state.errors, form: undefined }
+                        })}
+                      />
+                    </div>
+                    <div>
+                      <ColorPicker
+                        id={`${id}-text`}
+                        label={i18n._('Text color')}
+                        color={theme.foreground}
+                        isDefault={textColor === null}
+                        onChange={value => this.setState({
+                          textColor: value,
+                          errors: { ...this.state.errors, form: undefined }
+                        })}
+                      />
+                    </div>
+                  </div>
+                </div>
+
+              </div>
+              <div style={{ display: activeKey === 'display' ? 'block' : 'none' }}>
+                <div className="form-group" role="group" aria-labelledby={`${id}-size`}>
+                  <div id={`${id}-size`} style={groupTitleStyle}><strong>{i18n._('Terminal size')}</strong></div>
+                  <div style={twoColumnGridStyle}>
+                    <div>
+                      <label htmlFor={`${id}-cols`}>{i18n._('Columns')}</label>
+                      <input
+                        id={`${id}-cols`}
+                        type="text"
+                        inputMode="numeric"
+                        className="form-control"
+                        aria-invalid={!!errors.cols}
+                        aria-describedby={describedBy(errors.cols && `${id}-cols-error`, `${id}-size-hint`)}
+                        value={cols}
+                        onChange={this.handleChange('cols')}
+                      />
+                      {errors.cols && <small id={`${id}-cols-error`} style={errorStyle}>{errors.cols}</small>}
+                    </div>
+                    <div>
+                      <label htmlFor={`${id}-rows`}>{i18n._('Rows')}</label>
+                      <input
+                        id={`${id}-rows`}
+                        type="text"
+                        inputMode="numeric"
+                        className="form-control"
+                        aria-invalid={!!errors.rows}
+                        aria-describedby={describedBy(errors.rows && `${id}-rows-error`, `${id}-size-hint`)}
+                        value={rows}
+                        onChange={this.handleChange('rows')}
+                      />
+                      {errors.rows && <small id={`${id}-rows-error`} style={errorStyle}>{errors.rows}</small>}
+                    </div>
+                  </div>
+                  <div id={`${id}-size-hint`} style={hintStyle}>
+                    {i18n._('Each command must fit on one line. Use more columns for longer commands.')}
+                  </div>
+                </div>
+
+              </div>
+              {errors.form && <div role="alert" style={errorStyle}>{errors.form}</div>}
+            </div>
           </Modal.Body>
           <Modal.Footer>
             <button type="button" className="btn btn-default" onClick={this.handleCancel}>

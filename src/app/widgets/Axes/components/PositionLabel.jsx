@@ -1,10 +1,10 @@
 import PropTypes from 'prop-types';
 import React from 'react';
 
-const PositionLabel = ({ value, className }) => {
+const PositionLabel = ({ value, color }) => {
   value = String(value);
   return (
-    <div className={className} style={{ fontSize: 24, padding: 5, textAlign: 'right' }}>
+    <div style={{ fontSize: 24, padding: 5, textAlign: 'right', color }}>
       <span>{value.split('.')[0]}</span>
       <span>.</span>
       <span>{value.split('.')[1]}</span>
@@ -17,7 +17,7 @@ PositionLabel.propTypes = {
     PropTypes.number,
     PropTypes.string
   ]),
-  className: PropTypes.string
+  color: PropTypes.string
 };
 
 export default PositionLabel;

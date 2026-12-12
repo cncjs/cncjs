@@ -341,10 +341,14 @@ const appMain = () => {
     // Keep the JSON inside its script data block.
     const clientConfigJson = JSON.stringify(clientConfig).replace(/</g, '\\u003c');
 
+    const savedColorMode = config.get('state.colorMode');
+    const colorMode = ['light', 'dark'].includes(savedColorMode) ? savedColorMode : 'system';
+
     return {
       webroot: webroot,
       lang: lng,
-      colorMode: config.get('state.colorMode') === 'dark' ? 'dark' : 'light',
+      colorMode,
+      colorScheme: colorMode === 'system' ? 'light dark' : colorMode,
       clientConfigJson: clientConfigJson,
       title: `${t('title')} ${settings.version}`,
       loading: t('loading')
