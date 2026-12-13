@@ -38,6 +38,10 @@ describe('TinyGController reply accounting', () => {
 
     controller.command('statusreport');
     expect(controller.manualWrites.getUnansweredLineCount()).toBe(1);
+
+    // The runner emits the response as a status report ('sr'), not as 'r'
+    controller.runner.parse('{"r":{"sr":{"stat":3}},"f":[1,0,10]}');
+    expect(controller.manualWrites.getUnansweredLineCount()).toBe(0);
   });
 
   test('single-character commands get no response', () => {
@@ -66,5 +70,24 @@ describe('TinyGController reply accounting', () => {
     controller.command('reset');
 
     expect(controller.manualWrites.hasOutstandingWrites()).toBe(false);
+  });
+
+  test('the response to the queue report request written during the job is not taken for a program line\'s', () => {
+    const { controller } = setup();
+    controller.command('gcode:load', 'test.nc', 'G21\nG90');
+    controller.command('gcode:start');
+
+    // Cycle start during the job writes ~ and a queue report request
+    controller.command('cyclestart');
+    expect(controller.manualWrites.getUnansweredLineCount()).toBe(1);
+
+    controller.runner.parse('{"r":{"qr":28},"f":[1,0,10]}');
+
+    expect(controller.sender.state.received).toBe(0);
+    expect(controller.manualWrites.getUnansweredLineCount()).toBe(0);
+
+    // The program line's response still advances the program
+    controller.runner.parse(RESPONSE);
+    expect(controller.sender.state.received).toBe(1);
   });
 });

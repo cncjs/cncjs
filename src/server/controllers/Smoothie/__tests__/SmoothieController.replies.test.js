@@ -91,4 +91,53 @@ describe('SmoothieController reply accounting', () => {
     // Only the pause's own `suspend` line still waits for its ok
     expect(controller.manualWrites.getUnansweredLineCount()).toBe(1);
   });
+
+  test('the ok of a suspend line written while the job runs is not taken for a program line\'s ok', () => {
+    const { controller } = setup();
+    controller.command('gcode:load', 'test.gcode', 'G0 X1\nG0 X2');
+    controller.command('gcode:start');
+    const { sent } = controller.sender.state;
+
+    // Feed hold during the job: Smoothie's hold is the suspend line, behind the program lines
+    controller.command('feedhold');
+    expect(controller.manualWrites.getUnansweredLineCount()).toBe(1);
+
+    for (let i = 0; i < sent; ++i) {
+      controller.runner.parse('ok');
+    }
+    expect(controller.sender.state.received).toBe(sent);
+    expect(controller.manualWrites.getUnansweredLineCount()).toBe(1);
+
+    // The next ok is the suspend line's
+    controller.runner.parse('ok');
+    expect(controller.sender.state.received).toBe(sent);
+    expect(controller.manualWrites.getUnansweredLineCount()).toBe(0);
+  });
+
+  test('the ok of the resume line comes after the program lines written before it', () => {
+    const { controller, writes } = setup();
+    controller.command('gcode:load', 'test.gcode', LONG_PROGRAM);
+    controller.command('gcode:start');
+    controller.command('gcode:pause');
+    const { sent } = controller.sender.state;
+    for (let i = 0; i < sent; ++i) {
+      controller.runner.parse('ok');
+    }
+    // The suspend line's ok
+    controller.runner.parse('ok');
+    expect(controller.manualWrites.getUnansweredLineCount()).toBe(0);
+
+    controller.command('gcode:resume');
+    const writesAfterResume = writes.length;
+
+    // The resume line's ok is not a program line's ok
+    controller.runner.parse('ok');
+    expect(controller.sender.state.received).toBe(sent);
+    expect(controller.manualWrites.getUnansweredLineCount()).toBe(0);
+
+    // The next ok answers the first program line written after Resume
+    controller.runner.parse('ok');
+    expect(controller.sender.state.received).toBe(sent + 1);
+    expect(writes.length).toBeGreaterThanOrEqual(writesAfterResume);
+  });
 });

@@ -185,6 +185,12 @@ class SmoothieController {
     // - Cleared: on the reset command and when the connection closes.
     manualWrites = new ManualWriteTracker({ lineTerminator: /\r\n|\r|\n/ });
 
+    // Smoothie's hold and cycle start are lines (suspend, resume). Written during a job, such a line
+    // goes out between program lines, and Smoothie answers in order. Each entry is the number of
+    // program lines written before one of them, so its reply is the one that arrives when exactly that
+    // many program lines are answered. Cleared when the Workflow starts or stops (the Sender rewinds).
+    jobControlLines = [];
+
     // Sender
     sender = null;
 
@@ -523,10 +529,12 @@ class SmoothieController {
       this.workflow.on('start', (...args) => {
         this.emit('workflow:state', this.workflow.state);
         this.sender.rewind();
+        this.jobControlLines = [];
       });
       this.workflow.on('stop', (...args) => {
         this.emit('workflow:state', this.workflow.state);
         this.sender.rewind();
+        this.jobControlLines = [];
       });
       this.workflow.on('pause', (...args) => {
         this.emit('workflow:state', this.workflow.state);
@@ -609,6 +617,12 @@ class SmoothieController {
           return;
         }
 
+        // The reply to a suspend or resume line written during the job, in its place among the
+        // program lines' replies
+        if (this.takeJobControlReply()) {
+          return;
+        }
+
         const { hold, sent, received } = this.sender.state;
 
         if (this.workflow.state === WORKFLOW_STATE_RUNNING) {
@@ -650,6 +664,13 @@ class SmoothieController {
       });
 
       this.runner.on('error', (res) => {
+        // An error for a suspend or resume line written during the job, in its place among the
+        // program lines' replies
+        if (this.takeJobControlReply()) {
+          this.emit('serialport:read', res.raw);
+          return;
+        }
+
         // A program line answers before any manual line written later: while the job runs, and
         // while it is paused with program lines still unanswered (an error can arrive after Pause)
         const isRunning = (this.workflow.state === WORKFLOW_STATE_RUNNING);
@@ -1398,6 +1419,36 @@ class SmoothieController {
     }
 
     /**
+     * @brief Writes one of Smoothie's job-control lines (suspend, resume). During a job, its place
+     *   among the program lines is noted, so its reply is not taken for a program line's reply.
+     * @param line - 'suspend' or 'resume'
+     */
+    writeJobControlLine(line) {
+      if (this.workflow.state !== WORKFLOW_STATE_IDLE) {
+        this.jobControlLines.push(this.sender.state.sent);
+      }
+      this.writeln(line);
+    }
+
+    /**
+     * @brief Takes a reply for a job-control line, if it is the one in line: all program lines written
+     *   before that job-control line are answered.
+     * @return true if the reply belongs to a job-control line; it is counted as a manual line's reply
+     */
+    takeJobControlReply() {
+      const [programLinesBefore] = this.jobControlLines;
+
+      if ((programLinesBefore === undefined) || (this.sender.state.received !== programLinesBefore)) {
+        return false;
+      }
+
+      this.jobControlLines.shift();
+      this.manualWrites.noteReply();
+
+      return true;
+    }
+
+    /**
      * @brief Runs an event's system hooks and returns its G-code hooks' commands instead of feeding
      *   them, for the caller to run when the stream allows it.
      * @param eventKey - the event, e.g. 'gcode:start'
@@ -1669,7 +1720,7 @@ class SmoothieController {
 
           this.workflow.pause();
 
-          this.writeln('suspend');
+          this.writeJobControlLine('suspend');
         },
         'resume': () => {
           log.warn(`Warning: The "${cmd}" command is deprecated and will be removed in a future release.`);
@@ -1678,7 +1729,7 @@ class SmoothieController {
         'gcode:resume': () => {
           this.event.trigger('gcode:resume');
 
-          this.writeln('resume');
+          this.writeJobControlLine('resume');
 
           this.workflow.resume();
         },
@@ -1690,7 +1741,7 @@ class SmoothieController {
           if (this.workflow.state === WORKFLOW_STATE_RUNNING) {
             return;
           }
-          this.writeln('resume');
+          this.writeJobControlLine('resume');
           this.feeder.unhold();
           this.feeder.next();
         },
@@ -1701,12 +1752,12 @@ class SmoothieController {
         'feedhold': () => {
           this.event.trigger('feedhold');
 
-          this.writeln('suspend');
+          this.writeJobControlLine('suspend');
         },
         'cyclestart': () => {
           this.event.trigger('cyclestart');
 
-          this.writeln('resume');
+          this.writeJobControlLine('resume');
         },
         'statusreport': () => {
           this.write('?');

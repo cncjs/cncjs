@@ -762,6 +762,15 @@ class TinyGController {
 
         const { hold, sent, received } = this.sender.state;
 
+        // A response that carries a queue or status report the runner did not emit as such (e.g. a
+        // queue report of 0) answers the controller's own query line, not a program line
+        const isJobStreaming = (this.workflow.state === WORKFLOW_STATE_RUNNING) ||
+          ((this.workflow.state === WORKFLOW_STATE_PAUSED) && (received < sent));
+        if (isJobStreaming && (_.has(r, 'qr') || _.has(r, 'sr'))) {
+          this.manualWrites.noteReply();
+          return;
+        }
+
         if (this.workflow.state === WORKFLOW_STATE_RUNNING) {
           const n = _.get(r, 'r.n') || _.get(r, 'n');
           if (n !== sent) {
@@ -899,7 +908,16 @@ class TinyGController {
       this.runner.on('hp', (hp) => {
       });
 
-      this.runner.on('f', (f) => {
+      this.runner.on('f', (f, { isReceiveReport = true } = {}) => {
+        // A response that the runner emitted as a queue, status or settings report ('qr', 'sr', 'sys')
+        // answers a JSON query line, e.g. {"qr":""} after a hold or cycle start, {"sr":null} or a
+        // setting written at connect. Such a line is never a program line, so its response is a
+        // manual line's reply. Responses emitted as 'r' are counted in the 'r' handler.
+        if (!isReceiveReport) {
+          this.manualWrites.noteReply();
+          this.settleStoppedJob();
+        }
+
         // https://github.com/synthetos/g2/wiki/Status-Codes
         const statusCode = f[1] || 0;
 

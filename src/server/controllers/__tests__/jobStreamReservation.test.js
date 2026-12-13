@@ -319,7 +319,7 @@ describe('TinyG job stream reservation', () => {
     expect(phaseOf(controller)).toBe(JOB_STREAM_SETTLING);
 
     // The response to the queue report request that Stop wrote
-    controller.runner.parse('{"r":{},"f":[1,0,4]}');
+    controller.runner.parse('{"r":{"qr":28},"f":[1,0,10]}');
     expect(phaseOf(controller)).toBe(JOB_STREAM_FREE);
   });
 
