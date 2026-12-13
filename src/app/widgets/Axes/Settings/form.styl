@@ -5,6 +5,23 @@
     margin: 0;
 }
 
+.general-layout {
+    display: flex;
+    column-gap: 24px;
+}
+
+.general-axes {
+    flex: 1 1 auto;
+    min-width: 0;
+}
+
+@media (max-width: 767px) {
+    .general-layout {
+        flex-direction: column;
+        gap: 12px;
+    }
+}
+
 .form-group {
     margin: 15px 0;
 

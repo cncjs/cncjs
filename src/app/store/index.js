@@ -11,7 +11,6 @@ import settings from '../config/settings';
 import ImmutableStore from '../lib/immutable-store';
 import log from '../lib/log';
 import defaultState from './defaultState';
-import { BACKGROUND_BLACK, BACKGROUND_WHITE } from '../widgets/Console/constants';
 
 const cnc = {
   version: settings.version,
@@ -87,10 +86,10 @@ const normalizeState = (state) => {
     secondaryList = get(state, 'workspace.container.secondary.widgets');
   }
 
-  primaryList = uniq(ensureArray(primaryList)); // Use the same order in primaryList
+  primaryList = uniq(ensureArray(primaryList)).filter(widgetId => typeof widgetId === 'string' && !widgetId.startsWith('axes:')); // Use the same order in primaryList
   primaryList = difference(primaryList, defaultList); // Exclude defaultList
 
-  secondaryList = uniq(ensureArray(secondaryList)); // Use the same order in secondaryList
+  secondaryList = uniq(ensureArray(secondaryList)).filter(widgetId => typeof widgetId === 'string' && !widgetId.startsWith('axes:')); // Use the same order in secondaryList
   secondaryList = difference(secondaryList, primaryList); // Exclude primaryList
   secondaryList = difference(secondaryList, defaultList); // Exclude defaultList
 
@@ -106,21 +105,6 @@ const normalizeState = (state) => {
     set(state, 'widgets.axes.axes', configuredAxes);
   } else {
     set(state, 'widgets.axes.axes', defaultAxes);
-  }
-
-  // Normalize saved Console colors, including forked widgets.
-  for (const [widgetId, config] of Object.entries(state.widgets)) {
-    if (widgetId !== 'console' && !widgetId.startsWith('console:')) {
-      continue;
-    }
-    if (config?.terminalBackground === 'dark') {
-      config.terminalBackground = BACKGROUND_BLACK;
-    } else if (config?.terminalBackground === 'light') {
-      config.terminalBackground = BACKGROUND_WHITE;
-    }
-    if (config && Object.prototype.hasOwnProperty.call(config, 'terminalCursorColor')) {
-      delete config.terminalCursorColor;
-    }
   }
 
   return state;
@@ -178,6 +162,44 @@ const migrateStore = () => {
     if (originalMediaSource === 'mjpeg') {
       store.set('widgets.webcam.mediaSource', 'stream');
     }
+  }
+
+  // 1.15.0: Update widget settings and remove obsolete Console color settings.
+  if (semver.lt(cnc.version, '1.15.0')) {
+    for (const [widgetId, config] of Object.entries(get(cnc.state, 'widgets', {}))) {
+      if (widgetId === 'axes' || widgetId.startsWith('axes:')) {
+        const disabled = get(config, 'mdi.disabled');
+        if (typeof disabled === 'boolean') {
+          if (get(config, 'mdi.enabled') === undefined) {
+            store.set(['widgets', widgetId, 'mdi', 'enabled'], !disabled);
+          }
+          store.unset(['widgets', widgetId, 'mdi', 'disabled']);
+        }
+      } else if (widgetId === 'console' || widgetId.startsWith('console:')) {
+        const commandInput = get(config, 'commandInput');
+        if (typeof commandInput === 'boolean') {
+          store.set(['widgets', widgetId, 'commandInput', 'enabled'], commandInput);
+        }
+        for (const [oldKey, newKey] of [
+          ['terminalCols', ['terminal', 'cols']],
+          ['terminalRows', ['terminal', 'rows']],
+          ['fontSize', ['terminal', 'appearance', 'fontSize']]
+        ]) {
+          const value = get(config, oldKey);
+          if (value === undefined) {
+            continue;
+          }
+          if (get(config, newKey) === undefined) {
+            store.set(['widgets', widgetId, ...newKey], value);
+          }
+          store.unset(['widgets', widgetId, oldKey]);
+        }
+      }
+    }
+
+    store.unset('widgets.console.terminalBackground');
+    store.unset('widgets.console.terminalTextColor');
+    store.unset('widgets.console.terminalCursorColor');
   }
 };
 

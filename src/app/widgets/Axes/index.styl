@@ -4,11 +4,71 @@
 
 .widget-content {
     position: relative;
-    padding: 10px;
 
     &.hidden {
         display: none;
     }
+
+    &.fullscreen {
+        overflow: auto;
+    }
+}
+
+.toolbar {
+    display: flex;
+    justify-content: space-between;
+    background-color: var(--color-surface-alt);
+    border-bottom: 1px solid var(--color-border-strong);
+}
+
+.toolbar-group {
+    display: flex;
+}
+
+.toolbar-button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 32px;
+    height: 32px;
+    padding: 0;
+    margin: 0;
+    font-size: 20px;
+    border: 0;
+    background: transparent;
+    color: var(--color-widget-icon);
+    cursor: pointer;
+
+    &:hover:not(:disabled) {
+        color: var(--color-widget-icon-hover);
+        background-color: var(--color-hover-overlay);
+    }
+
+    &.active {
+        color: var(--btn-selected-text);
+        background-color: var(--btn-selected-bg);
+    }
+
+    &.active:hover:not(:disabled) {
+        color: var(--btn-selected-text);
+        background-color: var(--btn-selected-hover-bg);
+    }
+
+    &:disabled {
+        opacity: .45;
+        cursor: not-allowed;
+    }
+}
+
+.axes-content {
+    padding: 10px;
+}
+
+.mdi-button {
+    width: auto;
+    min-width: 48px;
+    padding: 0 8px;
+    font-size: 14px;
 }
 
 .row-space {

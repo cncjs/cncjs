@@ -16,6 +16,7 @@ class MDI extends PureComponent {
         err: false,
         fetching: false
       },
+      initialRecords: null,
       records: [],
       modal: {
         name: '',
@@ -31,7 +32,8 @@ class MDI extends PureComponent {
             ...state.api,
             err: false,
             fetching: true
-          }
+          },
+          initialRecords: null
         }));
 
         api.mdi.fetch()
@@ -44,6 +46,7 @@ class MDI extends PureComponent {
                 err: false,
                 fetching: false
               },
+              initialRecords: records,
               records: records
             }));
           })

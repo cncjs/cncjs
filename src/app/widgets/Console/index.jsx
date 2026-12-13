@@ -9,12 +9,13 @@ import Widget from 'app/components/Widget';
 import chalk from 'app/lib/chalk';
 import controller from 'app/lib/controller';
 import i18n from 'app/lib/i18n';
+import { normalizeModeColors } from 'app/lib/color-utils';
 import portal from 'app/lib/portal';
 import WidgetConfig from '../WidgetConfig';
 import Console from './Console';
 import styles from './index.styl';
 import Settings from './Settings';
-import { DEFAULT_BACKGROUND, DEFAULT_TEXT_COLOR, DEFAULT_FONT_SIZE, FONT_SIZES, TERMINAL_COLS, TERMINAL_COLS_MAX, TERMINAL_COLS_MIN, TERMINAL_ROWS, TERMINAL_ROWS_MAX, TERMINAL_ROWS_MIN } from './constants';
+import { DEFAULT_FONT_SIZE, FONT_SIZES, TERMINAL_COLS, TERMINAL_COLS_MAX, TERMINAL_COLS_MIN, TERMINAL_ROWS, TERMINAL_ROWS_MAX, TERMINAL_ROWS_MIN } from './constants';
 
 const clamp = (value, min, max, fallback) => {
   const n = Number(value);
@@ -71,7 +72,7 @@ class ConsoleWidget extends PureComponent {
       toggleCommandInput: () => {
         const commandInput = !this.state.commandInput;
         // Saved locally per device, like the other Console settings
-        this.config.set('commandInput', commandInput);
+        this.config.set('commandInput.enabled', commandInput);
         this.setState({ commandInput }, () => {
           // The field changes the space left for the terminal
           this.resizeTerminal();
@@ -91,7 +92,7 @@ class ConsoleWidget extends PureComponent {
         };
         controller.write(data, context);
       },
-      saveSettings: ({ fontSize, cols, rows, background, textColor }) => {
+      saveSettings: ({ fontSize, cols, rows, backgroundColor, textColor }) => {
         // A narrower terminal could hide or wrap what is being typed: wait until the input is resolved
         if (!this.state.isFullscreen && cols !== this.getConfiguredCols() && this.terminal && this.terminal.hasPendingInput()) {
           return i18n._('Finish or clear the command you are typing before changing the number of columns.');
@@ -99,18 +100,18 @@ class ConsoleWidget extends PureComponent {
 
         // Persisted here, not in componentDidUpdate: defaults must stay distinguishable from explicit choices,
         // and while fullscreen the state holds rows = 'auto'
-        this.config.set('terminalCols', cols);
-        this.config.set('terminalRows', rows);
-        this.config.set('fontSize', fontSize);
-        this.config.set('terminalBackground', background);
-        this.config.set('terminalTextColor', textColor);
+        this.config.set('terminal.cols', cols);
+        this.config.set('terminal.rows', rows);
+        this.config.set('terminal.appearance.fontSize', fontSize);
+        this.config.set('terminal.appearance.backgroundColor', backgroundColor);
+        this.config.set('terminal.appearance.textColor', textColor);
         this.setState(state => ({
           terminal: {
             ...state.terminal,
             fontSize,
             cols: state.isFullscreen ? 'auto' : cols,
             rows: state.isFullscreen ? 'auto' : rows,
-            background,
+            background: backgroundColor,
             textColor
           }
         }));
@@ -120,11 +121,11 @@ class ConsoleWidget extends PureComponent {
         const { terminal } = this.state;
         portal(({ onClose }) => (
           <Settings
+            backgroundColor={terminal.background}
+            textColor={terminal.textColor}
             fontSize={terminal.fontSize}
             cols={this.getConfiguredCols()}
             rows={this.getConfiguredRows()}
-            background={terminal.background}
-            textColor={terminal.textColor}
             onSave={(data) => {
               const error = this.actions.saveSettings(data);
               if (!error) {
@@ -205,12 +206,13 @@ class ConsoleWidget extends PureComponent {
     }
 
     getInitialState() {
-      const fontSize = this.config.get('fontSize');
+      const fontSize = this.config.get('terminal.appearance.fontSize');
+      const backgroundColor = normalizeModeColors(this.config.get('terminal.appearance.backgroundColor'));
       return {
         minimized: this.config.get('minimized', false),
         isFullscreen: false,
         port: controller.port,
-        commandInput: !!this.config.get('commandInput', false),
+        commandInput: !!this.config.get('commandInput.enabled', false),
 
         // Terminal
         terminal: {
@@ -220,18 +222,18 @@ class ConsoleWidget extends PureComponent {
           cursorBlink: true,
           scrollback: 1000,
           tabStopWidth: 4,
-          background: this.config.get('terminalBackground', DEFAULT_BACKGROUND),
-          textColor: this.config.get('terminalTextColor', DEFAULT_TEXT_COLOR)
+          background: backgroundColor,
+          textColor: normalizeModeColors(this.config.get('terminal.appearance.textColor'))
         }
       };
     }
 
     getConfiguredCols() {
-      return clamp(this.config.get('terminalCols', TERMINAL_COLS), TERMINAL_COLS_MIN, TERMINAL_COLS_MAX, TERMINAL_COLS);
+      return clamp(this.config.get('terminal.cols', TERMINAL_COLS), TERMINAL_COLS_MIN, TERMINAL_COLS_MAX, TERMINAL_COLS);
     }
 
     getConfiguredRows() {
-      return clamp(this.config.get('terminalRows', TERMINAL_ROWS), TERMINAL_ROWS_MIN, TERMINAL_ROWS_MAX, TERMINAL_ROWS);
+      return clamp(this.config.get('terminal.rows', TERMINAL_ROWS), TERMINAL_ROWS_MIN, TERMINAL_ROWS_MAX, TERMINAL_ROWS);
     }
 
     subscribe() {
@@ -293,20 +295,11 @@ class ConsoleWidget extends PureComponent {
             </Widget.Title>
             <Widget.Controls className={this.props.sortable.filterClassName}>
               <Widget.Button
-                aria-label={commandInput ? i18n._('Hide command input') : i18n._('Show command input')}
-                aria-pressed={commandInput}
-                title={commandInput ? i18n._('Hide command input') : i18n._('Show command input')}
-                inverted={commandInput}
-                onClick={actions.toggleCommandInput}
+                aria-label={i18n._('Console Settings')}
+                title={i18n._('Console Settings')}
+                onClick={actions.openSettings}
               >
-                <i aria-hidden="true" className="fa fa-keyboard-o" />
-              </Widget.Button>
-              <Widget.Button
-                aria-label="Clear console"
-                title={i18n._('Clear all')}
-                onClick={actions.clearAll}
-              >
-                <i aria-hidden="true" className="fa fa-eraser" />
+                <i aria-hidden="true" className="fa fa-cog" />
               </Widget.Button>
               <Widget.Button
                 aria-label={minimized ? 'Expand' : 'Collapse'}
@@ -324,58 +317,32 @@ class ConsoleWidget extends PureComponent {
                   )}
                 />
               </Widget.Button>
-              <Widget.Button
-                aria-label={!isFullscreen ? 'Enter full screen' : 'Exit full screen'}
-                title={!isFullscreen ? i18n._('Enter Full Screen') : i18n._('Exit Full Screen')}
-                onClick={actions.toggleFullscreen}
-              >
-                <i
-                  aria-hidden="true"
-                  className={cx(
-                    'fa',
-                    { 'fa-expand': !isFullscreen },
-                    { 'fa-compress': isFullscreen }
-                  )}
-                />
-              </Widget.Button>
               <Widget.DropdownButton
                 aria-label="More options"
                 title={i18n._('More')}
                 toggle={<i aria-hidden="true" className="fa fa-ellipsis-v" />}
                 onSelect={(eventKey) => {
-                  if (eventKey === 'settings') {
-                    actions.openSettings();
-                  } else if (eventKey === 'selectAll') {
-                    this.terminal.selectAll();
-                  } else if (eventKey === 'clearSelection') {
-                    this.terminal.clearSelection();
-                  } if (eventKey === 'fork') {
+                  if (eventKey === 'fullscreen') {
+                    actions.toggleFullscreen();
+                  } else if (eventKey === 'fork') {
                     this.props.onFork();
                   } else if (eventKey === 'remove') {
                     this.props.onRemove();
                   }
                 }}
               >
-                <Widget.DropdownMenuItem eventKey="settings">
-                  <i aria-hidden="true" className="fa fa-fw fa-cog" />
-                  <Space width="4" />
-                  {i18n._('Console Settings')}
-                </Widget.DropdownMenuItem>
-                <Widget.DropdownMenuItem eventKey="selectAll">
+                <Widget.DropdownMenuItem eventKey="fullscreen">
                   <i
                     aria-hidden="true"
                     className={cx(
-                      styles.icon,
-                      styles.selectAll
+                      'fa',
+                      'fa-fw',
+                      { 'fa-expand': !isFullscreen },
+                      { 'fa-compress': isFullscreen }
                     )}
                   />
                   <Space width="4" />
-                  {i18n._('Select All')}
-                </Widget.DropdownMenuItem>
-                <Widget.DropdownMenuItem eventKey="clearSelection">
-                  <i aria-hidden="true" className="fa fa-fw fa-window-close-o" />
-                  <Space width="4" />
-                  {i18n._('Clear Selection')}
+                  {!isFullscreen ? i18n._('Enter Full Screen') : i18n._('Exit Full Screen')}
                 </Widget.DropdownMenuItem>
                 <Widget.DropdownMenuItem eventKey="fork">
                   <i aria-hidden="true" className="fa fa-fw fa-code-fork" />
@@ -398,6 +365,41 @@ class ConsoleWidget extends PureComponent {
               { [styles.fullscreen]: isFullscreen }
             )}
           >
+            <div className={styles.toolbar}>
+              <div className={styles.toolbarGroup}>
+                <button
+                  type="button"
+                  className={cx(styles.toolbarButton, { [styles.active]: commandInput })}
+                  aria-label={commandInput ? i18n._('Hide command input') : i18n._('Show command input')}
+                  aria-pressed={commandInput}
+                  title={commandInput ? i18n._('Hide command input') : i18n._('Show command input')}
+                  onClick={actions.toggleCommandInput}
+                >
+                  <i aria-hidden="true" className="fa fa-keyboard-o" />
+                </button>
+              </div>
+              <div className={styles.toolbarGroup}>
+                <button
+                  type="button"
+                  className={styles.toolbarButton}
+                  aria-label="Clear console"
+                  title={i18n._('Clear all')}
+                  onClick={actions.clearAll}
+                >
+                  <i aria-hidden="true" className="fa fa-eraser" />
+                </button>
+                <button
+                  type="button"
+                  className={styles.toolbarButton}
+                  aria-label={i18n._('Select All')}
+                  title={i18n._('Select All')}
+                  disabled={!state.port}
+                  onClick={() => this.terminal && this.terminal.selectAll()}
+                >
+                  <i aria-hidden="true" className={cx(styles.icon, styles.selectAll)} />
+                </button>
+              </div>
+            </div>
             <Console
               ref={node => {
                 if (node) {

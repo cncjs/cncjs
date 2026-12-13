@@ -55,6 +55,7 @@ class TableRecords extends PureComponent {
           title={() => (
             <Button
               btnStyle="flat"
+              disabled={!state.initialRecords}
               onClick={() => {
                 action.openModal(MODAL_CREATE_RECORD);
               }}

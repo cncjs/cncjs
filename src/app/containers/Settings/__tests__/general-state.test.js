@@ -21,8 +21,8 @@ const loaded = (over = {}) => ({
 const serverSet = (server, data) => Object.assign(server, data);
 
 describe('getGeneralSubmission', () => {
-  test('an invalid colorMode is submitted as light', () => {
-    expect(getGeneralSubmission(loaded({ colorMode: 'bogus' })).colorMode).toBe('light');
+  test('an invalid colorMode is submitted as system', () => {
+    expect(getGeneralSubmission(loaded({ colorMode: 'bogus' })).colorMode).toBe('system');
   });
 
   test('defaults the language and coerces the checkbox to a boolean', () => {
@@ -40,6 +40,11 @@ describe('getGeneralChanges', () => {
   test('sends only the colorMode when only the colorMode changed', () => {
     const submitted = getGeneralSubmission(loaded({ colorMode: 'light' }));
     expect(getGeneralChanges(submitted, loaded())).toEqual({ colorMode: 'light' });
+  });
+
+  test('saves system as the preference rather than a resolved color', () => {
+    const submitted = getGeneralSubmission(loaded({ colorMode: 'system' }));
+    expect(getGeneralChanges(submitted, loaded())).toEqual({ colorMode: 'system' });
   });
 
   test('sends only data collection when only that changed', () => {

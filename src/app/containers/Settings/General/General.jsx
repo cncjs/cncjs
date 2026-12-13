@@ -90,6 +90,7 @@ class General extends PureComponent {
                   value={colorMode}
                   onChange={this.handlers.changeColorMode}
                 >
+                  <option value="system">{i18n._('System')}</option>
                   <option value="light">{i18n._('Light')}</option>
                   <option value="dark">{i18n._('Dark')}</option>
                 </select>

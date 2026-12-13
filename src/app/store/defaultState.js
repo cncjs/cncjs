@@ -59,7 +59,11 @@ const defaultState = {
         }
       },
       mdi: {
-        disabled: false
+        enabled: true
+      },
+      appearance: {
+        machinePositionColor: { dark: null, light: null },
+        workPositionColor: { dark: null, light: null },
       },
       shuttle: {
         feedrateMin: 500,
@@ -91,7 +95,19 @@ const defaultState = {
       autoReconnect: true
     },
     console: {
-      minimized: false
+      minimized: false,
+      commandInput: {
+        enabled: false
+      },
+      terminal: {
+        cols: 256,
+        rows: 15,
+        appearance: {
+          fontSize: 14,
+          backgroundColor: { dark: null, light: null },
+          textColor: { dark: null, light: null },
+        }
+      }
     },
     custom: {
       disabled: false,
