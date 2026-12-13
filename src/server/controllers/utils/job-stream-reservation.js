@@ -19,11 +19,25 @@ export const JOB_STREAM_SETTLING = 'settling';
 // reset; only a confirmed reset or discard ends the reservation
 export const JOB_STREAM_AWAITING_DISCARD = 'awaiting-discard';
 
+// The M6 handoff (#1101 §6): a job paused at an M6 keeps the stream until every program line written
+// before the M6 is answered and the machine has stopped there. Only then may the built-in
+// tool-change sequence run, or the job resume. Each controller decides from its own evidence: Grbl
+// and Smoothie from a status report asked for after the last reply, TinyG from queue and status
+// reports after a queue report, Marlin from the reply to a motion barrier (M400). Stop, a reset and
+// Resume end the handoff.
+// Waiting for every program line before the M6 to be answered
+export const M6_HANDOFF_PENDING = 'pending';
+// The controller's evidence was asked for (a report or a motion barrier) and is not in yet
+export const M6_HANDOFF_CONFIRMING = 'confirming';
+// The machine has stopped at the M6
+export const M6_HANDOFF_SETTLED = 'settled';
+
 class JobStreamReservation {
   state = {
     phase: JOB_STREAM_FREE,
     unansweredProgramLines: 0,
     stopHookCommands: [],
+    handoff: null, // { phase, runToolChange } at an M6 pause, otherwise null
   };
 
   /**
@@ -66,6 +80,7 @@ class JobStreamReservation {
       phase: withStartHook ? JOB_STREAM_STARTING : JOB_STREAM_ACTIVE,
       unansweredProgramLines: 0,
       stopHookCommands: [],
+      handoff: null,
     };
     this.feeder.lock();
 
@@ -116,8 +131,77 @@ class JobStreamReservation {
       phase: isHeld ? JOB_STREAM_AWAITING_DISCARD : JOB_STREAM_SETTLING,
       unansweredProgramLines: Math.max(0, carriedLines),
       stopHookCommands: [...this.state.stopHookCommands, ...stopHookCommands],
+      handoff: null, // Stop ends a tool-change pause
     };
     this.feeder.lock();
+  }
+
+  /**
+   * @brief Starts the M6 handoff of an active job paused at a tool change.
+   * @param runToolChange - true if the built-in tool-change sequence runs once the handoff settles
+   */
+  beginHandoff({ runToolChange = false } = {}) {
+    if (this.state.phase !== JOB_STREAM_ACTIVE) {
+      return;
+    }
+
+    this.state = {
+      ...this.state,
+      handoff: { phase: M6_HANDOFF_PENDING, runToolChange },
+    };
+  }
+
+  /**
+   * @brief Returns the phase of the M6 handoff.
+   * @return M6_HANDOFF_PENDING, M6_HANDOFF_CONFIRMING or M6_HANDOFF_SETTLED, or null without one
+   */
+  getHandoffPhase() {
+    return this.state.handoff ? this.state.handoff.phase : null;
+  }
+
+  /**
+   * @brief Notes that the controller has asked for its evidence that the machine stopped.
+   */
+  confirmHandoff() {
+    const { handoff } = this.state;
+
+    if (!handoff || (handoff.phase !== M6_HANDOFF_PENDING)) {
+      return;
+    }
+
+    this.state = {
+      ...this.state,
+      handoff: { ...handoff, phase: M6_HANDOFF_CONFIRMING },
+    };
+  }
+
+  /**
+   * @brief Settles the M6 handoff: the earlier program lines are answered and the machine stopped.
+   * @return { runToolChange } of the handoff, or null if no handoff was waiting
+   */
+  settleHandoff() {
+    const { handoff } = this.state;
+
+    if (!handoff || (handoff.phase === M6_HANDOFF_SETTLED)) {
+      return null;
+    }
+
+    this.state = {
+      ...this.state,
+      handoff: { ...handoff, phase: M6_HANDOFF_SETTLED },
+    };
+
+    return { runToolChange: handoff.runToolChange };
+  }
+
+  /**
+   * @brief Ends the M6 handoff when the job resumes.
+   */
+  endHandoff() {
+    this.state = {
+      ...this.state,
+      handoff: null,
+    };
   }
 
   /**
@@ -166,6 +250,7 @@ class JobStreamReservation {
       phase: JOB_STREAM_FREE,
       unansweredProgramLines: 0,
       stopHookCommands: [],
+      handoff: null,
     };
     this.feeder.unlock();
 
@@ -174,12 +259,13 @@ class JobStreamReservation {
 
   /**
    * @brief Returns the reservation state for logs and status snapshots.
-   * @return { phase, unansweredProgramLines, stopHookCommands }
+   * @return { phase, unansweredProgramLines, stopHookCommands, handoff }
    */
   toJSON() {
     return {
       ...this.state,
       stopHookCommands: [...this.state.stopHookCommands],
+      handoff: this.state.handoff ? { ...this.state.handoff } : null,
     };
   }
 }

@@ -138,6 +138,7 @@ describe('Smoothie during a job', () => {
     const { controller, writes } = setup(SmoothieController);
 
     controller.write('?\n');
+    controller.runner.parse('<Idle|MPos:0.0000,0.0000,0.0000|WPos:0.0000,0.0000,0.0000>');
     controller.writeln('?');
 
     expect(writes.map(({ data }) => data)).toEqual(['?', '?']);

@@ -60,6 +60,9 @@ import JobStreamReservation, {
   JOB_STREAM_AWAITING_DISCARD,
   JOB_STREAM_SETTLING,
   JOB_STREAM_STARTING,
+  M6_HANDOFF_CONFIRMING,
+  M6_HANDOFF_PENDING,
+  M6_HANDOFF_SETTLED,
 } from '../utils/job-stream-reservation';
 import ManualWriteTracker from '../utils/manual-writes';
 import { isRealtimeCommand } from '../utils/realtime';
@@ -516,6 +519,9 @@ class TinyGController {
                 data: 'M6',
                 msg: this.messageSlot.take() ?? originalLine,
               });
+
+              // Manual intervention waits until the machine has stopped at the M6
+              this.jobStreamReservation.beginHandoff({ runToolChange: false });
             } else if (toolChangePolicy === TOOL_CHANGE_POLICY_SEND_M6_COMMANDS) {
               // Send M6 commands
             } else if (isManualToolChange) {
@@ -528,7 +534,8 @@ class TinyGController {
                 msg: this.messageSlot.take() ?? originalLine,
               });
 
-              this.command('tool:change');
+              // The tool-change sequence starts once the machine has stopped at the M6
+              this.jobStreamReservation.beginHandoff({ runToolChange: true });
             }
           }
 
@@ -604,6 +611,9 @@ class TinyGController {
         if (!this.jobStreamReservation.isFree()) {
           this.feeder.lock();
         }
+
+        // The pause at the M6, if any, is over
+        this.jobStreamReservation.endHandoff();
 
         // Resume program execution
         this.sender.unhold();
@@ -809,6 +819,9 @@ class TinyGController {
           this.sender.ack();
           this.sender.next();
           this.senderStatus = SENDER_STATUS_NEXT;
+
+          // The last program response before the M6: ask for a queue report
+          this.advanceToolChangeHandoff();
           return;
         }
 
@@ -826,6 +839,11 @@ class TinyGController {
 
         // A stopped job also waits for the manual lines written around the stop (e.g. its queue report)
         this.settleStoppedJob();
+
+        // The response to the queue report at the M6: the tool-change sequence may own the Feeder now
+        if (this.advanceToolChangeHandoff()) {
+          return;
+        }
 
         // A start hook line: its footer, which follows, decides whether the hook continues
         if (this.jobStreamReservation.getPhase() === JOB_STREAM_STARTING) {
@@ -886,10 +904,18 @@ class TinyGController {
           this.sender.ack();
           this.sender.next();
           this.senderStatus = SENDER_STATUS_NEXT;
+
+          // The last program response before the M6: ask for a queue report
+          this.advanceToolChangeHandoff();
           return;
         }
 
         console.assert(this.workflow.state !== WORKFLOW_STATE_RUNNING, `workflow.state !== '${WORKFLOW_STATE_RUNNING}'`);
+
+        // A queue report at the M6: the planner may have run empty
+        if (this.advanceToolChangeHandoff()) {
+          return;
+        }
 
         // Feeder
         if (this.feeder.state.hold) {
@@ -903,6 +929,9 @@ class TinyGController {
 
       this.runner.on('sr', (sr) => {
         this.settleStoppedJob();
+
+        // A status report at the M6: the machine may have stopped
+        this.advanceToolChangeHandoff();
       });
 
       this.runner.on('fb', (fb) => {
@@ -919,6 +948,9 @@ class TinyGController {
         if (!isReceiveReport) {
           this.manualWrites.noteReply();
           this.settleStoppedJob();
+
+          // The response to the queue report at the M6
+          this.advanceToolChangeHandoff();
         }
 
         // https://github.com/synthetos/g2/wiki/Status-Codes
@@ -1616,6 +1648,11 @@ class TinyGController {
      * @return true if the machine has stopped at the pause point
      */
     hasReachedPausePoint() {
+      // At an M6: the M6 handoff has settled (see advanceToolChangeHandoff())
+      if (this.jobStreamReservation.getHandoffPhase() !== null) {
+        return this.jobStreamReservation.getHandoffPhase() === M6_HANDOFF_SETTLED;
+      }
+
       const { sent, received } = this.sender.state;
       const plannerBufferPoolSize = this.runner.plannerBufferPoolSize;
       const isPlannerEmpty = (plannerBufferPoolSize > 0) && (_.get(this.runner.state, 'qr') >= plannerBufferPoolSize);
@@ -1636,8 +1673,8 @@ class TinyGController {
     /**
      * @brief Collects the job and manual-write state that the admission checks decide on.
      * @return { reservationPhase, workflowState, isProgramLoaded, isFeederIdle, unansweredManualLines,
-     *   hasPartialManualLine, isFeederHeld, pauseReason, hasReachedPausePoint }
-     *   (see controllers/utils/client-requests.js)
+     *   hasPartialManualLine, isFeederHeld, pauseReason, hasReachedPausePoint,
+     *   isFeedHeldBeforePausePoint } (see controllers/utils/client-requests.js)
      */
     getJobState() {
       return {
@@ -1645,12 +1682,87 @@ class TinyGController {
         workflowState: this.workflow.state,
         isProgramLoaded: (this.sender.state.total > 0),
         isFeederIdle: (this.feeder.size() === 0) && !this.feeder.state.hold,
-        unansweredManualLines: this.manualWrites.getUnansweredLineCount(),
+        // The server's own queue report at the M6 is no operator's line
+        unansweredManualLines: this.manualWrites.getUnansweredLineCount() - (this.isHandoffQueryUnanswered() ? 1 : 0),
         hasPartialManualLine: this.manualWrites.hasPartialLine(),
         isFeederHeld: this.feeder.state.hold,
         pauseReason: _.get(this.sender.state, 'holdReason.data') || null,
         hasReachedPausePoint: this.hasReachedPausePoint(),
+        isFeedHeldBeforePausePoint: this.isFeedHeldBeforePausePoint(),
       };
+    }
+
+    /**
+     * @brief Tells whether the operator held TinyG (feed hold) on its way to the M6 the job paused
+     *   at. The tool change waits for the machine to stop, so cycle start must release this hold
+     *   without resuming the program.
+     * @return true if TinyG is in Hold and the M6 handoff has not settled
+     */
+    isFeedHeldBeforePausePoint() {
+      const phase = this.jobStreamReservation.getHandoffPhase();
+      const machineState = _.get(this.runner.state, 'sr.machineState');
+
+      return (phase !== null) && (phase !== M6_HANDOFF_SETTLED) && (machineState === TINYG_MACHINE_STATE_HOLD);
+    }
+
+    /**
+     * @brief Tells whether the queue report written for the M6 handoff is still unanswered. It is
+     *   written after every program line is answered, while client lines are refused, so it is the
+     *   newest line in flight: TinyG answers in order, so it is unanswered as long as any line is.
+     * @return true if the handoff's queue report waits for its response
+     */
+    isHandoffQueryUnanswered() {
+      if (this.jobStreamReservation.getHandoffPhase() !== M6_HANDOFF_CONFIRMING) {
+        return false;
+      }
+
+      return this.manualWrites.getUnansweredLineCount() > 0;
+    }
+
+    /**
+     * @brief Moves the M6 handoff on: once every program line written before the M6 is answered,
+     *   asks for a queue report ({"qr":""}); once that is answered too, settles the handoff when the
+     *   planner queue is empty and the machine has stopped. TinyG pushes queue and status reports as
+     *   its planner drains and its machine state changes, so a report after the queue report's
+     *   response describes the machine after the last program line. The built-in tool-change
+     *   sequence, if any, starts now.
+     * @return true if the handoff moved on: the queue report was written or the handoff settled
+     */
+    advanceToolChangeHandoff() {
+      const phase = this.jobStreamReservation.getHandoffPhase();
+      if ((phase === null) || (phase === M6_HANDOFF_SETTLED)) {
+        return false;
+      }
+
+      const { sent, received } = this.sender.state;
+      if (received < sent) {
+        return false;
+      }
+
+      if (phase === M6_HANDOFF_PENDING) {
+        this.jobStreamReservation.confirmHandoff();
+        this.writeln('{"qr":""}'); // queue report
+        return true;
+      }
+
+      // The queue report, or a line written around it, is not answered yet
+      if (this.manualWrites.hasOutstandingWrites()) {
+        return false;
+      }
+
+      const plannerBufferPoolSize = this.runner.plannerBufferPoolSize;
+      const isPlannerEmpty = (plannerBufferPoolSize > 0) && (_.get(this.runner.state, 'qr') >= plannerBufferPoolSize);
+      if (!isPlannerEmpty || !this.runner.isIdle()) {
+        return false;
+      }
+
+      const handoff = this.jobStreamReservation.settleHandoff();
+      log.debug(`The machine has stopped at the M6: runToolChange=${handoff.runToolChange}`);
+      if (handoff.runToolChange) {
+        this.command('tool:change');
+      }
+
+      return true;
     }
 
     /**
@@ -1859,6 +1971,14 @@ class TinyGController {
           const jobResume = this.checkJobResume('command "gcode:resume"');
           if (!jobResume.allowed) {
             log.warn(jobResume.reason);
+            return;
+          }
+
+          // A feed hold on the way to the M6: release it, and keep the program paused at the M6
+          if (this.isFeedHeldBeforePausePoint()) {
+            this.writeCycleStart();
+            this.writeln('{"qr":""}'); // queue report
+            this.emit('serialport:read', 'Released the feed hold. The program stays paused until the machine has stopped at the tool change (M6).');
             return;
           }
 
@@ -2236,7 +2356,7 @@ class TinyGController {
           // Wait 5 seconds for the spindle to speed up
           lines.push('%wait 5');
 
-          // The job pauses at M6 and gives the Feeder to this sequence. Client requests stay
+          // Once the machine has stopped at the M6, the job gives the Feeder to this sequence. Client requests stay
           // refused while the job owns the stream, and Resume locks the Feeder again.
           this.feeder.unlock();
 

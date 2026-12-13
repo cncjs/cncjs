@@ -204,6 +204,11 @@ describe('checkJobResumeRequest', () => {
     expect(result.reason).toMatch(new RegExp(`the program has not reached ${name} yet`));
     expect(resume({ ...paused, pauseReason, hasReachedPausePoint: true })).toEqual({ allowed: true });
   });
+
+  test('allows cycle start to release a feed hold on the way to the M6; the controller keeps the job paused', () => {
+    expect(resume({ ...paused, pauseReason: 'M6', isFeedHeldBeforePausePoint: true })).toEqual({ allowed: true });
+    expect(resume({ ...paused, pauseReason: 'M6', isFeedHeldBeforePausePoint: true, isFeederIdle: false }).allowed).toBe(false);
+  });
 });
 
 describe('checkFeederContinueRequest', () => {

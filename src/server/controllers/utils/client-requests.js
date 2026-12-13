@@ -23,7 +23,10 @@ import { isRealtimeCommand } from './realtime';
 // - pauseReason: 'M0', 'M1' or 'M6' when the program paused at that line, otherwise null (a pause
 //   by the operator or on an error)
 // - hasReachedPausePoint: true if the controller has answered every program line written and its
-//   motion has stopped there (each controller decides from its own reports)
+//   motion has stopped there (each controller decides from its own reports); at an M6, true once
+//   the M6 handoff has settled (see job-stream-reservation.js)
+// - isFeedHeldBeforePausePoint: true if the operator held the machine (feed hold or suspend) before
+//   it reached the M6: cycle start then releases that hold only, and the program stays paused
 
 export const CLIENT_REQUEST_COMMAND = 'command';
 export const CLIENT_REQUEST_WRITE = 'write';
@@ -204,6 +207,7 @@ export const checkJobResumeRequest = (jobState, description) => {
     hasPartialManualLine,
     pauseReason,
     hasReachedPausePoint,
+    isFeedHeldBeforePausePoint,
   } = jobState;
 
   if ((reservationPhase === JOB_STREAM_SETTLING) || (reservationPhase === JOB_STREAM_AWAITING_DISCARD)) {
@@ -232,6 +236,11 @@ export const checkJobResumeRequest = (jobState, description) => {
   // at it later on its own or not at all (#1099).
   const pausePoint = PAUSE_POINT_NAMES[pauseReason];
   if (pausePoint && !hasReachedPausePoint) {
+    // Cycle start releases a feed hold on the way to the M6; the controller keeps the program paused
+    if (isFeedHeldBeforePausePoint) {
+      return allow();
+    }
+
     return refuse(description, `the program has not reached ${pausePoint} yet: the controller is still running the lines before it. Resume once the machine has stopped there.`);
   }
 

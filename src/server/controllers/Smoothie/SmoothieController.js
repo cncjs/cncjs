@@ -59,9 +59,11 @@ import JobStreamReservation, {
   JOB_STREAM_FREE,
   JOB_STREAM_SETTLING,
   JOB_STREAM_STARTING,
+  M6_HANDOFF_SETTLED,
 } from '../utils/job-stream-reservation';
 import ManualWriteTracker from '../utils/manual-writes';
 import { isRealtimeCommand } from '../utils/realtime';
+import StatusQueries from '../utils/status-queries';
 import { in2mm, mapPositionToUnits, mapValueToUnits } from '../utils/units';
 import SmoothieRunner from './SmoothieRunner';
 import {
@@ -133,7 +135,6 @@ class SmoothieController {
         state: false, // wait for a message containing the current G-code parser modal state
         reply: false // wait for an `ok` or `error` response
       },
-      queryStatusReport: false,
 
       // Respond to user input
       replyParserState: false, // $G
@@ -142,9 +143,14 @@ class SmoothieController {
 
     actionTime = {
       queryParserState: 0,
-      queryStatusReport: 0,
       senderFinishTime: 0
     };
+
+    // Status queries (?): one outstanding at a time, each report matched to its query
+    statusQueries = new StatusQueries({ timeout: 5000 });
+
+    // True after a suspend line, until a resume line: Smoothie may still be finishing its suspend
+    isSuspended = false;
 
     feedOverride = 100;
 
@@ -478,6 +484,9 @@ class SmoothieController {
                 data: 'M6',
                 msg: this.messageSlot.take() ?? originalLine,
               });
+
+              // Manual intervention waits until the machine has stopped at the M6
+              this.jobStreamReservation.beginHandoff({ runToolChange: false });
             } else if (toolChangePolicy === TOOL_CHANGE_POLICY_SEND_M6_COMMANDS) {
               // Send M6 commands
             } else if (isManualToolChange) {
@@ -490,7 +499,8 @@ class SmoothieController {
                 msg: this.messageSlot.take() ?? originalLine,
               });
 
-              this.command('tool:change');
+              // The tool-change sequence starts once the machine has stopped at the M6
+              this.jobStreamReservation.beginHandoff({ runToolChange: true });
             }
           }
 
@@ -532,11 +542,13 @@ class SmoothieController {
         this.emit('workflow:state', this.workflow.state);
         this.sender.rewind();
         this.jobControlLines = [];
+        this.isSuspended = false;
       });
       this.workflow.on('stop', (...args) => {
         this.emit('workflow:state', this.workflow.state);
         this.sender.rewind();
         this.jobControlLines = [];
+        this.isSuspended = false;
       });
       this.workflow.on('pause', (...args) => {
         this.emit('workflow:state', this.workflow.state);
@@ -559,6 +571,9 @@ class SmoothieController {
           this.feeder.lock();
         }
 
+        // The pause at the M6, if any, is over
+        this.jobStreamReservation.endHandoff();
+
         // Resume program execution
         this.sender.unhold();
         this.sender.next();
@@ -570,14 +585,17 @@ class SmoothieController {
       this.runner.on('raw', noop);
 
       this.runner.on('status', (res) => {
-        this.settleStoppedJob(res.activeState);
+        // The query this report answers, matched by order
+        const queryReply = this.statusQueries.takeReport();
 
-        this.actionMask.queryStatusReport = false;
+        this.settleStoppedJob(res.activeState);
 
         if (this.actionMask.replyStatusReport) {
           this.actionMask.replyStatusReport = false;
           this.emit('serialport:read', res.raw);
         }
+
+        this.settleToolChangeHandoff(res.activeState, queryReply);
 
         // Check if the receive buffer is available in the status report (#115)
         // @see https://github.com/cncjs/cncjs/issues/115
@@ -622,6 +640,7 @@ class SmoothieController {
         // The reply to a suspend or resume line written during the job, in its place among the
         // program lines' replies
         if (this.takeJobControlReply()) {
+          this.advanceToolChangeHandoff();
           return;
         }
 
@@ -646,6 +665,9 @@ class SmoothieController {
           }
           this.sender.ack();
           this.sender.next();
+
+          // The last program reply before the M6: ask where the machine is now
+          this.advanceToolChangeHandoff();
           return;
         }
 
@@ -882,30 +904,7 @@ class SmoothieController {
           return;
         }
 
-        const now = new Date().getTime();
-
-        // The status report query (?) is a realtime command, it does not consume the receive buffer.
-        const lastQueryTime = this.actionTime.queryStatusReport;
-        if (lastQueryTime > 0) {
-          const timespan = Math.abs(now - lastQueryTime);
-          const toleranceTime = 5000; // 5 seconds
-
-          // Check if it has not been updated for a long time
-          if (timespan >= toleranceTime) {
-            log.debug(`Continue status report query: timespan=${timespan}ms`);
-            this.actionMask.queryStatusReport = false;
-          }
-        }
-
-        if (this.actionMask.queryStatusReport) {
-          return;
-        }
-
-        if (this.isOpen()) {
-          this.actionMask.queryStatusReport = true;
-          this.actionTime.queryStatusReport = now;
-          this.connection.write('?');
-        }
+        this.queryStatusReport();
       };
 
       // The throttle function is executed on the trailing edge of the timeout,
@@ -1105,12 +1104,13 @@ class SmoothieController {
     clearActionValues() {
       this.actionMask.queryParserState.state = false;
       this.actionMask.queryParserState.reply = false;
-      this.actionMask.queryStatusReport = false;
       this.actionMask.replyParserState = false;
       this.actionMask.replyStatusReport = false;
       this.actionTime.queryParserState = 0;
-      this.actionTime.queryStatusReport = 0;
       this.actionTime.senderFinishTime = 0;
+
+      // On a new connection, Smoothie owes no status report
+      this.statusQueries.clear();
     }
 
     destroy() {
@@ -1429,6 +1429,7 @@ class SmoothieController {
       if (this.workflow.state !== WORKFLOW_STATE_IDLE) {
         this.jobControlLines.push(this.sender.state.sent);
       }
+      this.isSuspended = (line === 'suspend');
       this.writeln(line);
     }
 
@@ -1560,6 +1561,11 @@ class SmoothieController {
      * @return true if the machine has stopped at the pause point
      */
     hasReachedPausePoint() {
+      // At an M6: the M6 handoff has settled (see settleToolChangeHandoff())
+      if (this.jobStreamReservation.getHandoffPhase() !== null) {
+        return this.jobStreamReservation.getHandoffPhase() === M6_HANDOFF_SETTLED;
+      }
+
       const { sent, received } = this.sender.state;
       const activeState = _.get(this.runner.state, 'status.activeState');
 
@@ -1577,10 +1583,113 @@ class SmoothieController {
     }
 
     /**
+     * @brief Tells whether the operator held Smoothie (suspend, or a raw feed hold) on its way to the
+     *   M6 the job paused at. The tool change waits for Idle, so cycle start must release this hold
+     *   without resuming the program.
+     * @return true if Smoothie is suspended or in Hold and the M6 handoff has not settled
+     */
+    isFeedHeldBeforePausePoint() {
+      const phase = this.jobStreamReservation.getHandoffPhase();
+      const activeState = _.get(this.runner.state, 'status.activeState');
+
+      return (phase !== null) && (phase !== M6_HANDOFF_SETTLED) &&
+        (this.isSuspended || (activeState === SMOOTHIE_ACTIVE_STATE_HOLD));
+    }
+
+    /**
+     * @brief Writes a status query (?) unless one is outstanding: the poll, the named statusreport
+     *   command and a client's raw ? share one outstanding query, and its report answers all of
+     *   them. The query keeps a mark of the program lines written and answered at this moment, so
+     *   its report can tell whether it describes Smoothie after the last program reply.
+     * @return true if a query was written
+     */
+    queryStatusReport() {
+      if (!this.isOpen()) {
+        return false;
+      }
+
+      const now = new Date().getTime();
+      if (this.statusQueries.isOverdue(now)) {
+        log.debug('Continue status report query: no report for 5 seconds');
+      }
+
+      if (!this.statusQueries.canQuery(now)) {
+        return false;
+      }
+
+      const { sent, received } = this.sender.state;
+      const mark = {
+        programLinesSent: sent,
+        isAfterProgramReplies: (received >= sent) && !this.manualWrites.hasOutstandingWrites(),
+      };
+      this.statusQueries.noteQuery(now, mark);
+      this.connection.write('?');
+      log.silly('> ?');
+
+      if (mark.isAfterProgramReplies) {
+        this.jobStreamReservation.confirmHandoff();
+      }
+
+      return true;
+    }
+
+    /**
+     * @brief Asks Smoothie for a status report once every line written before the M6 is answered;
+     *   its report settles the handoff (see settleToolChangeHandoff()).
+     */
+    advanceToolChangeHandoff() {
+      const phase = this.jobStreamReservation.getHandoffPhase();
+      if ((phase === null) || (phase === M6_HANDOFF_SETTLED)) {
+        return;
+      }
+
+      const { sent, received } = this.sender.state;
+      if ((received >= sent) && !this.manualWrites.hasOutstandingWrites()) {
+        this.queryStatusReport();
+      }
+    }
+
+    /**
+     * @brief Settles the M6 handoff on a status report that answers a query written after the last
+     *   program and job-control reply, with no program line written since, and that shows Smoothie
+     *   Idle and not suspended. Smoothie answers `suspend` before it has suspended: it waits for its
+     *   queue to empty, saves its state and may run after_suspend_gcode, and shows Idle meanwhile,
+     *   so Idle during a suspend is no evidence. A report that answers an earlier query is no
+     *   evidence either. The built-in tool-change sequence, if any, starts now.
+     * @param activeState - the active state from the status report
+     * @param queryReply - { mark } of the query the report answers, or null if no query was in line
+     */
+    settleToolChangeHandoff(activeState, queryReply) {
+      const phase = this.jobStreamReservation.getHandoffPhase();
+      if ((phase === null) || (phase === M6_HANDOFF_SETTLED)) {
+        return;
+      }
+
+      const mark = queryReply ? queryReply.mark : null;
+      const isAfterLastReply = !!mark && mark.isAfterProgramReplies &&
+        (mark.programLinesSent === this.sender.state.sent);
+
+      if (isAfterLastReply && !this.isSuspended && (activeState === SMOOTHIE_ACTIVE_STATE_IDLE)) {
+        const handoff = this.jobStreamReservation.settleHandoff();
+        log.debug(`The machine has stopped at the M6: runToolChange=${handoff.runToolChange}`);
+
+        if (handoff.runToolChange) {
+          this.command('tool:change');
+        }
+        return;
+      }
+
+      // The report answered a query from before the last reply: ask again now
+      if (!isAfterLastReply) {
+        this.advanceToolChangeHandoff();
+      }
+    }
+
+    /**
      * @brief Collects the job and manual-write state that the admission checks decide on.
      * @return { reservationPhase, workflowState, isProgramLoaded, isFeederIdle, unansweredManualLines,
-     *   hasPartialManualLine, isFeederHeld, pauseReason, hasReachedPausePoint }
-     *   (see controllers/utils/client-requests.js)
+     *   hasPartialManualLine, isFeederHeld, pauseReason, hasReachedPausePoint,
+     *   isFeedHeldBeforePausePoint } (see controllers/utils/client-requests.js)
      */
     getJobState() {
       return {
@@ -1595,6 +1704,7 @@ class SmoothieController {
         isFeederHeld: this.feeder.state.hold,
         pauseReason: _.get(this.sender.state, 'holdReason.data') || null,
         hasReachedPausePoint: this.hasReachedPausePoint(),
+        isFeedHeldBeforePausePoint: this.isFeedHeldBeforePausePoint(),
       };
     }
 
@@ -1780,6 +1890,17 @@ class SmoothieController {
           const jobResume = this.checkJobResume('command "gcode:resume"');
           if (!jobResume.allowed) {
             log.warn(jobResume.reason);
+            return;
+          }
+
+          // A hold on the way to the M6: release it, and keep the program paused at the M6
+          if (this.isFeedHeldBeforePausePoint()) {
+            if (this.isSuspended) {
+              this.writeJobControlLine('resume');
+            } else {
+              this.write('~');
+            }
+            this.emit('serialport:read', 'Released the hold. The program stays paused until the machine has stopped at the tool change (M6).');
             return;
           }
 
@@ -2124,7 +2245,7 @@ class SmoothieController {
           // Wait 5 seconds for the spindle to speed up
           lines.push('%wait 5');
 
-          // The job pauses at M6 and gives the Feeder to this sequence. Client requests stay
+          // Once the machine has stopped at the M6, the job gives the Feeder to this sequence. Client requests stay
           // refused while the job owns the stream, and Resume locks the Feeder again.
           this.feeder.unlock();
 
@@ -2341,12 +2462,18 @@ class SmoothieController {
         // it with `ok`, which the Sender would take for a program line's reply
         const realtimeCommand = data.charAt(0);
 
-        this.actionMask.replyStatusReport = (realtimeCommand === '?') || this.actionMask.replyStatusReport;
-
         this.emit('serialport:write', realtimeCommand, {
           ...context,
           source: WRITE_SOURCE_CLIENT
         });
+
+        // A client's status query shares the outstanding query, if any: its report answers both
+        if (realtimeCommand === '?') {
+          this.actionMask.replyStatusReport = true;
+          this.queryStatusReport();
+          return;
+        }
+
         this.connection.write(realtimeCommand);
         log.silly(`> ${JSON.stringify(realtimeCommand)}`);
         return;

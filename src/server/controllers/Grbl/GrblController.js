@@ -58,9 +58,11 @@ import JobStreamReservation, {
   JOB_STREAM_ACTIVE,
   JOB_STREAM_SETTLING,
   JOB_STREAM_STARTING,
+  M6_HANDOFF_SETTLED,
 } from '../utils/job-stream-reservation';
 import ManualWriteTracker from '../utils/manual-writes';
 import { isRealtimeCommand } from '../utils/realtime';
+import StatusQueries from '../utils/status-queries';
 import { in2mm, mapPositionToUnits, mapValueToUnits } from '../utils/units';
 import GrblRunner from './GrblRunner';
 import {
@@ -137,7 +139,6 @@ class GrblController {
         state: false, // wait for a message containing the current G-code parser modal state
         reply: false // wait for an `ok` or `error` response
       },
-      queryStatusReport: false,
 
       // Respond to user input
       replyParserState: false, // $G
@@ -146,9 +147,11 @@ class GrblController {
 
     actionTime = {
       queryParserState: 0,
-      queryStatusReport: 0,
       senderFinishTime: 0
     };
+
+    // Status queries (?): one outstanding at a time, each report matched to its query
+    statusQueries = new StatusQueries({ timeout: 5000 });
 
     // Message Slot
     messageSlot = null;
@@ -492,6 +495,9 @@ class GrblController {
                 data: 'M6',
                 msg: this.messageSlot.take() ?? originalLine,
               });
+
+              // Manual intervention waits until the machine has stopped at the M6
+              this.jobStreamReservation.beginHandoff({ runToolChange: false });
             } else if (toolChangePolicy === TOOL_CHANGE_POLICY_SEND_M6_COMMANDS) {
               // Send M6 commands
             } else if (isManualToolChange) {
@@ -504,7 +510,8 @@ class GrblController {
                 msg: this.messageSlot.take() ?? originalLine,
               });
 
-              this.command('tool:change');
+              // The tool-change sequence starts once the machine has stopped at the M6
+              this.jobStreamReservation.beginHandoff({ runToolChange: true });
             }
           }
 
@@ -571,6 +578,9 @@ class GrblController {
           this.feeder.lock();
         }
 
+        // The pause at the M6, if any, is over
+        this.jobStreamReservation.endHandoff();
+
         // Resume program execution
         this.sender.unhold();
         this.sender.next();
@@ -582,6 +592,9 @@ class GrblController {
       this.runner.on('raw', noop);
 
       this.runner.on('status', (res) => {
+        // The query this report answers, matched by order
+        const queryReply = this.statusQueries.takeReport();
+
         this.settleStoppedJob(res.activeState);
 
         /**
@@ -601,12 +614,12 @@ class GrblController {
           this.initController();
         }
 
-        this.actionMask.queryStatusReport = false;
-
         if (this.actionMask.replyStatusReport) {
           this.actionMask.replyStatusReport = false;
           this.emit('serialport:read', res.raw);
         }
+
+        this.settleToolChangeHandoff(res.activeState, queryReply);
 
         // Check if the receive buffer is available in the status report
         // @see https://github.com/cncjs/cncjs/issues/115
@@ -669,6 +682,9 @@ class GrblController {
           }
           this.sender.ack();
           this.sender.next();
+
+          // The last program reply before the M6: ask where the machine is now
+          this.advanceToolChangeHandoff();
           return;
         }
 
@@ -947,9 +963,7 @@ class GrblController {
 
       // Restrict the function to execute once within the specified time interval, occurring only on the trailing edge of the timeout.
       const queryActivity = _.throttle(() => {
-        if (this.isOpen()) {
-          this.connection.write('?');
-        }
+        this.queryStatusReport();
       }, 2000, {
         // For grbl-Mega, it is essential to allow a specific delay before querying the status report to avoid blocking the connection.
         // Therefore, the `leading` option must be set to false.
@@ -964,30 +978,7 @@ class GrblController {
           return;
         }
 
-        const now = new Date().getTime();
-
-        // The status report query (?) is a realtime command, it does not consume the receive buffer.
-        const lastQueryTime = this.actionTime.queryStatusReport;
-        if (lastQueryTime > 0) {
-          const timespan = Math.abs(now - lastQueryTime);
-          const toleranceTime = 5000; // 5 seconds
-
-          // Check if it has not been updated for a long time
-          if (timespan >= toleranceTime) {
-            log.debug(`Continue status report query: timespan=${timespan}ms`);
-            this.actionMask.queryStatusReport = false;
-          }
-        }
-
-        if (this.actionMask.queryStatusReport) {
-          return;
-        }
-
-        if (this.isOpen()) {
-          this.actionMask.queryStatusReport = true;
-          this.actionTime.queryStatusReport = now;
-          this.connection.write('?');
-        }
+        this.queryStatusReport();
       };
 
       const queryParserState = _.throttle(() => {
@@ -1202,12 +1193,13 @@ class GrblController {
     clearActionValues() {
       this.actionMask.queryParserState.state = false;
       this.actionMask.queryParserState.reply = false;
-      this.actionMask.queryStatusReport = false;
       this.actionMask.replyParserState = false;
       this.actionMask.replyStatusReport = false;
       this.actionTime.queryParserState = 0;
-      this.actionTime.queryStatusReport = 0;
       this.actionTime.senderFinishTime = 0;
+
+      // After a confirmed reset or on a new connection, Grbl owes no status report
+      this.statusQueries.clear();
     }
 
     destroy() {
@@ -1594,13 +1586,18 @@ class GrblController {
     }
 
     /**
-     * @brief Tells whether Grbl has reached the point where the job paused (M0, M1 or M6): every
-     *   program line written is answered, and Grbl is Idle, or in Hold at the M0. Grbl answers an M0
-     *   only once the moves before it are done and it holds there; an M0 the Sender held back (the
-     *   receive buffer was full) leaves Grbl Idle.
+     * @brief Tells whether Grbl has reached the point where the job paused (M0, M1 or M6).
+     *   At an M0 or M1: every program line written is answered, and Grbl is Idle, or in Hold at the
+     *   M0. Grbl answers an M0 only once the moves before it are done and it holds there; an M0 the
+     *   Sender held back (the receive buffer was full) leaves Grbl Idle.
+     *   At an M6: the M6 handoff has settled (see settleToolChangeHandoff()).
      * @return true if the machine has stopped at the pause point
      */
     hasReachedPausePoint() {
+      if (this.jobStreamReservation.getHandoffPhase() !== null) {
+        return this.jobStreamReservation.getHandoffPhase() === M6_HANDOFF_SETTLED;
+      }
+
       const { sent, received } = this.sender.state;
       const activeState = _.get(this.runner.state, 'status.activeState');
 
@@ -1618,10 +1615,113 @@ class GrblController {
     }
 
     /**
+     * @brief Tells whether the operator held Grbl (feed hold) on its way to the M6 the job paused at.
+     *   The tool change waits for Idle, so cycle start must release this hold without resuming the
+     *   program. With the M6 replaced by a comment, Grbl never holds at the M6 itself.
+     * @return true if Grbl is in Hold and the M6 handoff has not settled
+     */
+    isFeedHeldBeforePausePoint() {
+      const phase = this.jobStreamReservation.getHandoffPhase();
+      const activeState = _.get(this.runner.state, 'status.activeState');
+
+      return (phase !== null) && (phase !== M6_HANDOFF_SETTLED) && (activeState === GRBL_ACTIVE_STATE_HOLD);
+    }
+
+    /**
+     * @brief Writes a status query (?) unless one is outstanding: the poll, the named statusreport
+     *   command and a client's raw ? share one outstanding query, and its report answers all of
+     *   them. The query keeps a mark of the program lines written and answered at this moment, so
+     *   its report can tell whether it describes Grbl after the last program reply. Grbl takes ? out
+     *   of the serial stream as it arrives and writes the report after the replies it has already
+     *   written, so a query written after a reply is answered by a report from after that reply.
+     * @return true if a query was written
+     */
+    queryStatusReport() {
+      if (!this.isOpen()) {
+        return false;
+      }
+
+      const now = new Date().getTime();
+      if (this.statusQueries.isOverdue(now)) {
+        log.debug('Continue status report query: no report for 5 seconds');
+      }
+
+      if (!this.statusQueries.canQuery(now)) {
+        return false;
+      }
+
+      const { sent, received } = this.sender.state;
+      const mark = {
+        programLinesSent: sent,
+        isAfterProgramReplies: (received >= sent) && !this.manualWrites.hasOutstandingWrites(),
+      };
+      this.statusQueries.noteQuery(now, mark);
+      this.connection.writeBytes([0x3f]); // ?
+      log.silly('> ?');
+
+      if (mark.isAfterProgramReplies) {
+        this.jobStreamReservation.confirmHandoff();
+      }
+
+      return true;
+    }
+
+    /**
+     * @brief Asks Grbl for a status report once every program line written before the M6 is
+     *   answered; its report settles the handoff (see settleToolChangeHandoff()).
+     */
+    advanceToolChangeHandoff() {
+      const phase = this.jobStreamReservation.getHandoffPhase();
+      if ((phase === null) || (phase === M6_HANDOFF_SETTLED)) {
+        return;
+      }
+
+      const { sent, received } = this.sender.state;
+      if (received >= sent) {
+        this.queryStatusReport();
+      }
+    }
+
+    /**
+     * @brief Settles the M6 handoff on a status report that answers a query written after the last
+     *   program reply, with no program line written since, and that shows Grbl Idle: every earlier
+     *   line is answered and the motion has finished. A report that answers an earlier query is no
+     *   evidence, and a cached Idle is none either. The built-in tool-change sequence, if any,
+     *   starts now.
+     * @param activeState - the active state from the status report
+     * @param queryReply - { mark } of the query the report answers, or null if no query was in line
+     */
+    settleToolChangeHandoff(activeState, queryReply) {
+      const phase = this.jobStreamReservation.getHandoffPhase();
+      if ((phase === null) || (phase === M6_HANDOFF_SETTLED)) {
+        return;
+      }
+
+      const mark = queryReply ? queryReply.mark : null;
+      const isAfterLastProgramReply = !!mark && mark.isAfterProgramReplies &&
+        (mark.programLinesSent === this.sender.state.sent);
+
+      if (isAfterLastProgramReply && (activeState === GRBL_ACTIVE_STATE_IDLE)) {
+        const handoff = this.jobStreamReservation.settleHandoff();
+        log.debug(`The machine has stopped at the M6: runToolChange=${handoff.runToolChange}`);
+
+        if (handoff.runToolChange) {
+          this.command('tool:change');
+        }
+        return;
+      }
+
+      // The report answered a query from before the last program reply: ask again now
+      if (!isAfterLastProgramReply) {
+        this.advanceToolChangeHandoff();
+      }
+    }
+
+    /**
      * @brief Collects the job and manual-write state that the admission checks decide on.
      * @return { reservationPhase, workflowState, isProgramLoaded, isFeederIdle, unansweredManualLines,
-     *   hasPartialManualLine, isFeederHeld, pauseReason, hasReachedPausePoint }
-     *   (see controllers/utils/client-requests.js)
+     *   hasPartialManualLine, isFeederHeld, pauseReason, hasReachedPausePoint,
+     *   isFeedHeldBeforePausePoint } (see controllers/utils/client-requests.js)
      */
     getJobState() {
       return {
@@ -1634,6 +1734,7 @@ class GrblController {
         isFeederHeld: this.feeder.state.hold,
         pauseReason: _.get(this.sender.state, 'holdReason.data') || null,
         hasReachedPausePoint: this.hasReachedPausePoint(),
+        isFeedHeldBeforePausePoint: this.isFeedHeldBeforePausePoint(),
       };
     }
 
@@ -1835,6 +1936,13 @@ class GrblController {
           const jobResume = this.checkJobResume('command "gcode:resume"');
           if (!jobResume.allowed) {
             log.warn(jobResume.reason);
+            return;
+          }
+
+          // A feed hold on the way to the M6: release it, and keep the program paused at the M6
+          if (this.isFeedHeldBeforePausePoint()) {
+            this.writeRealtimeCommand('~');
+            this.emit('serialport:read', 'Released the feed hold. The program stays paused until the machine has stopped at the tool change (M6).');
             return;
           }
 
@@ -2180,7 +2288,7 @@ class GrblController {
           // Wait 5 seconds for the spindle to speed up
           lines.push('%wait 5');
 
-          // The job pauses at M6 and gives the Feeder to this sequence. Client requests stay
+          // Once the machine has stopped at the M6, the job gives the Feeder to this sequence. Client requests stay
           // refused while the job owns the stream, and Resume locks the Feeder again.
           this.feeder.unlock();
 
@@ -2395,12 +2503,18 @@ class GrblController {
         return;
       }
 
-      this.actionMask.replyStatusReport = (realtimeCommand === '?') || this.actionMask.replyStatusReport;
-
       this.emit('serialport:write', realtimeCommand, {
         ...context,
         source: WRITE_SOURCE_CLIENT
       });
+
+      // A client's status query shares the outstanding query, if any: its report answers both
+      if (realtimeCommand === '?') {
+        this.actionMask.replyStatusReport = true;
+        this.queryStatusReport();
+        return;
+      }
+
       this.connection.writeBytes([realtimeCommand.charCodeAt(0)]);
       log.silly(`> ${JSON.stringify(realtimeCommand)}`);
     }

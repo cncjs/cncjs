@@ -60,6 +60,8 @@ import JobStreamReservation, {
   JOB_STREAM_ACTIVE,
   JOB_STREAM_SETTLING,
   JOB_STREAM_STARTING,
+  M6_HANDOFF_PENDING,
+  M6_HANDOFF_SETTLED,
 } from '../utils/job-stream-reservation';
 import ManualWriteTracker from '../utils/manual-writes';
 import { in2mm, mapPositionToUnits, mapValueToUnits } from '../utils/units';
@@ -702,6 +704,9 @@ class MarlinController {
                 data: 'M6',
                 msg: this.messageSlot.take() ?? originalLine,
               });
+
+              // Manual intervention waits until Marlin has finished the moves before the M6
+              this.jobStreamReservation.beginHandoff({ runToolChange: false });
             } else if (toolChangePolicy === TOOL_CHANGE_POLICY_SEND_M6_COMMANDS) {
               // Send M6 commands
             } else if (isManualToolChange) {
@@ -714,7 +719,8 @@ class MarlinController {
                 msg: this.messageSlot.take() ?? originalLine,
               });
 
-              this.command('tool:change');
+              // The tool-change sequence starts once Marlin has finished the moves before the M6
+              this.jobStreamReservation.beginHandoff({ runToolChange: true });
             }
           }
 
@@ -782,6 +788,9 @@ class MarlinController {
         if (!this.jobStreamReservation.isFree()) {
           this.feeder.lock();
         }
+
+        // The pause at the M6, if any, is over
+        this.jobStreamReservation.endHandoff();
 
         // Resume program execution
         this.sender.unhold();
@@ -977,6 +986,16 @@ class MarlinController {
           return;
         }
 
+        // The reply to the motion barrier at the M6: the tool change, if any, now owns the stream
+        if (this.settleToolChangeHandoff({ writeSource, writeLine })) {
+          return;
+        }
+
+        // Every line before the M6 is answered: the motion barrier comes before any query
+        if (this.advanceToolChangeHandoff()) {
+          return;
+        }
+
         // Perform preemptive query to prevent starvation
         const now = new Date().getTime();
         const timespan = Math.abs(now - this.query.lastQueryTime);
@@ -1006,6 +1025,9 @@ class MarlinController {
           }
           this.sender.ack();
           this.sender.next();
+
+          // The last program reply before the M6: Marlin takes the motion barrier next
+          this.advanceToolChangeHandoff();
           return;
         }
 
@@ -1113,7 +1135,10 @@ class MarlinController {
           const senderIdle = (this.sender.state.sent === this.sender.state.received);
           const feederEmpty = (this.feeder.size() === 0);
 
-          if (notBusy && senderIdle && feederEmpty) {
+          // The motion barrier at the M6 comes before any query
+          const isBarrierWritten = notBusy && senderIdle && this.advanceToolChangeHandoff();
+
+          if (!isBarrierWritten && notBusy && senderIdle && feederEmpty) {
             this.query.issue();
           }
         }
@@ -1597,9 +1622,67 @@ class MarlinController {
      * @return true if every program line written is answered
      */
     hasReachedPausePoint() {
+      // At an M6: the M6 handoff has settled (see settleToolChangeHandoff())
+      if (this.jobStreamReservation.getHandoffPhase() !== null) {
+        return this.jobStreamReservation.getHandoffPhase() === M6_HANDOFF_SETTLED;
+      }
+
       const { sent, received } = this.sender.state;
 
       return (received >= sent);
+    }
+
+    /**
+     * @brief Writes the motion barrier (M400) at the M6 once every program line written before it
+     *   is answered and nothing else waits for a reply. Marlin answers a move when it has queued
+     *   it and has no reliable Idle report; it answers M400 once its queue has run empty.
+     * @return true if the barrier was written
+     */
+    advanceToolChangeHandoff() {
+      if (this.jobStreamReservation.getHandoffPhase() !== M6_HANDOFF_PENDING) {
+        return false;
+      }
+
+      const { sent, received } = this.sender.state;
+      const isEveryLineAnswered = (received >= sent) && !this.history.writeSource &&
+        !this.manualWrites.hasOutstandingWrites();
+      if (!isEveryLineAnswered) {
+        return false;
+      }
+
+      this.jobStreamReservation.confirmHandoff();
+      this.connection.write(`${MOTION_BARRIER}\n`, {
+        source: WRITE_SOURCE_SERVER
+      });
+      log.silly(`> ${MOTION_BARRIER}`);
+
+      return true;
+    }
+
+    /**
+     * @brief Settles the M6 handoff on the reply to its motion barrier: the moves before the M6 are
+     *   done. The built-in tool-change sequence, if any, starts now and owns the stream.
+     * @param writeSource - the source of the line the ok answers
+     * @param writeLine - the line the ok answers
+     * @return true if the ok answered the motion barrier at the M6
+     */
+    settleToolChangeHandoff({ writeSource, writeLine }) {
+      const isBarrierReply = (writeSource === WRITE_SOURCE_SERVER) && (writeLine === MOTION_BARRIER);
+      if (!isBarrierReply || (this.jobStreamReservation.getHandoffPhase() === null)) {
+        return false;
+      }
+
+      const handoff = this.jobStreamReservation.settleHandoff();
+      if (!handoff) {
+        return false;
+      }
+
+      log.debug(`Marlin has finished the moves before the M6: runToolChange=${handoff.runToolChange}`);
+      if (handoff.runToolChange) {
+        this.command('tool:change');
+      }
+
+      return true;
     }
 
     /**
@@ -2144,7 +2227,7 @@ class MarlinController {
           // Wait 5 seconds for the spindle to speed up
           lines.push('%wait 5');
 
-          // The job pauses at M6 and gives the Feeder to this sequence. Client requests stay
+          // Once the machine has stopped at the M6, the job gives the Feeder to this sequence. Client requests stay
           // refused while the job owns the stream, and Resume locks the Feeder again.
           this.feeder.unlock();
 

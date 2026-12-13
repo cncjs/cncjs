@@ -6,6 +6,9 @@ import JobStreamReservation, {
   JOB_STREAM_FREE,
   JOB_STREAM_SETTLING,
   JOB_STREAM_STARTING,
+  M6_HANDOFF_CONFIRMING,
+  M6_HANDOFF_PENDING,
+  M6_HANDOFF_SETTLED,
 } from '../job-stream-reservation';
 
 const setup = () => {
@@ -136,5 +139,64 @@ describe('JobStreamReservation', () => {
     expect(reservation.getPhase()).toBe(JOB_STREAM_FREE);
     expect(reservation.hasUnansweredProgramLines()).toBe(false);
     expect(feeder.isLocked()).toBe(false);
+  });
+
+  describe('M6 handoff', () => {
+    test('runs from pending through confirming to settled, and hands back whether the tool change runs', () => {
+      const { reservation } = setup();
+      reservation.reserve();
+
+      expect(reservation.getHandoffPhase()).toBe(null);
+      reservation.beginHandoff({ runToolChange: true });
+      expect(reservation.getHandoffPhase()).toBe(M6_HANDOFF_PENDING);
+
+      reservation.confirmHandoff();
+      expect(reservation.getHandoffPhase()).toBe(M6_HANDOFF_CONFIRMING);
+
+      expect(reservation.settleHandoff()).toEqual({ runToolChange: true });
+      expect(reservation.getHandoffPhase()).toBe(M6_HANDOFF_SETTLED);
+
+      // It settles once
+      expect(reservation.settleHandoff()).toBe(null);
+      expect(reservation.toJSON().handoff).toEqual({ phase: M6_HANDOFF_SETTLED, runToolChange: true });
+
+      reservation.endHandoff();
+      expect(reservation.getHandoffPhase()).toBe(null);
+    });
+
+    test('begins only while a job is active', () => {
+      const { reservation } = setup();
+
+      reservation.beginHandoff();
+      expect(reservation.getHandoffPhase()).toBe(null);
+
+      reservation.reserve({ withStartHook: true });
+      reservation.beginHandoff();
+      expect(reservation.getHandoffPhase()).toBe(null);
+    });
+
+    test('confirming needs a pending handoff', () => {
+      const { reservation } = setup();
+      reservation.reserve();
+
+      reservation.confirmHandoff();
+      expect(reservation.getHandoffPhase()).toBe(null);
+    });
+
+    test('Stop and release end it', () => {
+      const { reservation } = setup();
+      reservation.reserve();
+      reservation.beginHandoff({ runToolChange: true });
+
+      reservation.stop({ unansweredProgramLines: 1 });
+      expect(reservation.getHandoffPhase()).toBe(null);
+      expect(reservation.settleHandoff()).toBe(null);
+
+      reservation.release();
+      reservation.reserve();
+      reservation.beginHandoff();
+      reservation.release();
+      expect(reservation.getHandoffPhase()).toBe(null);
+    });
   });
 });
