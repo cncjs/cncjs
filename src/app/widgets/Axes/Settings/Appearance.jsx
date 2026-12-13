@@ -3,13 +3,6 @@ import React, { PureComponent } from 'react';
 import _uniqueId from 'lodash/uniqueId';
 import ColorPicker from 'app/components/ColorPicker';
 import i18n from 'app/lib/i18n';
-import { normalizeHexColor } from 'app/lib/color-utils';
-
-const getDefaultSwatchColor = () => {
-  const color = window.getComputedStyle(document.body).color;
-  const rgb = color.match(/^rgb\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*\)$/);
-  return normalizeHexColor(color) || (rgb && `#${rgb.slice(1).map(channel => (`0${Number(channel).toString(16)}`).slice(-2)).join('')}`) || '#000000';
-};
 
 class Appearance extends PureComponent {
     static propTypes = {
@@ -36,7 +29,8 @@ class Appearance extends PureComponent {
     render() {
       const { machinePositionColor, workPositionColor } = this.state;
       const id = this.id;
-      const defaultSwatchColor = getDefaultSwatchColor();
+      const style = window.getComputedStyle(document.documentElement);
+      const defaultSwatchColor = style.getPropertyValue('--color-text').trim();
       return (
         <div role="group" aria-labelledby={`${id}-colors`}>
           <label id={`${id}-colors`}><strong>{i18n._('Text color')}</strong></label>

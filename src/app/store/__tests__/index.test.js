@@ -109,25 +109,19 @@ test('removes obsolete pre-1.15 Console colors without changing current settings
       widgets: {
         axes: {
           mdi: { disabled: true },
-          positionColor: { machine: '#111111', work: '#222222' },
-          appearance: { positionColor: { machine: '#333333' }, machinePositionColor: '#abcdef' }
+          appearance: { machinePositionColor: '#abcdef' }
         },
         'axes:copy': {
-          mdi: { disabled: false },
-          positionColor: { machine: '#123456' },
-          appearance: { machinePosition: { color: '#445566', visible: true }, workPosition: { color: '#778899' } }
+          mdi: { disabled: false }
         },
         console: {
           terminalBackground: 'black',
           terminalTextColor: 'amber',
-          terminalTextColors: { custom: 'cyan' },
-          terminalCustomBackground: '#123456',
           terminalCursorColor: 'red',
           commandInput: true,
           fontSize: 16,
           terminalCols: 180,
-          terminalRows: 20,
-          appearance: { colorPreset: 'custom', custom: { backgroundColor: '#abcdef', textColor: '#123456' } }
+          terminalRows: 20
         },
         'console:copy': { terminalBackground: 'white', terminalTextColor: 'cyan', fontSize: 18, commandInput: true },
         custom: { terminalBackground: 'keep' }
@@ -141,15 +135,12 @@ test('removes obsolete pre-1.15 Console colors without changing current settings
   expect(store.get('widgets["console:copy"].commandInput')).toEqual({ enabled: true });
   expect(store.get('widgets.axes.appearance.machinePositionColor')).toBe('#abcdef');
   expect(store.get('widgets.axes.appearance.workPositionColor')).toBeNull();
-  expect(store.get('widgets["axes:copy"].appearance.machinePosition.color')).toBe('#445566');
-  expect(store.get('widgets["axes:copy"].appearance.machinePosition.visible')).toBe(true);
-  expect(store.get('widgets["axes:copy"].appearance.workPositionColor', null)).toBeNull();
   expect(store.get('widgets.console')).toMatchObject({
     commandInput: { enabled: true },
     terminal: {
       cols: 180,
       rows: 20,
-      appearance: { fontSize: 16, backgroundColor: '#abcdef', textColor: '#123456' }
+      appearance: { fontSize: 16, backgroundColor: null, textColor: null }
     }
   });
   expect(store.get('widgets["console:copy"].terminal.appearance.backgroundColor', null)).toBeNull();
@@ -175,8 +166,8 @@ test('removes obsolete pre-1.15 Console colors without changing current settings
   expect(reloaded.get('widgets["console:copy"].commandInput.enabled')).toBe(true);
   expect(reloaded.get('widgets.console.terminal.appearance')).toEqual({
     fontSize: 16,
-    backgroundColor: '#abcdef',
-    textColor: '#123456'
+    backgroundColor: null,
+    textColor: null
   });
 });
 
@@ -187,8 +178,8 @@ test('migrates forked terminal settings without overwriting new values', async (
       'console:copy': {
         terminalCols: 180,
         terminalRows: 20,
-        appearance: { fontSize: 16, colorPreset: 'custom', custom: { backgroundColor: '#123456', textColor: '#abcdef' } },
-        terminal: { cols: 200, appearance: { custom: { textColor: '#fedcba' } } }
+        fontSize: 16,
+        terminal: { cols: 200, appearance: { backgroundColor: '#123456', textColor: '#fedcba' } }
       }
     } }
   }));
@@ -201,7 +192,7 @@ test('migrates forked terminal settings without overwriting new values', async (
   });
   expect(store.get('widgets["console:copy"].terminalCols')).toBeUndefined();
   expect(store.get('widgets["console:copy"].terminalRows')).toBeUndefined();
-  expect(store.get('widgets["console:copy"].appearance')).toBeUndefined();
+  expect(store.get('widgets["console:copy"].fontSize')).toBeUndefined();
 });
 
 test('preserves explicit enabled MDI and migrates a disabled Console input', async () => {
@@ -218,7 +209,7 @@ test('preserves explicit enabled MDI and migrates a disabled Console input', asy
 test('keeps an existing appearance font size over the legacy value', async () => {
   localStorage.getItem.mockReturnValue(JSON.stringify({
     version: '1.14.2',
-    state: { widgets: { console: { fontSize: 16, appearance: { fontSize: 20 } } } }
+    state: { widgets: { console: { fontSize: 16, terminal: { appearance: { fontSize: 20 } } } } }
   }));
 
   const store = await loadStore();

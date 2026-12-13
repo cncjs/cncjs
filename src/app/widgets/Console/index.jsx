@@ -121,8 +121,8 @@ class ConsoleWidget extends PureComponent {
         const { terminal } = this.state;
         portal(({ onClose }) => (
           <Settings
-            backgroundColor={normalizeHexColor(this.config.get('terminal.appearance.backgroundColor'))}
-            textColor={normalizeHexColor(this.config.get('terminal.appearance.textColor'))}
+            backgroundColor={terminal.background}
+            textColor={terminal.textColor}
             fontSize={terminal.fontSize}
             cols={this.getConfiguredCols()}
             rows={this.getConfiguredRows()}

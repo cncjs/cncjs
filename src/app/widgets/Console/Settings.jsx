@@ -1,7 +1,7 @@
 import noop from 'lodash/noop';
+import _uniqueId from 'lodash/uniqueId';
 import PropTypes from 'prop-types';
 import React, { PureComponent } from 'react';
-import uuid from 'uuid';
 import ColorPicker from 'app/components/ColorPicker';
 import Modal from 'app/components/Modal';
 import { Nav, NavItem } from 'app/components/Navs';
@@ -57,7 +57,7 @@ class Settings extends PureComponent {
     };
 
     // Unique per modal instance, so several Console widgets never share element ids
-    fieldId = uuid.v4();
+    fieldId = _uniqueId('console-settings-');
 
     state = {
       activeKey: 'display',

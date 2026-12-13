@@ -4,7 +4,7 @@ import i18n from 'app/lib/i18n';
 import { normalizeHexColor } from 'app/lib/color-utils';
 import styles from './index.styl';
 
-const ColorPicker = ({ id, label, color, isDefault, disabled, onChange }) => {
+const ColorPicker = ({ id, label, color, isDefault, onChange }) => {
   const labelId = `${id}-label`;
   const valueId = `${id}-value`;
 
@@ -17,7 +17,6 @@ const ColorPicker = ({ id, label, color, isDefault, disabled, onChange }) => {
           type="color"
           className={`form-control ${styles.swatch}`}
           value={color}
-          disabled={disabled}
           aria-describedby={valueId}
           onChange={(event) => {
             const value = normalizeHexColor(event.target.value);
@@ -47,7 +46,6 @@ ColorPicker.propTypes = {
   label: PropTypes.string.isRequired,
   color: PropTypes.string.isRequired,
   isDefault: PropTypes.bool.isRequired,
-  disabled: PropTypes.bool,
   onChange: PropTypes.func.isRequired
 };
 

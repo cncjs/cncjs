@@ -1,5 +1,6 @@
 import { ensureArray } from 'ensure-type';
 import styled from 'styled-components';
+import isEqual from 'lodash/isEqual';
 import noop from 'lodash/noop';
 import PropTypes from 'prop-types';
 import React, { PureComponent } from 'react';
@@ -77,14 +78,10 @@ class Settings extends PureComponent {
 
     save = () => {
       // MDI
-      const { records } = this.node.mdi.state;
-      api.mdi.bulkUpdate({ records: records })
-        .then(() => {
-          // TODO
-        })
-        .catch(() => {
-          // TODO
-        });
+      const { initialRecords, records } = this.node.mdi.state;
+      if (initialRecords && !isEqual(initialRecords, records)) {
+        api.mdi.bulkUpdate({ records }).catch(noop);
+      }
 
       // General
       const {
