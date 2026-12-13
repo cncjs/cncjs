@@ -4,7 +4,8 @@ import i18n from 'app/lib/i18n';
 import { normalizeHexColor } from 'app/lib/color-utils';
 import styles from './index.styl';
 
-const ColorPicker = ({ id, label, color, isDefault, onChange }) => {
+const ColorPicker = ({ id, label, color, isDefault, presets, onChange }) => {
+  const listId = presets ? `${id}-presets` : undefined;
   const labelId = `${id}-label`;
   const valueId = `${id}-value`;
 
@@ -15,6 +16,7 @@ const ColorPicker = ({ id, label, color, isDefault, onChange }) => {
         <input
           id={id}
           type="color"
+          list={listId}
           className={`form-control ${styles.swatch}`}
           value={color}
           aria-describedby={valueId}
@@ -25,6 +27,13 @@ const ColorPicker = ({ id, label, color, isDefault, onChange }) => {
             }
           }}
         />
+        {presets && (
+          <datalist id={listId}>
+            {presets.map(value => (
+              <option key={value} value={value}>{value}</option>
+            ))}
+          </datalist>
+        )}
         <code id={valueId} className={styles.hex}>{color.toUpperCase()}</code>
         <button
           type="button"
@@ -46,7 +55,9 @@ ColorPicker.propTypes = {
   label: PropTypes.string.isRequired,
   color: PropTypes.string.isRequired,
   isDefault: PropTypes.bool.isRequired,
+  presets: PropTypes.arrayOf(PropTypes.string),
   onChange: PropTypes.func.isRequired
 };
 
+export { default as ContrastWarning } from './ContrastWarning';
 export default ColorPicker;

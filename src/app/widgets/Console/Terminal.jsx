@@ -9,6 +9,7 @@ import * as fit from 'xterm/lib/addons/fit/fit';
 import chalk from 'app/lib/chalk';
 import i18n from 'app/lib/i18n';
 import log from 'app/lib/log';
+import { getActiveColorMode } from 'app/lib/theme';
 import History from './History';
 import styles from './index.styl';
 import { fitsOnRow, getInputCapacity, readInputLine, colsKeepingPendingInput } from './input';
@@ -25,8 +26,8 @@ class TerminalWrapper extends PureComponent {
       cursorBlink: PropTypes.bool,
       scrollback: PropTypes.number,
       tabStopWidth: PropTypes.number,
-      background: PropTypes.string,
-      textColor: PropTypes.string,
+      background: PropTypes.object,
+      textColor: PropTypes.object,
       readOnly: PropTypes.bool,
       onData: PropTypes.func
     };
@@ -38,8 +39,8 @@ class TerminalWrapper extends PureComponent {
       cursorBlink: true,
       scrollback: 1000,
       tabStopWidth: 4,
-      background: null,
-      textColor: null,
+      background: { dark: null, light: null },
+      textColor: { dark: null, light: null },
       readOnly: false,
       onData: () => {}
     };
@@ -408,7 +409,8 @@ class TerminalWrapper extends PureComponent {
     }
 
     getTheme(props = this.props) {
-      return getTerminalTheme(props.background, props.textColor);
+      const mode = getActiveColorMode();
+      return getTerminalTheme(props.background[mode], props.textColor[mode]);
     }
 
     applyBackground(color) {

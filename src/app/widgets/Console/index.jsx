@@ -9,7 +9,7 @@ import Widget from 'app/components/Widget';
 import chalk from 'app/lib/chalk';
 import controller from 'app/lib/controller';
 import i18n from 'app/lib/i18n';
-import { normalizeHexColor } from 'app/lib/color-utils';
+import { normalizeModeColors } from 'app/lib/color-utils';
 import portal from 'app/lib/portal';
 import WidgetConfig from '../WidgetConfig';
 import Console from './Console';
@@ -207,7 +207,7 @@ class ConsoleWidget extends PureComponent {
 
     getInitialState() {
       const fontSize = this.config.get('terminal.appearance.fontSize');
-      const backgroundColor = normalizeHexColor(this.config.get('terminal.appearance.backgroundColor'));
+      const backgroundColor = normalizeModeColors(this.config.get('terminal.appearance.backgroundColor'));
       return {
         minimized: this.config.get('minimized', false),
         isFullscreen: false,
@@ -223,7 +223,7 @@ class ConsoleWidget extends PureComponent {
           scrollback: 1000,
           tabStopWidth: 4,
           background: backgroundColor,
-          textColor: normalizeHexColor(this.config.get('terminal.appearance.textColor'))
+          textColor: normalizeModeColors(this.config.get('terminal.appearance.textColor'))
         }
       };
     }

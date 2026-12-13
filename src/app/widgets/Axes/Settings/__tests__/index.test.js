@@ -31,7 +31,7 @@ const openSettings = async (status = 'loaded', records = [record]) => {
   settings.node = {
     mdi,
     general: { value: {} },
-    appearance: { state: { machinePositionColor: '#123456', workPositionColor: null } },
+    appearance: { state: { machinePositionColor: { dark: '#123456', light: null }, workPositionColor: { dark: null, light: null } } },
     shuttleXpress: { state: {} }
   };
   api.mdi.bulkUpdate.mockClear().mockResolvedValue({});
@@ -52,7 +52,7 @@ const openSettings = async (status = 'loaded', records = [record]) => {
 test.each(['pending', 'failed', 'loaded'])('saves colors without replacing MDI commands when fetch is %s', async status => {
   const settings = await openSettings(status);
   settings.save();
-  expect(settings.config.set).toHaveBeenCalledWith('appearance.machinePositionColor', '#123456');
+  expect(settings.config.set).toHaveBeenCalledWith('appearance.machinePositionColor', { dark: '#123456', light: null });
   expect(api.mdi.bulkUpdate).not.toHaveBeenCalled();
 });
 

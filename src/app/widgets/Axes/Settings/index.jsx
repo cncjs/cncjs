@@ -9,7 +9,7 @@ import { Button } from 'app/components/Buttons';
 import Modal from 'app/components/Modal';
 import { Nav, NavItem } from 'app/components/Navs';
 import i18n from 'app/lib/i18n';
-import { normalizeHexColor } from 'app/lib/color-utils';
+import { normalizeModeColors } from 'app/lib/color-utils';
 import General from './General';
 import Appearance from './Appearance';
 import MDI from './MDI';
@@ -63,8 +63,8 @@ class Settings extends PureComponent {
       },
 
       appearance: {
-        machinePositionColor: normalizeHexColor(this.config.get('appearance.machinePositionColor')),
-        workPositionColor: normalizeHexColor(this.config.get('appearance.workPositionColor'))
+        machinePositionColor: normalizeModeColors(this.config.get('appearance.machinePositionColor')),
+        workPositionColor: normalizeModeColors(this.config.get('appearance.workPositionColor'))
       },
 
       // ShuttleXpress

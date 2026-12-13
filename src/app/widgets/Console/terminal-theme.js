@@ -1,3 +1,5 @@
+import { getRelativeLuminance } from 'app/lib/color-utils';
+
 // Each pair is [dark mode, light mode]
 const BACKGROUND = ['#000000', '#ffffff'];
 const DEFAULT_TEXT = ['#ffffff', '#333333'];
@@ -25,9 +27,7 @@ export const buildTerminalTheme = (background, textColor, colorMode = 'light', d
   const modeIndex = colorMode === 'dark' ? 0 : 1;
   let i = modeIndex;
   if (background) {
-    const channels = [1, 3, 5].map(index => parseInt(background.slice(index, index + 2), 16) / 255);
-    const luminance = channels.map(channel => (channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4));
-    i = 0.2126 * luminance[0] + 0.7152 * luminance[1] + 0.0722 * luminance[2] > 0.179 ? 1 : 0;
+    i = getRelativeLuminance(background) > 0.179 ? 1 : 0;
   }
   const foreground = textColor || defaultForeground || DEFAULT_TEXT[modeIndex];
   const resolvedBackground = background || defaultBackground || BACKGROUND[modeIndex];

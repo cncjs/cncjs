@@ -9,6 +9,7 @@ import Image from 'app/components/Image';
 import { Tooltip } from 'app/components/Tooltip';
 import controller from 'app/lib/controller';
 import i18n from 'app/lib/i18n';
+import { getActiveColorMode } from 'app/lib/theme';
 import AxisLabel from './components/AxisLabel';
 import AxisSubscript from './components/AxisSubscript';
 import Panel from './components/Panel';
@@ -155,8 +156,8 @@ class DisplayPanel extends PureComponent {
       workPosition: PropTypes.object,
       jog: PropTypes.object,
       positionColor: PropTypes.shape({
-        machine: PropTypes.string,
-        work: PropTypes.string
+        machine: PropTypes.object,
+        work: PropTypes.object
       }),
       actions: PropTypes.object,
       controllerType: PropTypes.string
@@ -164,8 +165,8 @@ class DisplayPanel extends PureComponent {
 
     static defaultProps = {
       positionColor: {
-        machine: 'default',
-        work: 'default'
+        machine: { dark: null, light: null },
+        work: { dark: null, light: null }
       }
     };
 
@@ -180,6 +181,15 @@ class DisplayPanel extends PureComponent {
         [AXIS_C]: false
       }
     };
+
+    componentDidMount() {
+      this.colorModeObserver = new MutationObserver(() => this.forceUpdate());
+      this.colorModeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['data-color-mode'] });
+    }
+
+    componentWillUnmount() {
+      this.colorModeObserver.disconnect();
+    }
 
     handleSelect = (eventKey) => {
       const commands = ensureArray(eventKey);
@@ -1246,8 +1256,9 @@ class DisplayPanel extends PureComponent {
       const canModifyWorkPosition = canClick && !this.state.positionInput[axis];
       const showPositionInput = canClick && this.state.positionInput[axis];
       const highlightAxis = canClick && (jog.keypad || jog.axis === axis);
-      const machinePositionColor = positionColor.machine;
-      const workPositionColor = positionColor.work;
+      const mode = getActiveColorMode();
+      const machinePositionColor = positionColor.machine[mode];
+      const workPositionColor = positionColor.work[mode];
 
       return (
         <tr>

@@ -95,8 +95,8 @@ test('provides Console defaults while leaving custom background theme-dependent'
       rows: 15,
       appearance: {
         fontSize: 14,
-        backgroundColor: null,
-        textColor: null
+        backgroundColor: { dark: null, light: null },
+        textColor: { dark: null, light: null }
       }
     }
   });
@@ -109,7 +109,7 @@ test('removes obsolete pre-1.15 Console colors without changing current settings
       widgets: {
         axes: {
           mdi: { disabled: true },
-          appearance: { machinePositionColor: '#abcdef' }
+          appearance: { machinePositionColor: { dark: '#abcdef' } }
         },
         'axes:copy': {
           mdi: { disabled: false }
@@ -133,14 +133,18 @@ test('removes obsolete pre-1.15 Console colors without changing current settings
   expect(store.get('widgets.axes.mdi')).toEqual({ enabled: false });
   expect(store.get('widgets["axes:copy"].mdi')).toEqual({ enabled: true });
   expect(store.get('widgets["console:copy"].commandInput')).toEqual({ enabled: true });
-  expect(store.get('widgets.axes.appearance.machinePositionColor')).toBe('#abcdef');
-  expect(store.get('widgets.axes.appearance.workPositionColor')).toBeNull();
+  expect(store.get('widgets.axes.appearance.machinePositionColor.dark')).toBe('#abcdef');
+  expect(store.get('widgets.axes.appearance.workPositionColor')).toEqual({ dark: null, light: null });
   expect(store.get('widgets.console')).toMatchObject({
     commandInput: { enabled: true },
     terminal: {
       cols: 180,
       rows: 20,
-      appearance: { fontSize: 16, backgroundColor: null, textColor: null }
+      appearance: {
+        fontSize: 16,
+        backgroundColor: { dark: null, light: null },
+        textColor: { dark: null, light: null }
+      }
     }
   });
   expect(store.get('widgets["console:copy"].terminal.appearance.backgroundColor', null)).toBeNull();
@@ -166,8 +170,8 @@ test('removes obsolete pre-1.15 Console colors without changing current settings
   expect(reloaded.get('widgets["console:copy"].commandInput.enabled')).toBe(true);
   expect(reloaded.get('widgets.console.terminal.appearance')).toEqual({
     fontSize: 16,
-    backgroundColor: null,
-    textColor: null
+    backgroundColor: { dark: null, light: null },
+    textColor: { dark: null, light: null }
   });
 });
 
@@ -179,7 +183,7 @@ test('migrates forked terminal settings without overwriting new values', async (
         terminalCols: 180,
         terminalRows: 20,
         fontSize: 16,
-        terminal: { cols: 200, appearance: { backgroundColor: '#123456', textColor: '#fedcba' } }
+        terminal: { cols: 200, appearance: { backgroundColor: { light: '#123456' }, textColor: { dark: '#fedcba' } } }
       }
     } }
   }));
@@ -188,7 +192,7 @@ test('migrates forked terminal settings without overwriting new values', async (
   expect(store.get('widgets["console:copy"].terminal')).toEqual({
     cols: 200,
     rows: 20,
-    appearance: { fontSize: 16, backgroundColor: '#123456', textColor: '#fedcba' }
+    appearance: { fontSize: 16, backgroundColor: { light: '#123456' }, textColor: { dark: '#fedcba' } }
   });
   expect(store.get('widgets["console:copy"].terminalCols')).toBeUndefined();
   expect(store.get('widgets["console:copy"].terminalRows')).toBeUndefined();

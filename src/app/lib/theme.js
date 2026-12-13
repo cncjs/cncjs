@@ -3,6 +3,8 @@ export const DEFAULT_COLOR_MODE = 'system';
 
 export const normalizeColorMode = (colorMode) => (COLOR_MODES.includes(colorMode) ? colorMode : DEFAULT_COLOR_MODE);
 
+export const getActiveColorMode = () => (document.documentElement.getAttribute('data-color-mode') === 'dark' ? 'dark' : 'light');
+
 let systemColorScheme;
 
 const applySystemColorMode = (event) => {

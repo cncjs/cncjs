@@ -2,10 +2,12 @@ import noop from 'lodash/noop';
 import _uniqueId from 'lodash/uniqueId';
 import PropTypes from 'prop-types';
 import React, { PureComponent } from 'react';
-import ColorPicker from 'app/components/ColorPicker';
+import ColorPicker, { ContrastWarning } from 'app/components/ColorPicker';
+import { BACKGROUND_COLOR_PRESETS, TEXT_COLOR_PRESETS } from 'app/components/ColorPicker/presets';
 import Modal from 'app/components/Modal';
 import { Nav, NavItem } from 'app/components/Navs';
 import i18n from 'app/lib/i18n';
+import { getActiveColorMode } from 'app/lib/theme';
 import {
   DEFAULT_FONT_STACK,
   DEFAULT_FONT_SIZE,
@@ -40,8 +42,8 @@ class Settings extends PureComponent {
       fontSize: PropTypes.number,
       cols: PropTypes.oneOfType([PropTypes.number, PropTypes.string]),
       rows: PropTypes.oneOfType([PropTypes.number, PropTypes.string]),
-      backgroundColor: PropTypes.string,
-      textColor: PropTypes.string,
+      backgroundColor: PropTypes.object,
+      textColor: PropTypes.object,
       onSave: PropTypes.func,
       onCancel: PropTypes.func
     };
@@ -50,8 +52,8 @@ class Settings extends PureComponent {
       fontSize: DEFAULT_FONT_SIZE,
       cols: TERMINAL_COLS,
       rows: TERMINAL_ROWS,
-      backgroundColor: null,
-      textColor: null,
+      backgroundColor: { dark: null, light: null },
+      textColor: { dark: null, light: null },
       onSave: noop,
       onCancel: noop
     };
@@ -115,7 +117,8 @@ class Settings extends PureComponent {
     render() {
       const { activeKey, fontSize, cols, rows, backgroundColor, textColor, errors } = this.state;
       const id = this.fieldId;
-      const theme = getTerminalTheme(backgroundColor, textColor);
+      const mode = getActiveColorMode();
+      const theme = getTerminalTheme(backgroundColor[mode], textColor[mode]);
 
       return (
         <Modal disableOverlay size="sm" onClose={this.handleCancel}>
@@ -134,29 +137,30 @@ class Settings extends PureComponent {
             </Nav>
             <div style={{ padding: '10px 15px', minHeight: 240 }}>
               <div style={{ display: activeKey === 'appearance' ? 'block' : 'none' }}>
-                <div style={groupTitleStyle}><strong>{i18n._('Preview')}</strong></div>
-                <div
-                  className="form-group"
-                  aria-hidden="true"
-                  style={{
-                padding: '6px 8px',
-                border: '1px solid var(--color-border-strong, #ccc)',
-                fontFamily: DEFAULT_FONT_STACK,
-                fontSize,
-                lineHeight: 1.2,
-                letterSpacing: 1,
-                background: theme.background,
-                color: theme.foreground
-              }}
-                >
-                  <div>{'> $$'}</div>
-                  <div>$0=10 (Step pulse time, microseconds)</div>
-                  <div>
-                    {'> '}
-                    <span style={{ background: theme.cursor, color: theme.cursorAccent }}>&nbsp;</span>
+                <div className="form-group">
+                  <div style={groupTitleStyle}><strong>{i18n._('Preview')}</strong></div>
+                  <div
+                    aria-hidden="true"
+                    style={{
+                      padding: '6px 8px',
+                      border: '1px solid var(--color-border-strong, #ccc)',
+                      fontFamily: DEFAULT_FONT_STACK,
+                      fontSize,
+                      lineHeight: 1.2,
+                      letterSpacing: 1,
+                      background: theme.background,
+                      color: theme.foreground
+                    }}
+                  >
+                    <div>{'> $$'}</div>
+                    <div>$0=10 (Step pulse time, microseconds)</div>
+                    <div>
+                      {'> '}
+                      <span style={{ background: theme.cursor, color: theme.cursorAccent }}>&nbsp;</span>
+                    </div>
                   </div>
+                  <ContrastWarning foreground={theme.foreground} background={theme.background} fontSize={fontSize} />
                 </div>
-
                 <div className="form-group">
                   <label htmlFor={`${id}-font-size`}><strong>{i18n._('Font size')}</strong></label>
                   <div style={twoColumnGridStyle}>
@@ -174,16 +178,19 @@ class Settings extends PureComponent {
                 </div>
 
                 <div className="form-group" role="group" aria-labelledby={`${id}-colors`}>
-                  <div id={`${id}-colors`} style={groupTitleStyle}><strong>{i18n._('Terminal colors')}</strong></div>
+                  <div id={`${id}-colors`} style={groupTitleStyle}>
+                    <strong>{i18n._('Terminal colors')}</strong> ({mode === 'dark' ? i18n._('Dark') : i18n._('Light')})
+                  </div>
                   <div style={twoColumnGridStyle}>
                     <div>
                       <ColorPicker
                         id={`${id}-background`}
                         label={i18n._('Background color')}
                         color={theme.background}
-                        isDefault={backgroundColor === null}
+                        presets={BACKGROUND_COLOR_PRESETS[mode]}
+                        isDefault={backgroundColor[mode] === null}
                         onChange={(value) => this.setState({
-                          backgroundColor: value,
+                          backgroundColor: { ...backgroundColor, [mode]: value },
                           errors: { ...this.state.errors, form: undefined }
                         })}
                       />
@@ -193,9 +200,10 @@ class Settings extends PureComponent {
                         id={`${id}-text`}
                         label={i18n._('Text color')}
                         color={theme.foreground}
-                        isDefault={textColor === null}
+                        presets={TEXT_COLOR_PRESETS[mode]}
+                        isDefault={textColor[mode] === null}
                         onChange={value => this.setState({
-                          textColor: value,
+                          textColor: { ...textColor, [mode]: value },
                           errors: { ...this.state.errors, form: undefined }
                         })}
                       />

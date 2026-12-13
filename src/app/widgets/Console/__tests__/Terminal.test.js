@@ -35,6 +35,36 @@ const create = (termOptions) => {
   return { wrapper, onData, term: wrapper.term };
 };
 
+test('uses the active terminal colors and resets only the selected mode', () => {
+  const props = {
+    background: { dark: '#101020', light: '#fffabc' },
+    textColor: { dark: '#33ff33', light: '#005500' }
+  };
+  const wrapper = new TerminalWrapper(props);
+  let mode = 'dark';
+  global.document = { documentElement: { getAttribute: () => mode } };
+  global.window = {
+    getComputedStyle: () => ({
+      getPropertyValue: name => (name === '--color-text' ? '#222222' : '#f5f5f5')
+    })
+  };
+  try {
+    expect(wrapper.getTheme()).toMatchObject({ background: '#101020', foreground: '#33ff33' });
+    mode = 'light';
+    expect(wrapper.getTheme()).toMatchObject({ background: '#fffabc', foreground: '#005500' });
+    const reset = {
+      background: { ...props.background, light: null },
+      textColor: { ...props.textColor, light: null }
+    };
+    expect(wrapper.getTheme(reset)).toMatchObject({ background: '#f5f5f5', foreground: '#222222' });
+    mode = 'dark';
+    expect(wrapper.getTheme(reset)).toMatchObject({ background: '#101020', foreground: '#33ff33' });
+  } finally {
+    delete global.document;
+    delete global.window;
+  }
+});
+
 test('redraws and refits the terminal when only the font size changes', () => {
   const previous = { ...TerminalWrapper.defaultProps };
   const next = { ...previous, fontSize: 16 };

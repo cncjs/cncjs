@@ -62,8 +62,8 @@ const defaultState = {
         enabled: true
       },
       appearance: {
-        machinePositionColor: null, // default to null
-        workPositionColor: null, // default to null
+        machinePositionColor: { dark: null, light: null },
+        workPositionColor: { dark: null, light: null },
       },
       shuttle: {
         feedrateMin: 500,
@@ -104,8 +104,8 @@ const defaultState = {
         rows: 15,
         appearance: {
           fontSize: 14,
-          backgroundColor: null, // default to null
-          textColor: null, // default to null
+          backgroundColor: { dark: null, light: null },
+          textColor: { dark: null, light: null },
         }
       }
     },

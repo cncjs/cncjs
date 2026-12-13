@@ -9,7 +9,7 @@ import React, { PureComponent } from 'react';
 import api from 'app/api';
 import Space from 'app/components/Space';
 import Widget from 'app/components/Widget';
-import { normalizeHexColor } from 'app/lib/color-utils';
+import { normalizeModeColors } from 'app/lib/color-utils';
 import combokeys from 'app/lib/combokeys';
 import controller from 'app/lib/controller';
 import { preventDefault } from 'app/lib/dom-events';
@@ -714,8 +714,8 @@ class AxesWidget extends PureComponent {
           commands: []
         },
         positionColor: {
-          machine: normalizeHexColor(this.config.get('appearance.machinePositionColor')),
-          work: normalizeHexColor(this.config.get('appearance.workPositionColor'))
+          machine: normalizeModeColors(this.config.get('appearance.machinePositionColor')),
+          work: normalizeModeColors(this.config.get('appearance.workPositionColor'))
         }
       };
     }
@@ -953,8 +953,8 @@ class AxesWidget extends PureComponent {
                   const axes = config.get('axes', DEFAULT_AXES);
                   const imperialJogDistances = ensureArray(config.get('jog.imperial.distances', []));
                   const metricJogDistances = ensureArray(config.get('jog.metric.distances', []));
-                  const machinePositionColor = normalizeHexColor(config.get('appearance.machinePositionColor'));
-                  const workPositionColor = normalizeHexColor(config.get('appearance.workPositionColor'));
+                  const machinePositionColor = normalizeModeColors(config.get('appearance.machinePositionColor'));
+                  const workPositionColor = normalizeModeColors(config.get('appearance.workPositionColor'));
 
                   this.setState(state => ({
                     axes: axes,
