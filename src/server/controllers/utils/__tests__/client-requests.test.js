@@ -2,6 +2,8 @@
 import { WORKFLOW_STATE_IDLE, WORKFLOW_STATE_PAUSED, WORKFLOW_STATE_RUNNING } from '../../../lib/Workflow';
 import {
   checkClientRequestDuringJob,
+  checkFeederContinueRequest,
+  checkJobResumeRequest,
   checkJobStartRequest,
   checkProgramChangeDuringJob,
   describeClientRequest,
@@ -21,6 +23,9 @@ const jobState = (overrides = {}) => ({
   isFeederIdle: true,
   unansweredManualLines: 0,
   hasPartialManualLine: false,
+  isFeederHeld: false,
+  pauseReason: null,
+  hasReachedPausePoint: false,
   ...overrides,
 });
 
@@ -161,5 +166,70 @@ describe('checkClientRequestDuringJob', () => {
 
     expect(result.allowed).toBe(false);
     expect(result.reason).toMatch(/a program is active\. Stop the program before loading or unloading one\.$/);
+  });
+});
+
+describe('checkJobResumeRequest', () => {
+  const resume = (state) => checkJobResumeRequest(state, 'command "gcode:resume"');
+
+  test('allows cycle start without a job, during the start hook and while the job runs', () => {
+    expect(resume(jobState())).toEqual({ allowed: true });
+    expect(resume(starting)).toEqual({ allowed: true });
+    expect(resume(running)).toEqual({ allowed: true });
+  });
+
+  test('refuses it after Stop', () => {
+    expect(resume(settling).allowed).toBe(false);
+    expect(resume(awaitingDiscard).allowed).toBe(false);
+  });
+
+  test('allows resuming a pause by the operator or on an error once nothing manual is outstanding', () => {
+    expect(resume(paused)).toEqual({ allowed: true });
+  });
+
+  test('refuses a resume while the feeder or a manual line is not done', () => {
+    expect(resume({ ...paused, isFeederIdle: false }).reason).toMatch(/commands in the feeder .* have not finished/);
+    expect(resume({ ...paused, unansweredManualLines: 1 }).reason).toMatch(/still waiting for the controller's reply/);
+    expect(resume({ ...paused, hasPartialManualLine: true }).reason).toMatch(/without a line ending/);
+  });
+
+  test.each([
+    ['M0', 'the M0'],
+    ['M1', 'the M1'],
+    ['M6', 'the tool change \\(M6\\)'],
+  ])('refuses a resume at %s until the machine has reached it', (pauseReason, name) => {
+    const result = resume({ ...paused, pauseReason });
+
+    expect(result.allowed).toBe(false);
+    expect(result.reason).toMatch(new RegExp(`the program has not reached ${name} yet`));
+    expect(resume({ ...paused, pauseReason, hasReachedPausePoint: true })).toEqual({ allowed: true });
+  });
+});
+
+describe('checkFeederContinueRequest', () => {
+  test('during a job, feeder:start continues a feeder prompt only', () => {
+    expect(checkFeederContinueRequest(paused, 'command "feeder:start"').reason)
+      .toMatch(/no feeder prompt is waiting\. Resume continues the program\.$/);
+    expect(checkFeederContinueRequest({ ...paused, isFeederHeld: true }, 'command "feeder:start"')).toEqual({ allowed: true });
+  });
+
+  test('without a job, feeder:start keeps its behaviour', () => {
+    expect(checkFeederContinueRequest(jobState(), 'command "feeder:start"')).toEqual({ allowed: true });
+  });
+});
+
+describe('resume paths in checkClientRequestDuringJob', () => {
+  const atM0 = { ...paused, pauseReason: 'M0' };
+
+  test('Resume, its alias, Cycle Start and a raw ~ all get the resume checks', () => {
+    ['gcode:resume', 'cyclestart'].forEach((cmd) => {
+      expect(check({ type: 'command', cmd, args: [] }, atM0).reason).toMatch(/has not reached the M0 yet/);
+    });
+    expect(check({ type: 'write', data: '~\n' }, atM0).reason).toMatch(/has not reached the M0 yet/);
+    expect(check({ type: 'write', data: '~' }, { ...atM0, hasReachedPausePoint: true })).toEqual({ allowed: true });
+  });
+
+  test('feeder:start at a paused job without a feeder prompt is refused', () => {
+    expect(check({ type: 'command', cmd: 'feeder:start', args: [] }, paused).reason).toMatch(/no feeder prompt is waiting/);
   });
 });

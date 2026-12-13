@@ -48,6 +48,8 @@ import {
 import * as builtinCommand from '../utils/builtin-command';
 import {
   checkClientRequestDuringJob,
+  checkFeederContinueRequest,
+  checkJobResumeRequest,
   checkJobStartRequest,
   checkProgramChangeDuringJob,
 } from '../utils/client-requests';
@@ -1553,9 +1555,32 @@ class SmoothieController {
     }
 
     /**
+     * @brief Tells whether Smoothie has reached the point where the job paused (M0, M1 or M6): every
+     *   program line written is answered, and Smoothie is Idle or in Hold.
+     * @return true if the machine has stopped at the pause point
+     */
+    hasReachedPausePoint() {
+      const { sent, received } = this.sender.state;
+      const activeState = _.get(this.runner.state, 'status.activeState');
+
+      return (received >= sent) &&
+        ((activeState === SMOOTHIE_ACTIVE_STATE_IDLE) || (activeState === SMOOTHIE_ACTIVE_STATE_HOLD));
+    }
+
+    /**
+     * @brief Tells whether a job owns the stream and is paused, so that cycle start means its Resume.
+     * @return true while the job is paused
+     */
+    isJobPaused() {
+      return (this.jobStreamReservation.getPhase() === JOB_STREAM_ACTIVE) &&
+        (this.workflow.state === WORKFLOW_STATE_PAUSED);
+    }
+
+    /**
      * @brief Collects the job and manual-write state that the admission checks decide on.
      * @return { reservationPhase, workflowState, isProgramLoaded, isFeederIdle, unansweredManualLines,
-     *   hasPartialManualLine } (see controllers/utils/client-requests.js)
+     *   hasPartialManualLine, isFeederHeld, pauseReason, hasReachedPausePoint }
+     *   (see controllers/utils/client-requests.js)
      */
     getJobState() {
       return {
@@ -1563,8 +1588,13 @@ class SmoothieController {
         workflowState: this.workflow.state,
         isProgramLoaded: (this.sender.state.total > 0),
         isFeederIdle: (this.feeder.size() === 0) && !this.feeder.state.hold,
-        unansweredManualLines: this.manualWrites.getUnansweredLineCount(),
+        // Suspend and resume lines written during the job are answered in their place among the
+        // program lines (jobControlLines), so their replies cannot be taken for a program line's
+        unansweredManualLines: this.manualWrites.getUnansweredLineCount() - this.jobControlLines.length,
         hasPartialManualLine: this.manualWrites.hasPartialLine(),
+        isFeederHeld: this.feeder.state.hold,
+        pauseReason: _.get(this.sender.state, 'holdReason.data') || null,
+        hasReachedPausePoint: this.hasReachedPausePoint(),
       };
     }
 
@@ -1588,6 +1618,24 @@ class SmoothieController {
      */
     checkProgramChange(description) {
       return checkProgramChangeDuringJob(this.getJobState(), description);
+    }
+
+    /**
+     * @brief Checks whether the job may resume now; every resume path goes through this check.
+     * @param description - what asks for the resume, for the refusal message (e.g. `command "gcode:resume"`)
+     * @return { allowed: true }, or { allowed: false, reason } with the refusal message
+     */
+    checkJobResume(description) {
+      return checkJobResumeRequest(this.getJobState(), description);
+    }
+
+    /**
+     * @brief Checks whether the Feeder may continue now: during a job, only at a Feeder prompt.
+     * @param description - what asks to continue, for the refusal message
+     * @return { allowed: true }, or { allowed: false, reason } with the refusal message
+     */
+    checkFeederContinue(description) {
+      return checkFeederContinueRequest(this.getJobState(), description);
     }
 
     /**
@@ -1727,6 +1775,14 @@ class SmoothieController {
           this.command('gcode:resume');
         },
         'gcode:resume': () => {
+          // Every resume path ends here: check before any cycle start write, workflow.resume() or
+          // sender.next()
+          const jobResume = this.checkJobResume('command "gcode:resume"');
+          if (!jobResume.allowed) {
+            log.warn(jobResume.reason);
+            return;
+          }
+
           this.event.trigger('gcode:resume');
 
           this.writeJobControlLine('resume');
@@ -1739,6 +1795,13 @@ class SmoothieController {
         },
         'feeder:start': () => {
           if (this.workflow.state === WORKFLOW_STATE_RUNNING) {
+            return;
+          }
+
+          // During a job, feeder:start continues a Feeder prompt, never the program
+          const feederContinue = this.checkFeederContinue('command "feeder:start"');
+          if (!feederContinue.allowed) {
+            log.warn(feederContinue.reason);
             return;
           }
           this.writeJobControlLine('resume');
@@ -1755,6 +1818,12 @@ class SmoothieController {
           this.writeJobControlLine('suspend');
         },
         'cyclestart': () => {
+          // At a paused job, Cycle Start is the job's Resume, with its checks
+          if (this.isJobPaused()) {
+            this.command('gcode:resume');
+            return;
+          }
+
           this.event.trigger('cyclestart');
 
           this.writeJobControlLine('resume');

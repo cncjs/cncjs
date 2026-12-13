@@ -50,6 +50,8 @@ import {
 import * as builtinCommand from '../utils/builtin-command';
 import {
   checkClientRequestDuringJob,
+  checkFeederContinueRequest,
+  checkJobResumeRequest,
   checkJobStartRequest,
   checkProgramChangeDuringJob,
 } from '../utils/client-requests';
@@ -1589,9 +1591,31 @@ class MarlinController {
     }
 
     /**
+     * @brief Tells whether Marlin has reached the point where the job paused (M0, M1 or M6): every
+     *   program line written is answered. Marlin reports no motion state; the motion barrier at a
+     *   tool change follows with the M6 handoff.
+     * @return true if every program line written is answered
+     */
+    hasReachedPausePoint() {
+      const { sent, received } = this.sender.state;
+
+      return (received >= sent);
+    }
+
+    /**
+     * @brief Tells whether a job owns the stream and is paused, so that cycle start means its Resume.
+     * @return true while the job is paused
+     */
+    isJobPaused() {
+      return (this.jobStreamReservation.getPhase() === JOB_STREAM_ACTIVE) &&
+        (this.workflow.state === WORKFLOW_STATE_PAUSED);
+    }
+
+    /**
      * @brief Collects the job and manual-write state that the admission checks decide on.
      * @return { reservationPhase, workflowState, isProgramLoaded, isFeederIdle, unansweredManualLines,
-     *   hasPartialManualLine } (see controllers/utils/client-requests.js)
+     *   hasPartialManualLine, isFeederHeld, pauseReason, hasReachedPausePoint }
+     *   (see controllers/utils/client-requests.js)
      */
     getJobState() {
       return {
@@ -1601,6 +1625,9 @@ class MarlinController {
         isFeederIdle: (this.feeder.size() === 0) && !this.feeder.state.hold,
         unansweredManualLines: this.manualWrites.getUnansweredLineCount(),
         hasPartialManualLine: this.manualWrites.hasPartialLine(),
+        isFeederHeld: this.feeder.state.hold,
+        pauseReason: _.get(this.sender.state, 'holdReason.data') || null,
+        hasReachedPausePoint: this.hasReachedPausePoint(),
       };
     }
 
@@ -1624,6 +1651,24 @@ class MarlinController {
      */
     checkProgramChange(description) {
       return checkProgramChangeDuringJob(this.getJobState(), description);
+    }
+
+    /**
+     * @brief Checks whether the job may resume now; every resume path goes through this check.
+     * @param description - what asks for the resume, for the refusal message (e.g. `command "gcode:resume"`)
+     * @return { allowed: true }, or { allowed: false, reason } with the refusal message
+     */
+    checkJobResume(description) {
+      return checkJobResumeRequest(this.getJobState(), description);
+    }
+
+    /**
+     * @brief Checks whether the Feeder may continue now: during a job, only at a Feeder prompt.
+     * @param description - what asks to continue, for the refusal message
+     * @return { allowed: true }, or { allowed: false, reason } with the refusal message
+     */
+    checkFeederContinue(description) {
+      return checkFeederContinueRequest(this.getJobState(), description);
     }
 
     /**
@@ -1763,6 +1808,14 @@ class MarlinController {
           this.command('gcode:resume');
         },
         'gcode:resume': () => {
+          // Every resume path ends here: check before any cycle start write, workflow.resume() or
+          // sender.next()
+          const jobResume = this.checkJobResume('command "gcode:resume"');
+          if (!jobResume.allowed) {
+            log.warn(jobResume.reason);
+            return;
+          }
+
           this.event.trigger('gcode:resume');
 
           this.workflow.resume();
@@ -1773,6 +1826,13 @@ class MarlinController {
         },
         'feeder:start': () => {
           if (this.workflow.state === WORKFLOW_STATE_RUNNING) {
+            return;
+          }
+
+          // During a job, feeder:start continues a Feeder prompt, never the program
+          const feederContinue = this.checkFeederContinue('command "feeder:start"');
+          if (!feederContinue.allowed) {
+            log.warn(feederContinue.reason);
             return;
           }
           this.feeder.unhold();

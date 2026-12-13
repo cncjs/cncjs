@@ -19,6 +19,11 @@ import { isRealtimeCommand } from './realtime';
 // - isFeederIdle: true if the Feeder has no queued commands and is not held at a prompt
 // - unansweredManualLines: manual lines written and not answered yet
 // - hasPartialManualLine: true if a manual write ended without a line ending
+// - isFeederHeld: true if the Feeder waits at a prompt (e.g. the M0 of a tool-change sequence)
+// - pauseReason: 'M0', 'M1' or 'M6' when the program paused at that line, otherwise null (a pause
+//   by the operator or on an error)
+// - hasReachedPausePoint: true if the controller has answered every program line written and its
+//   motion has stopped there (each controller decides from its own reports)
 
 export const CLIENT_REQUEST_COMMAND = 'command';
 export const CLIENT_REQUEST_WRITE = 'write';
@@ -46,6 +51,20 @@ const COMMANDS_WITHOUT_SERIAL_WRITES = [
   'autolevel:applyProbeCompensation', // returns the compensated program, does not load it
 ];
 
+// Commands that resume the job when it is paused; they all go through checkJobResumeRequest()
+const JOB_RESUME_COMMANDS = [
+  'gcode:resume',
+  'resume',
+  'cyclestart',
+];
+
+// The pause points a program can stop at, as named in a refusal message
+const PAUSE_POINT_NAMES = {
+  M0: 'the M0',
+  M1: 'the M1',
+  M6: 'the tool change (M6)',
+};
+
 // Commands that write cycle start. After Stop they would run the stopped job's held moves.
 const CYCLE_START_COMMANDS = [
   'gcode:resume',
@@ -56,6 +75,9 @@ const CYCLE_START_COMMANDS = [
 
 // The cycle start character of Grbl and TinyG
 const CYCLE_START_CHARACTER = '~';
+
+const PARTIAL_MANUAL_LINE = 'an earlier write ended without a line ending, so the controller is still waiting for the rest of that line. Send the line ending first.';
+const UNANSWERED_MANUAL_LINES = 'earlier commands are still waiting for the controller\'s reply. Try again once they are answered.';
 
 const allow = () => ({ allowed: true });
 
@@ -154,11 +176,80 @@ export const checkJobStartRequest = (jobState, description) => {
   }
 
   if (hasPartialManualLine) {
-    return refuse(description, 'an earlier write ended without a line ending, so the controller is still waiting for the rest of that line. Send the line ending first.');
+    return refuse(description, PARTIAL_MANUAL_LINE);
   }
 
   if (unansweredManualLines > 0) {
-    return refuse(description, 'earlier commands are still waiting for the controller\'s reply. Try again once they are answered.');
+    return refuse(description, UNANSWERED_MANUAL_LINES);
+  }
+
+  return allow();
+};
+
+/**
+ * @brief Checks whether the job may resume: every resume path (Resume, its alias, Cycle Start and a
+ *   raw cycle start character) goes through this check while a job is paused. Without a job, while
+ *   the start hook runs or while the job runs (cycle start after a feed hold, which may have program
+ *   lines buffered), cycle start is a machine control and allowed.
+ * @param jobState - the job state (see the top of this file)
+ * @param description - what asks for the resume, for the refusal message (e.g. `command "gcode:resume"`)
+ * @return { allowed: true }, or { allowed: false, reason } with the refusal message
+ */
+export const checkJobResumeRequest = (jobState, description) => {
+  const {
+    reservationPhase,
+    workflowState,
+    isFeederIdle,
+    unansweredManualLines,
+    hasPartialManualLine,
+    pauseReason,
+    hasReachedPausePoint,
+  } = jobState;
+
+  if ((reservationPhase === JOB_STREAM_SETTLING) || (reservationPhase === JOB_STREAM_AWAITING_DISCARD)) {
+    return refuse(description, explainJobState(jobState));
+  }
+
+  if ((reservationPhase !== JOB_STREAM_ACTIVE) || (workflowState !== WORKFLOW_STATE_PAUSED)) {
+    return allow();
+  }
+
+  if (!isFeederIdle) {
+    return refuse(description, 'commands in the feeder (e.g. a tool-change sequence) have not finished. Continue or stop them first.');
+  }
+
+  if (hasPartialManualLine) {
+    return refuse(description, PARTIAL_MANUAL_LINE);
+  }
+
+  // A reply to a manual line would be taken for a program line's reply once the job runs again
+  if (unansweredManualLines > 0) {
+    return refuse(description, UNANSWERED_MANUAL_LINES);
+  }
+
+  // The program paused when the line was sent, not when the machine got there. Resuming before
+  // that would spend the Resume on a pause the machine has not reached, and the machine would stop
+  // at it later on its own or not at all (#1099).
+  const pausePoint = PAUSE_POINT_NAMES[pauseReason];
+  if (pausePoint && !hasReachedPausePoint) {
+    return refuse(description, `the program has not reached ${pausePoint} yet: the controller is still running the lines before it. Resume once the machine has stopped there.`);
+  }
+
+  return allow();
+};
+
+/**
+ * @brief Checks whether the Feeder may continue (feeder:start). While a job owns the stream, it only
+ *   continues a Feeder prompt, never the program.
+ * @param jobState - the job state (see the top of this file)
+ * @param description - what asks to continue, for the refusal message
+ * @return { allowed: true }, or { allowed: false, reason } with the refusal message
+ */
+export const checkFeederContinueRequest = (jobState, description) => {
+  const { reservationPhase, isFeederHeld } = jobState;
+
+  if ((reservationPhase === JOB_STREAM_ACTIVE) && !isFeederHeld) {
+    return refuse(description, 'no feeder prompt is waiting. Resume continues the program.');
   }
 
   return allow();
@@ -198,12 +289,33 @@ export const checkClientRequestDuringJob = (request, rules) => {
   if (type === CLIENT_REQUEST_COMMAND) {
     const isJobCommand = commandsDuringJob.includes(cmd) && !(isStopped && CYCLE_START_COMMANDS.includes(cmd));
     const allowed = isJobCommand || COMMANDS_WITHOUT_SERIAL_WRITES.includes(cmd);
-    return allowed ? allow() : refuse(description, why);
+    if (!allowed) {
+      return refuse(description, why);
+    }
+
+    if (JOB_RESUME_COMMANDS.includes(cmd)) {
+      return checkJobResumeRequest(jobState, description);
+    }
+
+    if (cmd === 'feeder:start') {
+      return checkFeederContinueRequest(jobState, description);
+    }
+
+    return allow();
   }
 
   // A write during a job may only carry a realtime command, so no part of a line reaches the port
   const realtimeCommands = isStopped
     ? realtimeCommandsDuringJob.filter((command) => command !== CYCLE_START_CHARACTER)
     : realtimeCommandsDuringJob;
-  return isRealtimeCommand(data, realtimeCommands) ? allow() : refuse(description, why);
+  if (!isRealtimeCommand(data, realtimeCommands)) {
+    return refuse(description, why);
+  }
+
+  // A raw cycle start is a resume path too
+  if (isRealtimeCommand(data, [CYCLE_START_CHARACTER])) {
+    return checkJobResumeRequest(jobState, description);
+  }
+
+  return allow();
 };

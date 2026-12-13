@@ -49,11 +49,14 @@ import {
 import * as builtinCommand from '../utils/builtin-command';
 import {
   checkClientRequestDuringJob,
+  checkFeederContinueRequest,
+  checkJobResumeRequest,
   checkJobStartRequest,
   checkProgramChangeDuringJob,
 } from '../utils/client-requests';
 import { isM0, isM1, isM6, replaceM6 } from '../utils/gcode';
 import JobStreamReservation, {
+  JOB_STREAM_ACTIVE,
   JOB_STREAM_AWAITING_DISCARD,
   JOB_STREAM_SETTLING,
   JOB_STREAM_STARTING,
@@ -1608,9 +1611,33 @@ class TinyGController {
     }
 
     /**
+     * @brief Tells whether TinyG has reached the point where the job paused (M0, M1 or M6): every
+     *   program line written is answered, the planner is empty, and the machine is stopped or in Hold.
+     * @return true if the machine has stopped at the pause point
+     */
+    hasReachedPausePoint() {
+      const { sent, received } = this.sender.state;
+      const plannerBufferPoolSize = this.runner.plannerBufferPoolSize;
+      const isPlannerEmpty = (plannerBufferPoolSize > 0) && (_.get(this.runner.state, 'qr') >= plannerBufferPoolSize);
+      const isHeld = (_.get(this.runner.state, 'sr.machineState') === TINYG_MACHINE_STATE_HOLD);
+
+      return (received >= sent) && isPlannerEmpty && (this.runner.isIdle() || isHeld);
+    }
+
+    /**
+     * @brief Tells whether a job owns the stream and is paused, so that cycle start means its Resume.
+     * @return true while the job is paused
+     */
+    isJobPaused() {
+      return (this.jobStreamReservation.getPhase() === JOB_STREAM_ACTIVE) &&
+        (this.workflow.state === WORKFLOW_STATE_PAUSED);
+    }
+
+    /**
      * @brief Collects the job and manual-write state that the admission checks decide on.
      * @return { reservationPhase, workflowState, isProgramLoaded, isFeederIdle, unansweredManualLines,
-     *   hasPartialManualLine } (see controllers/utils/client-requests.js)
+     *   hasPartialManualLine, isFeederHeld, pauseReason, hasReachedPausePoint }
+     *   (see controllers/utils/client-requests.js)
      */
     getJobState() {
       return {
@@ -1620,6 +1647,9 @@ class TinyGController {
         isFeederIdle: (this.feeder.size() === 0) && !this.feeder.state.hold,
         unansweredManualLines: this.manualWrites.getUnansweredLineCount(),
         hasPartialManualLine: this.manualWrites.hasPartialLine(),
+        isFeederHeld: this.feeder.state.hold,
+        pauseReason: _.get(this.sender.state, 'holdReason.data') || null,
+        hasReachedPausePoint: this.hasReachedPausePoint(),
       };
     }
 
@@ -1643,6 +1673,24 @@ class TinyGController {
      */
     checkProgramChange(description) {
       return checkProgramChangeDuringJob(this.getJobState(), description);
+    }
+
+    /**
+     * @brief Checks whether the job may resume now; every resume path goes through this check.
+     * @param description - what asks for the resume, for the refusal message (e.g. `command "gcode:resume"`)
+     * @return { allowed: true }, or { allowed: false, reason } with the refusal message
+     */
+    checkJobResume(description) {
+      return checkJobResumeRequest(this.getJobState(), description);
+    }
+
+    /**
+     * @brief Checks whether the Feeder may continue now: during a job, only at a Feeder prompt.
+     * @param description - what asks to continue, for the refusal message
+     * @return { allowed: true }, or { allowed: false, reason } with the refusal message
+     */
+    checkFeederContinue(description) {
+      return checkFeederContinueRequest(this.getJobState(), description);
     }
 
     /**
@@ -1806,9 +1854,17 @@ class TinyGController {
           this.command('gcode:resume');
         },
         'gcode:resume': () => {
+          // Every resume path ends here: check before any cycle start write, workflow.resume() or
+          // sender.next()
+          const jobResume = this.checkJobResume('command "gcode:resume"');
+          if (!jobResume.allowed) {
+            log.warn(jobResume.reason);
+            return;
+          }
+
           this.event.trigger('gcode:resume');
 
-          this.writeln('~'); // cycle start
+          this.writeCycleStart();
           this.workflow.resume();
           this.writeln('{"qr":""}'); // queue report
         },
@@ -1820,7 +1876,14 @@ class TinyGController {
           if (this.workflow.state === WORKFLOW_STATE_RUNNING) {
             return;
           }
-          this.writeln('~'); // cycle start
+
+          // During a job, feeder:start continues a Feeder prompt, never the program
+          const feederContinue = this.checkFeederContinue('command "feeder:start"');
+          if (!feederContinue.allowed) {
+            log.warn(feederContinue.reason);
+            return;
+          }
+          this.writeCycleStart();
           this.writeln('{"qr":""}'); // queue report
           this.feeder.unhold();
           this.feeder.next();
@@ -1836,9 +1899,15 @@ class TinyGController {
           this.writeln('{"qr":""}'); // queue report
         },
         'cyclestart': () => {
+          // At a paused job, Cycle Start is the job's Resume, with its checks
+          if (this.isJobPaused()) {
+            this.command('gcode:resume');
+            return;
+          }
+
           this.event.trigger('cyclestart');
 
-          this.writeln('~'); // cycle start
+          this.writeCycleStart();
           this.writeln('{"qr":""}'); // queue report
         },
         'statusreport': () => {
@@ -2373,10 +2442,34 @@ class TinyGController {
       handler();
     }
 
+    /**
+     * @brief Writes cycle start (~), as writeln('~') did, without taking it for the job's Resume.
+     *   TinyG reads the line ending after a single-character command as part of it.
+     */
+    writeCycleStart() {
+      if (this.isClose()) {
+        log.error(`Serial port "${this.options.port}" is not accessible`);
+        return;
+      }
+
+      const data = '~\n';
+      this.emit('serialport:write', data, {
+        source: WRITE_SOURCE_CLIENT
+      });
+      this.connection.write(data);
+      log.silly(`> ${JSON.stringify(data)}`);
+    }
+
     write(data, context) {
       // Assertion check
       if (this.isClose()) {
         log.error(`Serial port "${this.options.port}" is not accessible`);
+        return;
+      }
+
+      // Cycle start at a paused job is the job's Resume, with its checks; it resumes the Workflow too
+      if (isRealtimeCommand(data, ['~']) && this.isJobPaused()) {
+        this.command('gcode:resume');
         return;
       }
 

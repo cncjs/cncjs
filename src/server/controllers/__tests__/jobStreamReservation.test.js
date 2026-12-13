@@ -184,12 +184,21 @@ describe('Grbl job stream reservation', () => {
     const { controller } = setup(GrblController);
     startJob(controller);
     controller.command('gcode:pause');
+    const unanswered = controller.sender.state.sent - controller.sender.state.received;
     expect(controller.feeder.isLocked()).toBe(true);
 
     controller.command('tool:change');
     expect(controller.feeder.isLocked()).toBe(false);
 
+    // Resume waits until the sequence is done: here it is stopped, and its first line answered
+    // after the program lines written before it
+    controller.command('feeder:stop');
+    for (let i = 0; i < unanswered + 1; ++i) {
+      controller.runner.parse('ok');
+    }
+
     controller.command('gcode:resume');
+    expect(controller.workflow.state).toBe('running');
     expect(controller.feeder.isLocked()).toBe(true);
   });
 

@@ -425,6 +425,8 @@ describe('TinyGController', () => {
       controller.command('gcode:load', 'test.nc', 'G21\nG90');
       controller.command('gcode:start');
       controller.command('gcode:pause');
+      // Resume waits for the response to the queue report request that Pause wrote
+      controller.runner.parse('{"r":{"qr":28},"f":[1,0,10]}');
       controller.command('gcode:resume');
 
       expect(data(writes)).toEqual(['N1G21\n', '!\n', '{"qr":""}\n', '~\n', 'N2G90\n', '{"qr":""}\n']);

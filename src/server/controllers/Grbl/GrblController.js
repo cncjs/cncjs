@@ -48,6 +48,8 @@ import {
 import * as builtinCommand from '../utils/builtin-command';
 import {
   checkClientRequestDuringJob,
+  checkFeederContinueRequest,
+  checkJobResumeRequest,
   checkJobStartRequest,
   checkProgramChangeDuringJob,
 } from '../utils/client-requests';
@@ -1592,9 +1594,34 @@ class GrblController {
     }
 
     /**
+     * @brief Tells whether Grbl has reached the point where the job paused (M0, M1 or M6): every
+     *   program line written is answered, and Grbl is Idle, or in Hold at the M0. Grbl answers an M0
+     *   only once the moves before it are done and it holds there; an M0 the Sender held back (the
+     *   receive buffer was full) leaves Grbl Idle.
+     * @return true if the machine has stopped at the pause point
+     */
+    hasReachedPausePoint() {
+      const { sent, received } = this.sender.state;
+      const activeState = _.get(this.runner.state, 'status.activeState');
+
+      return (received >= sent) &&
+        ((activeState === GRBL_ACTIVE_STATE_IDLE) || (activeState === GRBL_ACTIVE_STATE_HOLD));
+    }
+
+    /**
+     * @brief Tells whether a job owns the stream and is paused, so that cycle start means its Resume.
+     * @return true while the job is paused
+     */
+    isJobPaused() {
+      return (this.jobStreamReservation.getPhase() === JOB_STREAM_ACTIVE) &&
+        (this.workflow.state === WORKFLOW_STATE_PAUSED);
+    }
+
+    /**
      * @brief Collects the job and manual-write state that the admission checks decide on.
      * @return { reservationPhase, workflowState, isProgramLoaded, isFeederIdle, unansweredManualLines,
-     *   hasPartialManualLine } (see controllers/utils/client-requests.js)
+     *   hasPartialManualLine, isFeederHeld, pauseReason, hasReachedPausePoint }
+     *   (see controllers/utils/client-requests.js)
      */
     getJobState() {
       return {
@@ -1604,6 +1631,9 @@ class GrblController {
         isFeederIdle: (this.feeder.size() === 0) && !this.feeder.state.hold,
         unansweredManualLines: this.manualWrites.getUnansweredLineCount(),
         hasPartialManualLine: this.manualWrites.hasPartialLine(),
+        isFeederHeld: this.feeder.state.hold,
+        pauseReason: _.get(this.sender.state, 'holdReason.data') || null,
+        hasReachedPausePoint: this.hasReachedPausePoint(),
       };
     }
 
@@ -1627,6 +1657,24 @@ class GrblController {
      */
     checkProgramChange(description) {
       return checkProgramChangeDuringJob(this.getJobState(), description);
+    }
+
+    /**
+     * @brief Checks whether the job may resume now; every resume path goes through this check.
+     * @param description - what asks for the resume, for the refusal message (e.g. `command "gcode:resume"`)
+     * @return { allowed: true }, or { allowed: false, reason } with the refusal message
+     */
+    checkJobResume(description) {
+      return checkJobResumeRequest(this.getJobState(), description);
+    }
+
+    /**
+     * @brief Checks whether the Feeder may continue now: during a job, only at a Feeder prompt.
+     * @param description - what asks to continue, for the refusal message
+     * @return { allowed: true }, or { allowed: false, reason } with the refusal message
+     */
+    checkFeederContinue(description) {
+      return checkFeederContinueRequest(this.getJobState(), description);
     }
 
     /**
@@ -1782,9 +1830,17 @@ class GrblController {
           this.command('gcode:resume');
         },
         'gcode:resume': () => {
+          // Every resume path ends here: check before any cycle start write, workflow.resume() or
+          // sender.next()
+          const jobResume = this.checkJobResume('command "gcode:resume"');
+          if (!jobResume.allowed) {
+            log.warn(jobResume.reason);
+            return;
+          }
+
           this.event.trigger('gcode:resume');
 
-          this.write('~');
+          this.writeRealtimeCommand('~');
           this.workflow.resume();
         },
         'feeder:feed': () => {
@@ -1795,7 +1851,14 @@ class GrblController {
           if (this.workflow.state === WORKFLOW_STATE_RUNNING) {
             return;
           }
-          this.write('~');
+
+          // During a job, feeder:start continues a Feeder prompt, never the program
+          const feederContinue = this.checkFeederContinue('command "feeder:start"');
+          if (!feederContinue.allowed) {
+            log.warn(feederContinue.reason);
+            return;
+          }
+          this.writeRealtimeCommand('~');
           this.feeder.unhold();
           this.feeder.next();
         },
@@ -1809,9 +1872,15 @@ class GrblController {
           this.write('!');
         },
         'cyclestart': () => {
+          // At a paused job, Cycle Start is the job's Resume, with its checks
+          if (this.isJobPaused()) {
+            this.command('gcode:resume');
+            return;
+          }
+
           this.event.trigger('cyclestart');
 
-          this.write('~');
+          this.writeRealtimeCommand('~');
         },
         'statusreport': () => {
           this.write('?');
@@ -2314,6 +2383,28 @@ class GrblController {
       handler();
     }
 
+    /**
+     * @brief Writes a realtime command as exactly one byte, without a line ending. Written as a string,
+     *   an extended ASCII character would be UTF-8 encoded into two bytes ('\x91' becomes C2 91).
+     * @param realtimeCommand - one of GRBL_REALTIME_COMMANDS
+     * @param context - the context for the serialport:write event
+     */
+    writeRealtimeCommand(realtimeCommand, context = {}) {
+      if (this.isClose()) {
+        log.error(`Serial port "${this.options.port}" is not accessible`);
+        return;
+      }
+
+      this.actionMask.replyStatusReport = (realtimeCommand === '?') || this.actionMask.replyStatusReport;
+
+      this.emit('serialport:write', realtimeCommand, {
+        ...context,
+        source: WRITE_SOURCE_CLIENT
+      });
+      this.connection.writeBytes([realtimeCommand.charCodeAt(0)]);
+      log.silly(`> ${JSON.stringify(realtimeCommand)}`);
+    }
+
     write(data, context) {
       // Assertion check
       if (this.isClose()) {
@@ -2321,19 +2412,16 @@ class GrblController {
         return;
       }
 
-      // A realtime command goes out as exactly one byte, without a line ending: written as a string,
-      // an extended ASCII character would be UTF-8 encoded into two bytes ('\x91' becomes C2 91)
       if (isRealtimeCommand(data, GRBL_REALTIME_COMMANDS)) {
         const realtimeCommand = data.charAt(0); // without the client's line ending
 
-        this.actionMask.replyStatusReport = (realtimeCommand === '?') || this.actionMask.replyStatusReport;
+        // Cycle start at a paused job is the job's Resume, with its checks; it resumes the Workflow too
+        if ((realtimeCommand === '~') && this.isJobPaused()) {
+          this.command('gcode:resume');
+          return;
+        }
 
-        this.emit('serialport:write', realtimeCommand, {
-          ...context,
-          source: WRITE_SOURCE_CLIENT
-        });
-        this.connection.writeBytes([realtimeCommand.charCodeAt(0)]);
-        log.silly(`> ${JSON.stringify(realtimeCommand)}`);
+        this.writeRealtimeCommand(realtimeCommand, context);
         return;
       }
 
