@@ -2,6 +2,8 @@
 "cncjs": patch
 ---
 
-feat(axes): optional colors for the machine and work positions
+feat(widgets): customize Axes and Console colors by theme
 
-The Axes widget settings (General tab) can now color the machine and work position readouts Green, Amber or Cyan, the same choices as the Console text color, so the positions are easier to spot. The default keeps the current color, so existing setups look the same.
+Choose separate light and dark colors for Axes position readouts and Console
+text and background. Each color picker provides presets and a custom color
+option. A warning appears when a selected color has low contrast.
