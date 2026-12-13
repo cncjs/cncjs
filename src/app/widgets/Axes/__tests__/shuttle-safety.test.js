@@ -14,12 +14,17 @@ jest.mock('../index.styl', () => ({}));
 const controller = require('app/lib/controller');
 const AxesWidget = require('../index').default;
 
-const mount = () => {
+const createWidget = () => {
   const widget = new AxesWidget({ widgetId: 'axes' });
   widget.setState = update => {
     const next = typeof update === 'function' ? update(widget.state) : update;
     widget.state = { ...widget.state, ...next };
   };
+  return widget;
+};
+
+const mount = () => {
+  const widget = createWidget();
   widget.state.port = '/mock';
   widget.state.controller.type = 'Grbl';
   widget.state.controller.state = { status: { activeState: 'Idle' } };
@@ -29,6 +34,19 @@ const mount = () => {
   widget.addShuttleControlEvents();
   return widget;
 };
+
+test('controller events update Axes independently of Shuttle registration', () => {
+  const widget = createWidget();
+  widget.controllerEvents['serialport:open']({ port: '/mock' });
+  expect(widget.state.port).toBe('/mock');
+  widget.state.jog.keypad = true;
+  widget.controllerEvents['workflow:state']('running');
+  expect(widget.state.jog.keypad).toBe(false);
+  expect(widget.state.workflow.state).toBe('running');
+  widget.controllerEvents.disconnect();
+  widget.controllerEvents['serialport:close']({});
+  expect(widget.state.port).toBe('');
+});
 
 beforeEach(() => {
   controller.connected = true;

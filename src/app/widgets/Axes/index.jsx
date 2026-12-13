@@ -418,20 +418,26 @@ class AxesWidget extends PureComponent {
       }
     };
 
+    clearPendingShuttleMotion() {
+      if (this.shuttleControl) {
+        this.shuttleControl.clear();
+      }
+    }
+
     controllerEvents = {
       'disconnect': () => {
-        this.shuttleControl.clear();
+        this.clearPendingShuttleMotion();
       },
       'config:change': () => {
         this.fetchMDICommands();
       },
       'serialport:open': (options) => {
         const { port } = options;
-        this.shuttleControl.clear();
+        this.clearPendingShuttleMotion();
         this.setState({ port: port });
       },
       'serialport:close': (options) => {
-        this.shuttleControl.clear();
+        this.clearPendingShuttleMotion();
         const initialState = this.getInitialState();
         this.setState(state => ({
           ...initialState,
@@ -444,7 +450,7 @@ class AxesWidget extends PureComponent {
       'workflow:state': (workflowState) => {
         const canJog = (workflowState !== WORKFLOW_STATE_RUNNING);
         if (!canJog) {
-          this.shuttleControl.clear();
+          this.clearPendingShuttleMotion();
         }
 
         // Disable keypad jogging and shuttle wheel when the workflow state is 'running'.
