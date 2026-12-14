@@ -1,6 +1,8 @@
 /* eslint-env jest */
 import config from '../../services/configstore';
+import { WRITE_SOURCE_SENDER } from '../constants';
 import GrblController from '../Grbl/GrblController';
+import MarlinController from '../Marlin/MarlinController';
 import SmoothieController from '../Smoothie/SmoothieController';
 import TinyGController from '../TinyG/TinyGController';
 import { createController } from './helpers/createController';
@@ -240,5 +242,63 @@ describe('Cycle Start at a paused job on Smoothie and TinyG', () => {
 
     expect(written(writes)).toEqual(writesAtPause);
     expect(controller.workflow.state).toBe('paused');
+  });
+});
+
+describe('Marlin: resume at an M0', () => {
+  // Marlin finishes the moves before an M0, waits for the user and answers the M0 only once the
+  // user continues on the machine (wait_for_user_response())
+  const answerProgramLine = (controller) => {
+    controller.history.writeSource = WRITE_SOURCE_SENDER;
+    controller.history.writeLine = 'G0';
+    controller.runner.parse('ok');
+  };
+
+  const startToWrittenM0 = (controller) => {
+    controller.command('gcode:load', 'a.gcode', 'G0 X1\nM0\nG0 X2');
+    controller.command('gcode:start');
+    answerProgramLine(controller);
+    expect(controller.workflow.state).toBe('paused');
+    expect(controller.sender.state.sent).toBe(2);
+  };
+
+  test('Resume is refused until Marlin reports that it waits for the user at the M0; the next line goes out with the M0\'s ok', () => {
+    const { controller, writes, reads } = setup(MarlinController);
+    startToWrittenM0(controller);
+    expect(controller.checkJobResume('command "gcode:resume"').reason).toMatch(/has not reached the M0 yet/);
+
+    controller.runner.parse('echo:busy: processing');
+    expect(controller.checkJobResume('command "gcode:resume"').allowed).toBe(false);
+
+    controller.runner.parse('echo:busy: paused for user');
+    expect(controller.checkJobResume('command "gcode:resume"')).toEqual({ allowed: true });
+
+    const writesBeforeResume = written(writes);
+    controller.command('gcode:resume');
+    expect(controller.workflow.state).toBe('running');
+    expect(written(writes)).toEqual(writesBeforeResume);
+    expect(reads).toContain('Marlin waits at the M0 for you to continue it on the machine. The program goes on after that.');
+
+    // The user continues on the machine
+    answerProgramLine(controller);
+    expect(written(writes)).toEqual([...writesBeforeResume, 'G0 X2\n']);
+  });
+
+  test('the M0 host prompt counts as waiting for the user', () => {
+    const { controller } = setup(MarlinController);
+    startToWrittenM0(controller);
+
+    controller.runner.parse('//action:prompt_begin M0 Stop');
+
+    expect(controller.checkJobResume('command "gcode:resume"')).toEqual({ allowed: true });
+  });
+
+  test('without a report, Resume is allowed once the user has continued the M0 on the machine', () => {
+    const { controller } = setup(MarlinController);
+    startToWrittenM0(controller);
+
+    answerProgramLine(controller);
+
+    expect(controller.checkJobResume('command "gcode:resume"')).toEqual({ allowed: true });
   });
 });

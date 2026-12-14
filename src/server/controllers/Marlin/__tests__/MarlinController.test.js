@@ -387,7 +387,7 @@ describe('MarlinController', () => {
       expect(controller.workflow.state).toBe('running');
     });
 
-    test('gcode:pause holds and gcode:resume sends the next line', () => {
+    test('gcode:pause holds and gcode:resume sends the next line once the line in flight is answered', () => {
       setup();
       controller.command('gcode:load', 'test', 'G0 X0\nG0 Y2');
       controller.command('gcode:start');
@@ -395,9 +395,30 @@ describe('MarlinController', () => {
       expect(controller.workflow.state).toBe('paused');
       expect(writes.map(write => write.data)).toEqual(['G0 X0\n']);
 
+      // Send-response keeps one line in flight: Resume is no acknowledgement of G0 X0
       controller.command('gcode:resume');
+      expect(controller.workflow.state).toBe('running');
+      expect(writes.map(write => write.data)).toEqual(['G0 X0\n']);
+
+      controller.history.writeSource = WRITE_SOURCE_SENDER;
+      controller.history.writeLine = 'G0 X0';
+      controller.runner.emit('ok', { raw: 'ok' });
       expect(writes.map(write => write.data)).toEqual(['G0 X0\n', 'G0 Y2\n']);
       expect(writes[1].context.source).toBe(WRITE_SOURCE_SENDER);
+    });
+
+    test('gcode:resume sends the next line at once when every line is answered', () => {
+      setup();
+      controller.command('gcode:load', 'test', 'G0 X0\nG0 Y2');
+      controller.command('gcode:start');
+      controller.command('gcode:pause');
+      controller.history.writeSource = WRITE_SOURCE_SENDER;
+      controller.history.writeLine = 'G0 X0';
+      controller.runner.emit('ok', { raw: 'ok' });
+      expect(writes.map(write => write.data)).toEqual(['G0 X0\n']);
+
+      controller.command('gcode:resume');
+      expect(writes.map(write => write.data)).toEqual(['G0 X0\n', 'G0 Y2\n']);
     });
 
     test('gcode:stop stops the workflow and rewinds the sender', () => {

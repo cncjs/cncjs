@@ -175,6 +175,11 @@ class MarlinController {
 
     senderFinishTime = 0;
 
+    // The M0 or M1 the job paused at: { linesBefore, isWaitingForUser }, or null. linesBefore is the
+    // number of program lines written before the pause line; isWaitingForUser is true once Marlin
+    // reports that it waits at that line for the user
+    programPause = null;
+
     // Shared context
     sharedContext = {};
 
@@ -671,6 +676,7 @@ class MarlinController {
               data: 'M0',
               msg: this.messageSlot.take() ?? originalLine,
             });
+            this.programPause = { linesBefore: sent, isWaitingForUser: false };
           }
 
           // M1 Program Pause
@@ -682,6 +688,7 @@ class MarlinController {
               data: 'M1',
               msg: this.messageSlot.take() ?? originalLine,
             });
+            this.programPause = { linesBefore: sent, isWaitingForUser: false };
           }
 
           // M6 Tool Change
@@ -763,10 +770,12 @@ class MarlinController {
       this.workflow.on('start', (...args) => {
         this.emit('workflow:state', this.workflow.state);
         this.sender.rewind();
+        this.programPause = null;
       });
       this.workflow.on('stop', (...args) => {
         this.emit('workflow:state', this.workflow.state);
         this.sender.rewind();
+        this.programPause = null;
       });
       this.workflow.on('pause', (...args) => {
         this.emit('workflow:state', this.workflow.state);
@@ -789,12 +798,17 @@ class MarlinController {
           this.feeder.lock();
         }
 
-        // The pause at the M6, if any, is over
+        // The pause at the M0, M1 or M6, if any, is over
         this.jobStreamReservation.endHandoff();
+        this.programPause = null;
 
-        // Resume program execution
+        // Resume program execution. Send-response keeps one line in flight: while Marlin waits at
+        // an M0 for the user, the next line goes out with the M0's ok
         this.sender.unhold();
-        this.sender.next();
+        const { sent, received } = this.sender.state;
+        if (received >= sent) {
+          this.sender.next();
+        }
       });
 
       // Marlin
@@ -834,6 +848,12 @@ class MarlinController {
 
       this.runner.on('echo', (res) => {
         this.emit('serialport:read', res.raw);
+
+        // Host keepalive (HOST_KEEPALIVE_FEATURE, on by default), every 2 seconds while Marlin
+        // waits for the user, e.g. in M0 (wait_for_user_response() in MarlinCore.cpp)
+        if (/^echo:\s*busy:\s*paused for user/i.test(res.raw)) {
+          this.notePausedForUser();
+        }
       });
 
       this.runner.on('firmware', (res) => {
@@ -1082,6 +1102,11 @@ class MarlinController {
 
       this.runner.on('others', (res) => {
         this.emit('serialport:read', res.raw);
+
+        // Host prompt (HOST_PROMPT_SUPPORT) that M0 and M1 open: hostui.continue_prompt() in M0_M1.cpp
+        if (/^\/\/action:prompt_begin M[01] Stop/i.test(res.raw)) {
+          this.notePausedForUser();
+        }
       });
 
       this.queryTimer = setInterval(() => {
@@ -1616,10 +1641,31 @@ class MarlinController {
     }
 
     /**
-     * @brief Tells whether Marlin has reached the point where the job paused (M0, M1 or M6): every
-     *   program line written is answered. Marlin reports no motion state; the motion barrier at a
-     *   tool change follows with the M6 handoff.
-     * @return true if every program line written is answered
+     * @brief Notes that Marlin waits for the user: at the M0 or M1 the job paused at, if that line
+     *   is written and the only one unanswered.
+     */
+    notePausedForUser() {
+      if (!this.programPause || !this.isJobPaused()) {
+        return;
+      }
+
+      const { sent, received } = this.sender.state;
+      if ((sent > this.programPause.linesBefore) && (received === sent - 1)) {
+        this.programPause.isWaitingForUser = true;
+      }
+    }
+
+    /**
+     * @brief Tells whether Marlin has reached the point where the job paused (M0, M1 or M6).
+     *   At an M0 or M1 Marlin finishes the moves before it (planner.synchronize()), then waits for
+     *   the user and answers the line only once the user continues on the machine
+     *   (wait_for_user_response(); from the host only M108 with EMERGENCY_PARSER). So with the line
+     *   written it is reached when it is the only unanswered line and Marlin has reported that it
+     *   waits for the user (host keepalive "busy: paused for user", or the M0/M1 host prompt). Once
+     *   the user has continued, every line is answered. Without keepalive or prompt, Resume stays
+     *   refused until then.
+     *   At an M6: the M6 handoff has settled (see settleToolChangeHandoff()).
+     * @return true if the machine has stopped at the pause point
      */
     hasReachedPausePoint() {
       // At an M6: the M6 handoff has settled (see settleToolChangeHandoff())
@@ -1628,8 +1674,11 @@ class MarlinController {
       }
 
       const { sent, received } = this.sender.state;
+      if (received >= sent) {
+        return true;
+      }
 
-      return (received >= sent);
+      return !!this.programPause && this.programPause.isWaitingForUser && (received === sent - 1);
     }
 
     /**
@@ -1899,9 +1948,17 @@ class MarlinController {
             return;
           }
 
+          // Marlin still waits at the M0 for the user: the program goes on once it is continued there
+          const isWaitingForUser = !!this.programPause && this.programPause.isWaitingForUser;
+          const pausePoint = _.get(this.sender.state, 'holdReason.data') || 'M0';
+
           this.event.trigger('gcode:resume');
 
           this.workflow.resume();
+
+          if (isWaitingForUser) {
+            this.emit('serialport:read', `Marlin waits at the ${pausePoint} for you to continue it on the machine. The program goes on after that.`);
+          }
         },
         'feeder:feed': () => {
           const [commands, context = {}] = args;
