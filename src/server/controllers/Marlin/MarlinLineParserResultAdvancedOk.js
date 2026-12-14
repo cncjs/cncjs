@@ -33,6 +33,9 @@ class MarlinLineParserResultAdvancedOk {
       p: parseInt(r[2], 10),
       b: parseInt(r[3], 10),
     };
+    if (r[0].length < line.length) {
+      payload.trailingText = line.slice(r[0].length);
+    }
     return {
       type: MarlinLineParserResultAdvancedOk,
       payload: payload,

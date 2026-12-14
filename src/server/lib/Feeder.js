@@ -1,5 +1,6 @@
 import { ensureArray } from 'ensure-type';
 import events from 'events';
+import { withCommandEcho } from './command-context';
 
 class Feeder extends events.EventEmitter {
   state = {
@@ -49,6 +50,7 @@ class Feeder extends events.EventEmitter {
       const queueItems = data.map(command => ({
         command,
         context,
+        echo: context?.echo,
       }));
       this.state.queue = this.state.queue.concat(queueItems);
       this.emit('change');
@@ -95,7 +97,7 @@ class Feeder extends events.EventEmitter {
 
   next() {
     while (!this.state.hold && this.state.queue.length > 0) {
-      let { command, context } = this.state.queue.shift();
+      let { command, context, echo } = this.state.queue.shift();
 
       if (this.dataFilter) {
         command = this.dataFilter(command, context) || '';
@@ -105,7 +107,7 @@ class Feeder extends events.EventEmitter {
       }
 
       this.state.pending = true;
-      this.emit('data', command, context);
+      this.emit('data', command, withCommandEcho(context, echo));
       this.emit('change');
       break;
     }

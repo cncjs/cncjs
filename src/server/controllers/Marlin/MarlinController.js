@@ -114,6 +114,12 @@ class MarlinController {
 
     spindleOverride = 100;
 
+    // ADVANCED_OK can return the line number. Plain ok has no such identifier
+    // and can also be emitted by resend or a host-message command.
+    lastLineNumber = null;
+
+    markedLineNumber = null;
+
     history = {
       // The write source is one of the following:
       // * WRITE_SOURCE_CLIENT
@@ -274,9 +280,31 @@ class MarlinController {
         path: port,
         baudRate: baudrate,
         rtscts: rtscts,
+        onTransportError: () => {
+          this.lastLineNumber = Infinity;
+          this.markedLineNumber = null;
+        },
         writeFilter: (data, context) => {
           const { source = null } = { ...context };
           const line = data.trim();
+
+          this.markedLineNumber = null;
+          // A fragmented, repeated or rewound number can alias an earlier
+          // dispatch. Only associate strictly increasing, complete numbered lines.
+          if (!/^[ -~]+\n$/.test(data)) {
+            this.lastLineNumber = Infinity;
+          }
+          if (/^N/i.test(line)) {
+            const n = Number(/^N(\d+)/i.exec(line)?.[1]);
+            if (this.lastLineNumber === null || n <= this.lastLineNumber || !Number.isSafeInteger(n)) {
+              this.lastLineNumber = Infinity;
+            } else {
+              this.lastLineNumber = n;
+              if (!this.history.writeSource && context?.echo === false) {
+                this.markedLineNumber = n;
+              }
+            }
+          }
 
           // Update write history
           this.history.writeSource = source;
@@ -540,6 +568,7 @@ class MarlinController {
         });
 
         this.connection.write(line + '\n', {
+          echo: context.echo,
           source: WRITE_SOURCE_FEEDER
         });
         log.silly(`> ${line}`);
@@ -697,6 +726,7 @@ class MarlinController {
         }
 
         this.connection.write(line + '\n', {
+          echo: context.echo,
           source: WRITE_SOURCE_SENDER
         });
         log.silly(`> ${line}`);
@@ -747,6 +777,8 @@ class MarlinController {
       this.runner.on('raw', noop);
 
       this.runner.on('start', (res) => {
+        this.markedLineNumber = null;
+        this.lastLineNumber = this.lastLineNumber === null && res.raw === 'start' ? -1 : Infinity;
         this.emit('serialport:read', res.raw);
         // Marlin sends 'start' as the first message after
         // power-on, but not when the serial port is closed and
@@ -867,11 +899,14 @@ class MarlinController {
       this.runner.on('ok', (res) => {
         log.silly(`controller.on('ok'): source=${this.history.writeSource}, line=${JSON.stringify(this.history.writeLine)}, res=${JSON.stringify(res)}`);
 
+        const context = res?.n !== undefined && res.n === this.markedLineNumber && !res.trailingText
+          ? [{ echo: false }] : [];
+        this.markedLineNumber = null;
         if (res) {
           if (_.includes([WRITE_SOURCE_CLIENT, WRITE_SOURCE_FEEDER], this.history.writeSource)) {
-            this.emit('serialport:read', res.raw);
+            this.emit('serialport:read', res.raw, ...context);
           } else if (!this.history.writeSource) {
-            this.emit('serialport:read', res.raw);
+            this.emit('serialport:read', res.raw, ...context);
             log.error('"history.writeSource" should not be empty');
           }
         }
@@ -943,6 +978,7 @@ class MarlinController {
       });
 
       this.runner.on('error', (res) => {
+        this.markedLineNumber = null;
         // Sender
         if (this.workflow.state === WORKFLOW_STATE_RUNNING) {
           const ignoreErrors = config.get('state.controller.exception.ignoreErrors');
@@ -974,6 +1010,7 @@ class MarlinController {
       });
 
       this.runner.on('others', (res) => {
+        this.markedLineNumber = null;
         this.emit('serialport:read', res.raw);
       });
 
@@ -1955,6 +1992,7 @@ class MarlinController {
         source: WRITE_SOURCE_CLIENT
       });
       this.connection.write(data, {
+        echo: context?.echo,
         source: WRITE_SOURCE_CLIENT
       });
       log.silly(`> ${data}`);

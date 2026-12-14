@@ -1,4 +1,4 @@
-export const createController = (ControllerClass, options = {}) => {
+export const createController = (ControllerClass, options = {}, portWrite) => {
   const writes = [];
   const controller = new ControllerClass({ io: null }, {
     port: '/dev/null',
@@ -6,6 +6,10 @@ export const createController = (ControllerClass, options = {}) => {
     rtscts: false,
     ...options,
   });
+  if (portWrite) {
+    controller.connection.port = { isOpen: true, write: portWrite };
+    return { controller, writes };
+  }
   controller.connection = {
     isOpen: true,
     write: (data, context) => writes.push({ data, context }),
