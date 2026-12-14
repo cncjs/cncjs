@@ -5,6 +5,8 @@ import {
   JOB_STREAM_FREE,
   JOB_STREAM_SETTLING,
   JOB_STREAM_STARTING,
+  MANUAL_INTERVENTION_OPEN,
+  MANUAL_INTERVENTION_PENDING,
 } from './job-stream-reservation';
 import { isRealtimeCommand } from './realtime';
 
@@ -26,7 +28,12 @@ import { isRealtimeCommand } from './realtime';
 //   motion has stopped there (each controller decides from its own reports); at an M6, true once
 //   the M6 handoff has settled (see job-stream-reservation.js)
 // - isFeedHeldBeforePausePoint: true if the operator held the machine (feed hold or suspend) before
-//   it reached the M6: cycle start then releases that hold only, and the program stays paused
+//   it reached the M0 or M6: cycle start then releases that hold only, and the program stays paused
+// - manualIntervention: at an M6 pause with the Ignore M6 policy, MANUAL_INTERVENTION_PENDING until
+//   the machine has stopped there, then MANUAL_INTERVENTION_OPEN until Resume; otherwise null
+// - isJogging: true while a jog may still be running (Grbl: it reports Jog, or no status report
+//   since the last jog line has shown otherwise); always false for controllers whose jog lines queue
+//   like any other line
 
 export const CLIENT_REQUEST_COMMAND = 'command';
 export const CLIENT_REQUEST_WRITE = 'write';
@@ -79,6 +86,11 @@ const CYCLE_START_COMMANDS = [
 // The cycle start character of Grbl and TinyG
 const CYCLE_START_CHARACTER = '~';
 
+// Lines that start a jog (Grbl $J=)
+const JOG_LINE = /^\s*\$J=/i;
+
+const JOG_IN_PROGRESS = 'a jog is in progress. Only further jog commands are accepted until it has finished.';
+
 const PARTIAL_MANUAL_LINE = 'an earlier write ended without a line ending, so the controller is still waiting for the rest of that line. Send the line ending first.';
 const UNANSWERED_MANUAL_LINES = 'earlier commands are still waiting for the controller\'s reply. Try again once they are answered.';
 
@@ -94,7 +106,7 @@ const refuse = (description, why) => ({
  * @param jobState - the job state (see the top of this file)
  * @return the explanation
  */
-const explainJobState = ({ reservationPhase, workflowState }) => {
+const explainJobState = ({ reservationPhase, workflowState, manualIntervention }) => {
   if (reservationPhase === JOB_STREAM_STARTING) {
     return 'the program is starting and its start hook is still running. Wait for it, or stop the program.';
   }
@@ -105,6 +117,10 @@ const explainJobState = ({ reservationPhase, workflowState }) => {
 
   if (reservationPhase === JOB_STREAM_AWAITING_DISCARD) {
     return 'the stopped program still has moves held in the controller. Reset the controller to discard them.';
+  }
+
+  if (workflowState === WORKFLOW_STATE_PAUSED && manualIntervention === MANUAL_INTERVENTION_PENDING) {
+    return 'the program paused at the tool change (M6), but the machine has not stopped there yet. Manual commands are accepted once it has.';
   }
 
   if (workflowState === WORKFLOW_STATE_PAUSED) {
@@ -208,6 +224,7 @@ export const checkJobResumeRequest = (jobState, description) => {
     pauseReason,
     hasReachedPausePoint,
     isFeedHeldBeforePausePoint,
+    isJogging,
   } = jobState;
 
   if ((reservationPhase === JOB_STREAM_SETTLING) || (reservationPhase === JOB_STREAM_AWAITING_DISCARD)) {
@@ -229,6 +246,11 @@ export const checkJobResumeRequest = (jobState, description) => {
   // A reply to a manual line would be taken for a program line's reply once the job runs again
   if (unansweredManualLines > 0) {
     return refuse(description, UNANSWERED_MANUAL_LINES);
+  }
+
+  // Grbl refuses program lines while it jogs
+  if (isJogging) {
+    return refuse(description, 'a jog is still running. Resume once the machine has stopped.');
   }
 
   // The program paused when the line was sent, not when the machine got there. Resuming before
@@ -265,6 +287,55 @@ export const checkFeederContinueRequest = (jobState, description) => {
 };
 
 /**
+ * @brief Checks a manual command while manual intervention is open at an M6 pause: one request at
+ *   a time, so that every reply is the answer to a request already admitted, and while a jog runs
+ *   only further jog lines.
+ * @param jobState - the job state (see the top of this file)
+ * @param description - the request, for the refusal message
+ * @param lines - the lines the request writes, or null if they are not known (a command other than
+ *   `gcode`)
+ * @return { allowed: true }, or { allowed: false, reason } with the refusal message
+ */
+const checkManualInterventionRequest = (jobState, description, lines) => {
+  const {
+    isFeederIdle,
+    unansweredManualLines,
+    hasPartialManualLine,
+    isJogging,
+  } = jobState;
+
+  if (!isFeederIdle) {
+    return refuse(description, 'commands are still running in the feeder. Try again once they have finished.');
+  }
+
+  if (hasPartialManualLine) {
+    return refuse(description, PARTIAL_MANUAL_LINE);
+  }
+
+  if (unansweredManualLines > 0) {
+    return refuse(description, UNANSWERED_MANUAL_LINES);
+  }
+
+  const isJogRequest = Array.isArray(lines) && (lines.length > 0) && lines.every((line) => JOG_LINE.test(line));
+  if (isJogging && !isJogRequest) {
+    return refuse(description, JOG_IN_PROGRESS);
+  }
+
+  return allow();
+};
+
+/**
+ * @brief Splits what a request writes into its non-empty lines.
+ * @param data - a string, or an array of strings (the `gcode` command's commands)
+ * @return the lines
+ */
+const toLines = (data) => {
+  const text = Array.isArray(data) ? data.join('\n') : String(data ?? '');
+
+  return text.split(/\r\n|\r|\n/).map((line) => line.trim()).filter((line) => line.length > 0);
+};
+
+/**
  * @brief Checks a client request against a controller's rules for the job that owns the stream.
  * @param request - { type: 'command', cmd, args } or { type: 'write' | 'writeln', data }
  * @param rules - jobState: the job state (see the top of this file);
@@ -274,8 +345,10 @@ export const checkFeederContinueRequest = (jobState, description) => {
  * @return { allowed: true }, or { allowed: false, reason } with the refusal message for the requester
  */
 export const checkClientRequestDuringJob = (request, rules) => {
-  const { type, cmd, data } = { ...request };
+  const { type, cmd, args = [], data } = { ...request };
   const { jobState, commandsDuringJob, realtimeCommandsDuringJob } = rules;
+  const isManualInterventionOpen = (jobState.manualIntervention === MANUAL_INTERVENTION_OPEN) &&
+    (jobState.reservationPhase === JOB_STREAM_ACTIVE) && (jobState.workflowState === WORKFLOW_STATE_PAUSED);
   const description = describeClientRequest(request);
 
   if (type === CLIENT_REQUEST_COMMAND && JOB_START_COMMANDS.includes(cmd)) {
@@ -298,6 +371,9 @@ export const checkClientRequestDuringJob = (request, rules) => {
   if (type === CLIENT_REQUEST_COMMAND) {
     const isJobCommand = commandsDuringJob.includes(cmd) && !(isStopped && CYCLE_START_COMMANDS.includes(cmd));
     const allowed = isJobCommand || COMMANDS_WITHOUT_SERIAL_WRITES.includes(cmd);
+    if (!allowed && isManualInterventionOpen) {
+      return checkManualInterventionRequest(jobState, description, (cmd === 'gcode') ? toLines(args[0]) : null);
+    }
     if (!allowed) {
       return refuse(description, why);
     }
@@ -317,6 +393,9 @@ export const checkClientRequestDuringJob = (request, rules) => {
   const realtimeCommands = isStopped
     ? realtimeCommandsDuringJob.filter((command) => command !== CYCLE_START_CHARACTER)
     : realtimeCommandsDuringJob;
+  if (!isRealtimeCommand(data, realtimeCommands) && isManualInterventionOpen) {
+    return checkManualInterventionRequest(jobState, description, toLines(data));
+  }
   if (!isRealtimeCommand(data, realtimeCommands)) {
     return refuse(description, why);
   }

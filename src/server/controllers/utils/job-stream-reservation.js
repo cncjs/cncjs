@@ -32,6 +32,12 @@ export const M6_HANDOFF_CONFIRMING = 'confirming';
 // The machine has stopped at the M6
 export const M6_HANDOFF_SETTLED = 'settled';
 
+// Manual intervention at an M6 pause with the Ignore M6 policy (#1101 §6)
+// Client commands are accepted, one request at a time, until Resume
+export const MANUAL_INTERVENTION_OPEN = 'open';
+// The machine has not stopped at the M6 yet
+export const MANUAL_INTERVENTION_PENDING = 'pending';
+
 class JobStreamReservation {
   state = {
     phase: JOB_STREAM_FREE,
@@ -192,6 +198,23 @@ class JobStreamReservation {
     };
 
     return { runToolChange: handoff.runToolChange };
+  }
+
+  /**
+   * @brief Tells whether manual intervention is open at the M6 pause: the job paused at an M6
+   *   whose policy leaves the tool change to the operator (Ignore M6), and the handoff has settled.
+   *   With the built-in tool-change sequence, the sequence owns the Feeder instead.
+   * @return MANUAL_INTERVENTION_OPEN, MANUAL_INTERVENTION_PENDING (the handoff has not settled
+   *   yet), or null (no such pause)
+   */
+  getManualIntervention() {
+    const { handoff } = this.state;
+
+    if (!handoff || handoff.runToolChange) {
+      return null;
+    }
+
+    return (handoff.phase === M6_HANDOFF_SETTLED) ? MANUAL_INTERVENTION_OPEN : MANUAL_INTERVENTION_PENDING;
   }
 
   /**

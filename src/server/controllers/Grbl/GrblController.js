@@ -71,6 +71,7 @@ import {
   GRBL_ACTIVE_STATE_IDLE,
   GRBL_ACTIVE_STATE_RUN,
   GRBL_ACTIVE_STATE_HOLD,
+  GRBL_ACTIVE_STATE_JOG,
   GRBL_REALTIME_COMMANDS,
   GRBL_ALARMS,
   GRBL_ERRORS,
@@ -161,6 +162,12 @@ class GrblController {
     // number of program lines written before the pause line; isOperatorHold is true once a feed hold
     // was written since the pause, until cycle start releases it
     programPause = null;
+
+    // Jog lines ($J=) written by clients or the Feeder, and whether a status report has shown since
+    // the last one that the jog has ended. Grbl answers a jog line when it has planned it, and
+    // refuses other G-code with error:9 while it jogs (gc_execute_line(), STATE_JOG).
+    jogWriteCount = 0;
+    isJogUnconfirmed = false;
 
     // Message Slot
     messageSlot = null;
@@ -398,6 +405,7 @@ class GrblController {
         });
 
         this.manualWrites.noteWrite(line + '\n');
+        this.noteJogLines(line);
         this.connection.write(line + '\n');
         log.silly(`> ${line}`);
       });
@@ -564,11 +572,13 @@ class GrblController {
         this.emit('workflow:state', this.workflow.state);
         this.sender.rewind();
         this.programPause = null;
+        this.isJogUnconfirmed = false;
       });
       this.workflow.on('stop', (...args) => {
         this.emit('workflow:state', this.workflow.state);
         this.sender.rewind();
         this.programPause = null;
+        this.isJogUnconfirmed = false;
       });
       this.workflow.on('pause', (...args) => {
         this.emit('workflow:state', this.workflow.state);
@@ -634,6 +644,7 @@ class GrblController {
         }
 
         this.settleToolChangeHandoff(res.activeState, queryReply);
+        this.confirmJogEnd(res.activeState, queryReply);
 
         // Check if the receive buffer is available in the status report
         // @see https://github.com/cncjs/cncjs/issues/115
@@ -1212,8 +1223,9 @@ class GrblController {
       this.actionTime.queryParserState = 0;
       this.actionTime.senderFinishTime = 0;
 
-      // After a confirmed reset or on a new connection, Grbl owes no status report
+      // After a confirmed reset or on a new connection, Grbl owes no status report and runs no jog
       this.statusQueries.clear();
+      this.isJogUnconfirmed = false;
     }
 
     destroy() {
@@ -1674,6 +1686,50 @@ class GrblController {
     }
 
     /**
+     * @brief Notes the jog lines ($J=) among lines written by a client or the Feeder.
+     * @param data - the lines written
+     */
+    noteJogLines(data) {
+      const hasJogLine = String(data).split(/\r\n|\r|\n/).some((line) => /^\s*\$J=/i.test(line));
+
+      if (hasJogLine) {
+        this.jogWriteCount += 1;
+        this.isJogUnconfirmed = true;
+      }
+    }
+
+    /**
+     * @brief Confirms that the last jog has ended: a status report that answers a query written
+     *   after every manual line was answered, with no jog line written since, shows Grbl not
+     *   jogging. Grbl answers a jog line before the jog has run, so its reply proves nothing.
+     * @param activeState - the active state from the status report
+     * @param queryReply - { mark } of the query the report answers, or null if no query was in line
+     */
+    confirmJogEnd(activeState, queryReply) {
+      if (!this.isJogUnconfirmed) {
+        return;
+      }
+
+      const mark = queryReply ? queryReply.mark : null;
+      const isAfterLastJog = !!mark && mark.isAfterProgramReplies && (mark.jogWriteCount === this.jogWriteCount);
+
+      if (isAfterLastJog && (activeState !== GRBL_ACTIVE_STATE_JOG)) {
+        this.isJogUnconfirmed = false;
+      }
+    }
+
+    /**
+     * @brief Tells whether a jog may still be running: Grbl reports Jog, or no status report since
+     *   the last jog line has shown that it has ended.
+     * @return true if a jog may still be running
+     */
+    isJogging() {
+      const activeState = _.get(this.runner.state, 'status.activeState');
+
+      return this.isJogUnconfirmed || (activeState === GRBL_ACTIVE_STATE_JOG);
+    }
+
+    /**
      * @brief Writes a status query (?) unless one is outstanding: the poll, the named statusreport
      *   command and a client's raw ? share one outstanding query, and its report answers all of
      *   them. The query keeps a mark of the program lines written and answered at this moment, so
@@ -1700,6 +1756,7 @@ class GrblController {
       const mark = {
         programLinesSent: sent,
         isAfterProgramReplies: (received >= sent) && !this.manualWrites.hasOutstandingWrites(),
+        jogWriteCount: this.jogWriteCount,
       };
       this.statusQueries.noteQuery(now, mark);
       this.connection.writeBytes([0x3f]); // ?
@@ -1753,6 +1810,10 @@ class GrblController {
 
         if (handoff.runToolChange) {
           this.command('tool:change');
+        } else {
+          // Ignore M6: manual intervention, through the Console, widgets and macros, until Resume
+          this.feeder.unlock();
+          this.emit('serialport:read', 'The machine has stopped at the tool change (M6). Manual commands are accepted, one at a time, until you resume the program.');
         }
         return;
       }
@@ -1767,7 +1828,7 @@ class GrblController {
      * @brief Collects the job and manual-write state that the admission checks decide on.
      * @return { reservationPhase, workflowState, isProgramLoaded, isFeederIdle, unansweredManualLines,
      *   hasPartialManualLine, isFeederHeld, pauseReason, hasReachedPausePoint,
-     *   isFeedHeldBeforePausePoint } (see controllers/utils/client-requests.js)
+     *   isFeedHeldBeforePausePoint, manualIntervention, isJogging } (see controllers/utils/client-requests.js)
      */
     getJobState() {
       return {
@@ -1781,6 +1842,8 @@ class GrblController {
         pauseReason: _.get(this.sender.state, 'holdReason.data') || null,
         hasReachedPausePoint: this.hasReachedPausePoint(),
         isFeedHeldBeforePausePoint: this.isFeedHeldBeforePausePoint(),
+        manualIntervention: this.jobStreamReservation.getManualIntervention(),
+        isJogging: this.isJogging(),
       };
     }
 
@@ -2606,6 +2669,7 @@ class GrblController {
         source: WRITE_SOURCE_CLIENT
       });
       this.manualWrites.noteWrite(data);
+      this.noteJogLines(data);
       this.connection.write(data);
       log.silly(`> ${data}`);
     }

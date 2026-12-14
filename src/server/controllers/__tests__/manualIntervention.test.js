@@ -1,0 +1,201 @@
+/* eslint-env jest */
+import config from '../../services/configstore';
+import {
+  TOOL_CHANGE_POLICY_IGNORE_M6_COMMANDS,
+  TOOL_CHANGE_POLICY_MANUAL_TOOL_CHANGE_WCS,
+  WRITE_SOURCE_SENDER,
+  WRITE_SOURCE_SERVER,
+} from '../constants';
+import GrblController from '../Grbl/GrblController';
+import MarlinController from '../Marlin/MarlinController';
+import { M6_HANDOFF_SETTLED } from '../utils/job-stream-reservation';
+import { createController } from './helpers/createController';
+
+jest.mock('../../lib/logger', () => {
+  const createLogger = () => ({
+    error: jest.fn(),
+    warn: jest.fn(),
+    info: jest.fn(),
+    verbose: jest.fn(),
+    debug: jest.fn(),
+    silly: jest.fn(),
+  });
+  return {
+    __esModule: true,
+    default: () => createLogger(),
+    getLevel: jest.fn(() => 'info'),
+    setLevel: jest.fn(),
+  };
+});
+
+const activeControllers = [];
+
+const setup = (ControllerClass, { toolChangePolicy = TOOL_CHANGE_POLICY_IGNORE_M6_COMMANDS } = {}) => {
+  jest.spyOn(config, 'get').mockImplementation((key, defaultValue) => {
+    if (key === 'events') {
+      return [];
+    }
+    if (key === 'tool.toolChangePolicy') {
+      return toolChangePolicy;
+    }
+    return defaultValue;
+  });
+  const { controller, writes } = createController(ControllerClass);
+  clearInterval(controller.queryTimer);
+  clearInterval(controller.timer?.query);
+  // An initialized connection: the first status report would otherwise run initController()
+  controller.ready = true;
+  controller.initialized = true;
+  const reads = [];
+  controller.sockets.test = {
+    emit: (event, ...args) => {
+      if (event === 'serialport:read') {
+        reads.push(args[0]);
+      }
+    },
+  };
+  activeControllers.push(controller);
+  return { controller, writes, reads };
+};
+
+const written = (writes) => writes.map(({ data }) => data);
+
+// What CNCEngine does with a client's writeln: the controller's check first, then the write
+const clientWriteln = (controller, data) => {
+  const admission = controller.checkClientRequest({ type: 'writeln', data });
+  if (admission.allowed) {
+    controller.writeln(data);
+  }
+  return admission;
+};
+
+const PROGRAM = 'G0 X1\nM6 T2\nG0 X2';
+const STOPPED_AT_M6 = 'The machine has stopped at the tool change (M6). Manual commands are accepted, one at a time, until you resume the program.';
+
+afterEach(() => {
+  while (activeControllers.length > 0) {
+    activeControllers.pop().destroy();
+  }
+  jest.restoreAllMocks();
+});
+
+describe('Grbl: manual intervention at an Ignore-M6 pause', () => {
+  const IDLE = '<Idle|MPos:0.000,0.000,0.000|FS:0,0>';
+  const JOG = '<Jog|MPos:0.000,0.000,0.000|FS:500,0>';
+
+  // Runs the program to the M6 and settles the handoff: the last program reply, then the Idle
+  // report to the query written after it
+  const stopAtM6 = (controller) => {
+    controller.command('gcode:load', 'a.gcode', PROGRAM);
+    controller.command('gcode:start');
+    controller.runner.parse('ok');
+    controller.runner.parse('ok');
+    controller.runner.parse(IDLE);
+    expect(controller.jobStreamReservation.getHandoffPhase()).toBe(M6_HANDOFF_SETTLED);
+  };
+
+  test('client lines are refused until the machine has stopped at the M6', () => {
+    const { controller } = setup(GrblController);
+    controller.command('gcode:load', 'a.gcode', PROGRAM);
+    controller.command('gcode:start');
+
+    expect(clientWriteln(controller, 'G0 Z10').reason).toMatch(/has not stopped there yet/);
+  });
+
+  test('once it has: the Console says so, the Feeder is open, and lines are taken one at a time', () => {
+    const { controller, writes, reads } = setup(GrblController);
+    stopAtM6(controller);
+    expect(reads).toContain(STOPPED_AT_M6);
+    expect(controller.feeder.isLocked()).toBe(false);
+
+    expect(clientWriteln(controller, 'G0 Z10')).toEqual({ allowed: true });
+    expect(written(writes)).toContain('G0 Z10\n');
+
+    // The previous line is unanswered
+    expect(clientWriteln(controller, 'G0 Z20').reason).toMatch(/still waiting for the controller's reply/);
+
+    controller.runner.parse('ok');
+    expect(clientWriteln(controller, 'G0 Z20')).toEqual({ allowed: true });
+  });
+
+  test('while a jog runs, only further jog lines pass, each after the previous one is answered', () => {
+    const { controller, writes } = setup(GrblController);
+    stopAtM6(controller);
+
+    expect(clientWriteln(controller, '$J=G91 X1 F500')).toEqual({ allowed: true });
+    controller.runner.parse('ok');
+    controller.runner.parse(JOG);
+
+    expect(clientWriteln(controller, 'G0 X1').reason).toMatch(/a jog is in progress/);
+    expect(clientWriteln(controller, '$J=G91 X1 F500')).toEqual({ allowed: true });
+    expect(clientWriteln(controller, '$J=G91 X1 F500').reason).toMatch(/still waiting for the controller's reply/);
+    expect(written(writes).filter((line) => line.startsWith('$J='))).toHaveLength(2);
+  });
+
+  test('Resume is refused until a status report asked for after the last jog shows it has ended', () => {
+    const { controller, writes } = setup(GrblController);
+    stopAtM6(controller);
+    clientWriteln(controller, '$J=G91 X1 F500');
+
+    // A query written before the jog's reply: its Idle report proves nothing
+    controller.queryStatusReport();
+    controller.runner.parse('ok');
+    controller.runner.parse(IDLE);
+    expect(controller.checkJobResume('command "gcode:resume"').reason).toMatch(/a jog is still running/);
+
+    // The jog runs, then has ended
+    controller.queryStatusReport();
+    controller.runner.parse(JOG);
+    expect(controller.checkJobResume('command "gcode:resume"').reason).toMatch(/a jog is still running/);
+    controller.queryStatusReport();
+    controller.runner.parse(IDLE);
+    expect(controller.checkJobResume('command "gcode:resume"')).toEqual({ allowed: true });
+
+    controller.command('gcode:resume');
+    expect(controller.workflow.state).toBe('running');
+    expect(written(writes)).toContain('G0 X2\n');
+
+    // The job owns the stream again
+    expect(controller.feeder.isLocked()).toBe(true);
+    expect(clientWriteln(controller, 'G0 Z10').allowed).toBe(false);
+  });
+
+  test('built-in tool change: the sequence owns the Feeder, client lines stay refused', () => {
+    const { controller, reads } = setup(GrblController, { toolChangePolicy: TOOL_CHANGE_POLICY_MANUAL_TOOL_CHANGE_WCS });
+    stopAtM6(controller);
+
+    expect(reads).not.toContain(STOPPED_AT_M6);
+    expect(clientWriteln(controller, 'G0 Z10').allowed).toBe(false);
+  });
+
+  test('Stop ends manual intervention', () => {
+    const { controller } = setup(GrblController);
+    stopAtM6(controller);
+
+    controller.command('gcode:stop');
+
+    expect(clientWriteln(controller, 'G0 Z10').allowed).toBe(false);
+  });
+});
+
+describe('Marlin: manual intervention at an Ignore-M6 pause', () => {
+  const answer = (controller, writeSource, writeLine) => {
+    controller.history.writeSource = writeSource;
+    controller.history.writeLine = writeLine;
+    controller.runner.emit('ok', { raw: 'ok' });
+  };
+
+  test('opens after the motion barrier; the Feeder takes widget G-code', () => {
+    const { controller, writes, reads } = setup(MarlinController);
+    controller.command('gcode:load', 'a.gcode', PROGRAM);
+    controller.command('gcode:start');
+    answer(controller, WRITE_SOURCE_SENDER, 'G0 X1');
+    answer(controller, WRITE_SOURCE_SENDER, '(M6) T2');
+    expect(clientWriteln(controller, 'G0 Z10').reason).toMatch(/has not stopped there yet/);
+
+    answer(controller, WRITE_SOURCE_SERVER, 'M400');
+    expect(reads).toContain(STOPPED_AT_M6);
+    expect(clientWriteln(controller, 'G0 Z10')).toEqual({ allowed: true });
+    expect(written(writes)).toContain('G0 Z10\n');
+  });
+});

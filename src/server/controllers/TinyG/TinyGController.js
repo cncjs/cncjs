@@ -1674,7 +1674,7 @@ class TinyGController {
      * @brief Collects the job and manual-write state that the admission checks decide on.
      * @return { reservationPhase, workflowState, isProgramLoaded, isFeederIdle, unansweredManualLines,
      *   hasPartialManualLine, isFeederHeld, pauseReason, hasReachedPausePoint,
-     *   isFeedHeldBeforePausePoint } (see controllers/utils/client-requests.js)
+     *   isFeedHeldBeforePausePoint, manualIntervention, isJogging } (see controllers/utils/client-requests.js)
      */
     getJobState() {
       return {
@@ -1689,6 +1689,8 @@ class TinyGController {
         pauseReason: _.get(this.sender.state, 'holdReason.data') || null,
         hasReachedPausePoint: this.hasReachedPausePoint(),
         isFeedHeldBeforePausePoint: this.isFeedHeldBeforePausePoint(),
+        manualIntervention: this.jobStreamReservation.getManualIntervention(),
+        isJogging: false, // jog lines queue in TinyG like any other line
       };
     }
 
@@ -1760,6 +1762,10 @@ class TinyGController {
       log.debug(`The machine has stopped at the M6: runToolChange=${handoff.runToolChange}`);
       if (handoff.runToolChange) {
         this.command('tool:change');
+      } else {
+        // Ignore M6: manual intervention, through the Console, widgets and macros, until Resume
+        this.feeder.unlock();
+        this.emit('serialport:read', 'The machine has stopped at the tool change (M6). Manual commands are accepted, one at a time, until you resume the program.');
       }
 
       return true;

@@ -9,6 +9,8 @@ import JobStreamReservation, {
   M6_HANDOFF_CONFIRMING,
   M6_HANDOFF_PENDING,
   M6_HANDOFF_SETTLED,
+  MANUAL_INTERVENTION_OPEN,
+  MANUAL_INTERVENTION_PENDING,
 } from '../job-stream-reservation';
 
 const setup = () => {
@@ -181,6 +183,22 @@ describe('JobStreamReservation', () => {
 
       reservation.confirmHandoff();
       expect(reservation.getHandoffPhase()).toBe(null);
+    });
+
+    test('opens manual intervention at an Ignore-M6 pause once settled, never for the built-in sequence', () => {
+      const { reservation } = setup();
+      reservation.reserve();
+      expect(reservation.getManualIntervention()).toBe(null);
+
+      reservation.beginHandoff({ runToolChange: false });
+      expect(reservation.getManualIntervention()).toBe(MANUAL_INTERVENTION_PENDING);
+      reservation.settleHandoff();
+      expect(reservation.getManualIntervention()).toBe(MANUAL_INTERVENTION_OPEN);
+
+      reservation.endHandoff();
+      reservation.beginHandoff({ runToolChange: true });
+      reservation.settleHandoff();
+      expect(reservation.getManualIntervention()).toBe(null);
     });
 
     test('Stop and release end it', () => {

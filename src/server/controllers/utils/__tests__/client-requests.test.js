@@ -14,6 +14,8 @@ import {
   JOB_STREAM_FREE,
   JOB_STREAM_SETTLING,
   JOB_STREAM_STARTING,
+  MANUAL_INTERVENTION_OPEN,
+  MANUAL_INTERVENTION_PENDING,
 } from '../job-stream-reservation';
 
 const jobState = (overrides = {}) => ({
@@ -236,5 +238,65 @@ describe('resume paths in checkClientRequestDuringJob', () => {
 
   test('feeder:start at a paused job without a feeder prompt is refused', () => {
     expect(check({ type: 'command', cmd: 'feeder:start', args: [] }, paused).reason).toMatch(/no feeder prompt is waiting/);
+  });
+});
+
+describe('manual intervention at an Ignore-M6 pause', () => {
+  const atM6 = jobState({
+    reservationPhase: JOB_STREAM_ACTIVE,
+    workflowState: WORKFLOW_STATE_PAUSED,
+    pauseReason: 'M6',
+    hasReachedPausePoint: true,
+    manualIntervention: MANUAL_INTERVENTION_OPEN,
+    isJogging: false,
+  });
+
+  test('accepts line commands, writes and widget G-code once the machine has stopped at the M6', () => {
+    expect(check({ type: 'writeln', data: 'G0 X10' }, atM6)).toEqual({ allowed: true });
+    expect(check({ type: 'write', data: 'G0 X1\nG0 X2\n' }, atM6)).toEqual({ allowed: true });
+    expect(check({ type: 'command', cmd: 'gcode', args: ['M5'] }, atM6)).toEqual({ allowed: true });
+    expect(check({ type: 'command', cmd: 'homing' }, atM6)).toEqual({ allowed: true });
+  });
+
+  test('still refuses a program change and a Start', () => {
+    expect(check({ type: 'command', cmd: 'gcode:load', args: ['b.gcode', 'G0'] }, atM6).allowed).toBe(false);
+    expect(check({ type: 'command', cmd: 'gcode:start' }, atM6).allowed).toBe(false);
+  });
+
+  test('refuses manual commands before the machine has stopped at the M6, and says so', () => {
+    const pending = { ...atM6, hasReachedPausePoint: false, manualIntervention: MANUAL_INTERVENTION_PENDING };
+
+    expect(check({ type: 'writeln', data: 'G0 X10' }, pending).reason).toMatch(/has not stopped there yet/);
+  });
+
+  test('takes one request at a time: an unanswered or partial line, or a busy Feeder, refuses the next', () => {
+    expect(check({ type: 'writeln', data: 'G0 X10' }, { ...atM6, unansweredManualLines: 1 }).reason).toMatch(/still waiting for the controller's reply/);
+    expect(check({ type: 'writeln', data: 'G0 X10' }, { ...atM6, hasPartialManualLine: true }).reason).toMatch(/without a line ending/);
+    expect(check({ type: 'command', cmd: 'gcode', args: ['G0 X1'] }, { ...atM6, isFeederIdle: false }).reason).toMatch(/still running in the feeder/);
+  });
+
+  test('while a jog runs, accepts only further jog lines', () => {
+    const jogging = { ...atM6, isJogging: true };
+
+    expect(check({ type: 'writeln', data: '$J=G91 X1 F500' }, jogging)).toEqual({ allowed: true });
+    expect(check({ type: 'command', cmd: 'gcode', args: ['$J=G91 X1 F500\n$J=G91 Y1 F500'] }, jogging)).toEqual({ allowed: true });
+    expect(check({ type: 'writeln', data: 'G0 X1' }, jogging).reason).toMatch(/a jog is in progress/);
+    expect(check({ type: 'write', data: '$J=G91 X1 F500\nG0 X1\n' }, jogging).reason).toMatch(/a jog is in progress/);
+    expect(check({ type: 'command', cmd: 'homing' }, jogging).reason).toMatch(/a jog is in progress/);
+
+    // Job controls and realtime commands stay available
+    expect(check({ type: 'command', cmd: 'feedhold' }, jogging)).toEqual({ allowed: true });
+    expect(check({ type: 'write', data: '!' }, jogging)).toEqual({ allowed: true });
+  });
+
+  test('Resume is refused while a jog may still be running', () => {
+    expect(check({ type: 'command', cmd: 'gcode:resume' }, { ...atM6, isJogging: true }).reason).toMatch(/a jog is still running/);
+    expect(check({ type: 'command', cmd: 'gcode:resume' }, atM6)).toEqual({ allowed: true });
+  });
+
+  test('other pauses stay locked', () => {
+    const atM0 = { ...atM6, pauseReason: 'M0', manualIntervention: null };
+
+    expect(check({ type: 'writeln', data: 'G0 X10' }, atM0).allowed).toBe(false);
   });
 });
