@@ -88,34 +88,59 @@ describe('SmoothieController reply accounting', () => {
 
     expect(controller.sender.state.received).toBe(1);
     expect(reads.some(read => /^> .*\(ln=1\)$/.test(read))).toBe(true);
-    // Only the pause's own `suspend` line still waits for its ok
+    // The pause's suspend line is a console command: Smoothie sends no reply for it
+    expect(controller.manualWrites.getUnansweredLineCount()).toBe(0);
+  });
+
+  test('console commands and some $ commands get no reply (SimpleShell)', () => {
+    const { controller } = setup();
+
+    controller.write('suspend\nresume\nversion\n$I\n$S\n$J X1\n');
+
+    expect(controller.manualWrites.getUnansweredLineCount()).toBe(0);
+  });
+
+  test('$G, $#, $H and $J with -r or -c get a reply; $X only while Smoothie is halted', () => {
+    const { controller } = setup();
+
+    controller.write('$G\n$#\n$H\n$J X1 -r\n$J -c X1\n');
+    expect(controller.manualWrites.getUnansweredLineCount()).toBe(5);
+
+    controller.manualWrites.reset();
+    controller.write('$X\n');
+    expect(controller.manualWrites.getUnansweredLineCount()).toBe(0);
+
+    controller.runner.parse('<Alarm|MPos:0.0000,0.0000,0.0000|WPos:0.0000,0.0000,0.0000>');
+    controller.write('$X\n');
     expect(controller.manualWrites.getUnansweredLineCount()).toBe(1);
   });
 
-  test('the ok of a suspend line written while the job runs is not taken for a program line\'s ok', () => {
+  test('comments, empty lines and other uppercase lines get a reply (GcodeDispatch)', () => {
+    const { controller } = setup();
+
+    controller.write('(note)\n; note\n\nX10\nQ1\n$Z\n');
+
+    expect(controller.manualWrites.getUnansweredLineCount()).toBe(6);
+  });
+
+  test('a feed hold during the job takes no program line\'s ok', () => {
     const { controller } = setup();
     controller.command('gcode:load', 'test.gcode', 'G0 X1\nG0 X2');
     controller.command('gcode:start');
     const { sent } = controller.sender.state;
 
-    // Feed hold during the job: Smoothie's hold is the suspend line, behind the program lines
+    // Smoothie's hold is the suspend line, which gets no reply
     controller.command('feedhold');
-    expect(controller.manualWrites.getUnansweredLineCount()).toBe(1);
+    expect(controller.manualWrites.getUnansweredLineCount()).toBe(0);
 
     for (let i = 0; i < sent; ++i) {
       controller.runner.parse('ok');
     }
     expect(controller.sender.state.received).toBe(sent);
-    expect(controller.manualWrites.getUnansweredLineCount()).toBe(1);
-
-    // The next ok is the suspend line's
-    controller.runner.parse('ok');
-    expect(controller.sender.state.received).toBe(sent);
-    expect(controller.manualWrites.getUnansweredLineCount()).toBe(0);
   });
 
-  test('the ok of the resume line comes after the program lines written before it', () => {
-    const { controller, writes } = setup();
+  test('after Resume, the next ok answers the first program line written after it', () => {
+    const { controller } = setup();
     controller.command('gcode:load', 'test.gcode', LONG_PROGRAM);
     controller.command('gcode:start');
     controller.command('gcode:pause');
@@ -123,21 +148,11 @@ describe('SmoothieController reply accounting', () => {
     for (let i = 0; i < sent; ++i) {
       controller.runner.parse('ok');
     }
-    // The suspend line's ok
-    controller.runner.parse('ok');
-    expect(controller.manualWrites.getUnansweredLineCount()).toBe(0);
 
     controller.command('gcode:resume');
-    const writesAfterResume = writes.length;
-
-    // The resume line's ok is not a program line's ok
-    controller.runner.parse('ok');
-    expect(controller.sender.state.received).toBe(sent);
     expect(controller.manualWrites.getUnansweredLineCount()).toBe(0);
 
-    // The next ok answers the first program line written after Resume
     controller.runner.parse('ok');
     expect(controller.sender.state.received).toBe(sent + 1);
-    expect(writes.length).toBeGreaterThanOrEqual(writesAfterResume);
   });
 });

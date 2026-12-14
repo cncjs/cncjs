@@ -257,9 +257,9 @@ describe('Smoothie M6 handoff', () => {
     controller.command('feedhold');
     expect(written(writes)).toContain('suspend\n');
 
+    // The program lines' replies; suspend is a console command and gets none
     controller.runner.parse('ok');
     controller.runner.parse('ok');
-    controller.runner.parse('ok'); // suspend
     expect(queryCount(writes)).toBe(1);
 
     // Smoothie shows Idle while it finishes its suspend
@@ -271,8 +271,16 @@ describe('Smoothie M6 handoff', () => {
     expect(controller.workflow.state).toBe('paused');
     expect(reads).toContain('Released the hold. The program stays paused until the machine has stopped at the tool change (M6).');
 
-    controller.runner.parse('ok'); // resume
-    expect(queryCount(writes)).toBe(2);
+    // Still suspended until Smoothie says it has resumed: a report now proves nothing
+    controller.queryStatusReport();
+    controller.runner.parse(IDLE);
+    expect(handoffPhase(controller)).not.toBe(M6_HANDOFF_SETTLED);
+
+    controller.runner.parse('// Resuming print');
+
+    // The report to the query written while still suspended, then the one asked for after it
+    controller.runner.parse(IDLE);
+    expect(handoffPhase(controller)).not.toBe(M6_HANDOFF_SETTLED);
     controller.runner.parse(IDLE);
     expect(handoffPhase(controller)).toBe(M6_HANDOFF_SETTLED);
   });

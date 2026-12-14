@@ -65,6 +65,7 @@ import ManualWriteTracker from '../utils/manual-writes';
 import { isRealtimeCommand } from '../utils/realtime';
 import StatusQueries from '../utils/status-queries';
 import { in2mm, mapPositionToUnits, mapValueToUnits } from '../utils/units';
+import { producesReply as producesSmoothieReply } from './replies';
 import SmoothieRunner from './SmoothieRunner';
 import {
   SMOOTHIE,
@@ -149,7 +150,9 @@ class SmoothieController {
     // Status queries (?): one outstanding at a time, each report matched to its query
     statusQueries = new StatusQueries({ timeout: 5000 });
 
-    // True after a suspend line, until a resume line: Smoothie may still be finishing its suspend
+    // True from a suspend line until Smoothie reports that it has resumed ("// Resuming print") or was
+    // not suspended: while suspended, it finishes its queue, saves its state and may run
+    // after_suspend_gcode, and shows Idle meanwhile (Player.cpp)
     isSuspended = false;
 
     feedOverride = 100;
@@ -182,22 +185,23 @@ class SmoothieController {
     feeder = null;
 
     // Manual writes: lines written outside the program stream, until Smoothie answers them.
-    // - What counts: CR, LF or a CRLF pair ends a line, and Smoothie answers each line with `ok`,
-    //   an empty line included. Realtime commands (SMOOTHIE_REALTIME_COMMANDS) get no reply and
-    //   are not counted. A CRLF pair split across two writes counts as two lines.
+    // - What counts: CR, LF or a CRLF pair ends a line. Smoothie answers G-code, comments, empty and
+    //   other uppercase lines, and some `$` commands; console commands (suspend, resume, version,
+    //   ...) and `$I`, `$S`, `$J` get no reply (see replies.js). Realtime commands
+    //   (SMOOTHIE_REALTIME_COMMANDS) get no reply and are not counted. A CRLF pair split across two
+    //   writes counts as two lines.
     //   Source (Smoothieware edge): on_serial_char_received() in SerialConsole.cpp and USBSerial.cpp
-    //   (CR ends a line, the LF of a CRLF pair is dropped) and on_console_line_received() in
-    //   GcodeDispatch.cpp (`ok` for an empty line).
+    //   (CR ends a line, the LF of a CRLF pair is dropped), on_console_line_received() in
+    //   GcodeDispatch.cpp and SimpleShell.cpp.
     // - Whose reply: an `ok` or `error` that the Sender does not take (job running, or paused with
     //   program lines unanswered) and that does not end the controller's own $G query.
     // - Cleared: on the reset command and when the connection closes.
-    manualWrites = new ManualWriteTracker({ lineTerminator: /\r\n|\r|\n/ });
-
-    // Smoothie's hold and cycle start are lines (suspend, resume). Written during a job, such a line
-    // goes out between program lines, and Smoothie answers in order. Each entry is the number of
-    // program lines written before one of them, so its reply is the one that arrives when exactly that
-    // many program lines are answered. Cleared when the Workflow starts or stops (the Sender rewinds).
-    jobControlLines = [];
+    manualWrites = new ManualWriteTracker({
+      lineTerminator: /\r\n|\r|\n/,
+      producesReply: (line) => producesSmoothieReply(line, {
+        isHalted: _.get(this.runner, 'state.status.activeState') === SMOOTHIE_ACTIVE_STATE_ALARM,
+      }),
+    });
 
     // Sender
     sender = null;
@@ -541,13 +545,11 @@ class SmoothieController {
       this.workflow.on('start', (...args) => {
         this.emit('workflow:state', this.workflow.state);
         this.sender.rewind();
-        this.jobControlLines = [];
         this.isSuspended = false;
       });
       this.workflow.on('stop', (...args) => {
         this.emit('workflow:state', this.workflow.state);
         this.sender.rewind();
-        this.jobControlLines = [];
         this.isSuspended = false;
       });
       this.workflow.on('pause', (...args) => {
@@ -637,13 +639,6 @@ class SmoothieController {
           return;
         }
 
-        // The reply to a suspend or resume line written during the job, in its place among the
-        // program lines' replies
-        if (this.takeJobControlReply()) {
-          this.advanceToolChangeHandoff();
-          return;
-        }
-
         const { hold, sent, received } = this.sender.state;
 
         if (this.workflow.state === WORKFLOW_STATE_RUNNING) {
@@ -688,13 +683,6 @@ class SmoothieController {
       });
 
       this.runner.on('error', (res) => {
-        // An error for a suspend or resume line written during the job, in its place among the
-        // program lines' replies
-        if (this.takeJobControlReply()) {
-          this.emit('serialport:read', res.raw);
-          return;
-        }
-
         // A program line answers before any manual line written later: while the job runs, and
         // while it is paused with program lines still unanswered (an error can arrive after Pause)
         const isRunning = (this.workflow.state === WORKFLOW_STATE_RUNNING);
@@ -896,6 +884,12 @@ class SmoothieController {
 
       this.runner.on('others', (res) => {
         this.emit('serialport:read', res.raw);
+
+        // Smoothie has resumed after a suspend, or was not suspended (resume_command() in Player.cpp)
+        if (/^\/\/ (Resuming print|Suspend cleared)|^Not suspended|^Resume aborted/.test(res.raw)) {
+          this.isSuspended = false;
+          this.advanceToolChangeHandoff();
+        }
       });
 
       const queryStatusReport = () => {
@@ -1421,34 +1415,16 @@ class SmoothieController {
     }
 
     /**
-     * @brief Writes one of Smoothie's job-control lines (suspend, resume). During a job, its place
-     *   among the program lines is noted, so its reply is not taken for a program line's reply.
+     * @brief Writes one of Smoothie's job-control lines (suspend, resume). Smoothie answers neither
+     *   with a reply (console commands, see replies.js). A suspend counts until Smoothie reports
+     *   that it has resumed.
      * @param line - 'suspend' or 'resume'
      */
     writeJobControlLine(line) {
-      if (this.workflow.state !== WORKFLOW_STATE_IDLE) {
-        this.jobControlLines.push(this.sender.state.sent);
+      if (line === 'suspend') {
+        this.isSuspended = true;
       }
-      this.isSuspended = (line === 'suspend');
       this.writeln(line);
-    }
-
-    /**
-     * @brief Takes a reply for a job-control line, if it is the one in line: all program lines written
-     *   before that job-control line are answered.
-     * @return true if the reply belongs to a job-control line; it is counted as a manual line's reply
-     */
-    takeJobControlReply() {
-      const [programLinesBefore] = this.jobControlLines;
-
-      if ((programLinesBefore === undefined) || (this.sender.state.received !== programLinesBefore)) {
-        return false;
-      }
-
-      this.jobControlLines.shift();
-      this.manualWrites.noteReply();
-
-      return true;
     }
 
     /**
@@ -1618,9 +1594,10 @@ class SmoothieController {
       }
 
       const { sent, received } = this.sender.state;
+      // A query written while a suspend is still in effect describes the suspended machine
       const mark = {
         programLinesSent: sent,
-        isAfterProgramReplies: (received >= sent) && !this.manualWrites.hasOutstandingWrites(),
+        isAfterProgramReplies: (received >= sent) && !this.manualWrites.hasOutstandingWrites() && !this.isSuspended,
       };
       this.statusQueries.noteQuery(now, mark);
       this.connection.write('?');
@@ -1701,9 +1678,7 @@ class SmoothieController {
         workflowState: this.workflow.state,
         isProgramLoaded: (this.sender.state.total > 0),
         isFeederIdle: (this.feeder.size() === 0) && !this.feeder.state.hold,
-        // Suspend and resume lines written during the job are answered in their place among the
-        // program lines (jobControlLines), so their replies cannot be taken for a program line's
-        unansweredManualLines: this.manualWrites.getUnansweredLineCount() - this.jobControlLines.length,
+        unansweredManualLines: this.manualWrites.getUnansweredLineCount(),
         hasPartialManualLine: this.manualWrites.hasPartialLine(),
         isFeederHeld: this.feeder.state.hold,
         pauseReason: _.get(this.sender.state, 'holdReason.data') || null,
