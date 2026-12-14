@@ -20,13 +20,14 @@ jobs:
     # [IMPORTANT] Prevent this action from running on forks
     if: github.repository == 'cncjs/cncjs'
     permissions:
-      actions: write        # to dispatch tag workflows
       contents: write       # to create release (changesets/action)
       issues: write         # to post issue comments (changesets/action)
       pull-requests: write  # to create pull request (changesets/action)
       id-token: write       # to request OIDC token for npm Trusted Publishing
     name: Release
     runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.published-tag.outputs.tag }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -70,15 +71,14 @@ jobs:
             console.log(`v${pkg.version}`);
           ')
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
-      - name: Dispatch desktop release
-        if: steps.published-tag.outcome == 'success'
-        env:
-          GH_TOKEN: ${{ env.GITHUB_TOKEN }}
-          RELEASE_TAG: ${{ steps.published-tag.outputs.tag }}
-        run: gh workflow run ci.yml --repo "$GITHUB_REPOSITORY" --ref "$RELEASE_TAG"
-      - name: Dispatch Docker release
-        if: ${{ !cancelled() && steps.published-tag.outcome == 'success' }}
-        env:
-          GH_TOKEN: ${{ env.GITHUB_TOKEN }}
-          RELEASE_TAG: ${{ steps.published-tag.outputs.tag }}
-        run: gh workflow run ci-docker-hub.yml --repo "$GITHUB_REPOSITORY" --ref "$RELEASE_TAG"
+  release-artifacts:
+    needs: release
+    if: needs.release.outputs.tag != ''
+    permissions:
+      actions: write
+      checks: read
+      contents: read
+    uses: ./.github/workflows/ci-release-artifacts.yml
+    with:
+      tag: ${{ needs.release.outputs.tag }}
+      target: all
