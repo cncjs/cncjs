@@ -50,6 +50,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           RELEASE_TAG: ${{ inputs.tag }}
+          TARGET: ${{ matrix.target }}
           WORKFLOW: ${{ matrix.workflow }}
         run: |
           set -euo pipefail
@@ -58,6 +59,13 @@ jobs:
             exit 1
           fi
           gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$RELEASE_TAG" --silent
+          if [[ "$TARGET" == docker ]]; then
+            latest_tag=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq '.tag_name')
+            if [[ "$RELEASE_TAG" != "$latest_tag" ]]; then
+              echo "::error::Docker updates latest; only the latest release tag ($latest_tag) can be dispatched"
+              exit 1
+            fi
+          fi
           run_id=$(gh api --method POST \
             -H 'X-GitHub-Api-Version: 2026-03-10' \
             "repos/$GITHUB_REPOSITORY/actions/workflows/$WORKFLOW/dispatches" \
