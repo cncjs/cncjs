@@ -1,0 +1,42 @@
+.row {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 4px 8px;
+}
+
+.row .swatch {
+    width: 44px;
+    padding: 2px;
+    cursor: pointer;
+}
+
+.hex {
+    padding: 2px 6px;
+    border: 1px solid var(--color-border);
+    border-radius: 3px;
+    background-color: var(--color-surface-alt);
+    color: var(--color-text);
+    font-family: Consolas, Menlo, Monaco, "Courier New", monospace;
+    font-size: 12px;
+}
+
+.reset {
+    width: 34px;
+    height: 34px;
+    padding: 0;
+    font-size: 20px;
+    border: 0;
+    background: transparent;
+    color: inherit;
+    cursor: pointer;
+
+    &:hover:not(:disabled) {
+        background-color: var(--color-hover-overlay);
+    }
+
+    &:disabled {
+        opacity: .45;
+        cursor: default;
+    }
+}

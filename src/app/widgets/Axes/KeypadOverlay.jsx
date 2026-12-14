@@ -38,6 +38,9 @@ const keypadTooltip = () => {
       style={styles.tooltip}
     >
       <div style={styles.container}>
+        <div style={{ fontFamily: 'sans-serif', marginBottom: 8, textAlign: 'left' }}>
+          {i18n._('Keypad jogging hotkeys')}
+        </div>
         <div className="row no-gutters text-left">
           <div className="col-xs-12">
             <span style={styles.axisDirection}>X+</span>

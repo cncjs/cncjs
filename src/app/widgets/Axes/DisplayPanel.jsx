@@ -9,6 +9,7 @@ import Image from 'app/components/Image';
 import { Tooltip } from 'app/components/Tooltip';
 import controller from 'app/lib/controller';
 import i18n from 'app/lib/i18n';
+import { getActiveColorMode } from 'app/lib/theme';
 import AxisLabel from './components/AxisLabel';
 import AxisSubscript from './components/AxisSubscript';
 import Panel from './components/Panel';
@@ -154,8 +155,19 @@ class DisplayPanel extends PureComponent {
       machinePosition: PropTypes.object,
       workPosition: PropTypes.object,
       jog: PropTypes.object,
+      positionColor: PropTypes.shape({
+        machine: PropTypes.object,
+        work: PropTypes.object
+      }),
       actions: PropTypes.object,
       controllerType: PropTypes.string
+    };
+
+    static defaultProps = {
+      positionColor: {
+        machine: { dark: null, light: null },
+        work: { dark: null, light: null }
+      }
     };
 
     state = {
@@ -169,6 +181,15 @@ class DisplayPanel extends PureComponent {
         [AXIS_C]: false
       }
     };
+
+    componentDidMount() {
+      this.colorModeObserver = new MutationObserver(() => this.forceUpdate());
+      this.colorModeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['data-color-mode'] });
+    }
+
+    componentWillUnmount() {
+      this.colorModeObserver.disconnect();
+    }
 
     handleSelect = (eventKey) => {
       const commands = ensureArray(eventKey);
@@ -1200,7 +1221,7 @@ class DisplayPanel extends PureComponent {
     };
 
     renderAxis = (axis) => {
-      const { canClick, units, machinePosition, workPosition, jog, controllerType } = this.props;
+      const { canClick, units, machinePosition, workPosition, jog, positionColor, controllerType } = this.props;
       const supportedCommands = SUPPORTED_COMMANDS[controllerType] || {};
       const { actions } = this.props;
       const wcs = actions.getWorkCoordinateSystem();
@@ -1235,6 +1256,9 @@ class DisplayPanel extends PureComponent {
       const canModifyWorkPosition = canClick && !this.state.positionInput[axis];
       const showPositionInput = canClick && this.state.positionInput[axis];
       const highlightAxis = canClick && (jog.keypad || jog.axis === axis);
+      const mode = getActiveColorMode();
+      const machinePositionColor = positionColor.machine[mode];
+      const workPositionColor = positionColor.work[mode];
 
       return (
         <tr>
@@ -1245,7 +1269,7 @@ class DisplayPanel extends PureComponent {
             <AxisSubscript>{displayUnits}</AxisSubscript>
           </td>
           <td className={styles.machinePosition}>
-            <PositionLabel value={mpos} />
+            <PositionLabel value={mpos} color={machinePositionColor} />
             <Taskbar>
               <div className="clearfix">
                 <div className="pull-right">
@@ -1299,7 +1323,7 @@ class DisplayPanel extends PureComponent {
               />
             )}
             {!showPositionInput &&
-              <PositionLabel value={wpos} />}
+              <PositionLabel value={wpos} color={workPositionColor} />}
             <Taskbar>
               <div className="clearfix">
                 <div className="pull-right">

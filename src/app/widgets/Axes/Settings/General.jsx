@@ -13,6 +13,7 @@ import { FlexContainer, Row, Col } from 'app/components/GridSystem';
 import Margin from 'app/components/Margin';
 import Space from 'app/components/Space';
 import i18n from 'app/lib/i18n';
+import styles from './form.styl';
 
 const IMPERIAL_JOG_DISTANCES_MAX = 5;
 const METRIC_JOG_DISTANCES_MAX = 5;
@@ -145,163 +146,167 @@ class General extends PureComponent {
 
       return (
         <FlexContainer fluid gutterWidth={0}>
-          <Margin bottom={15}>
-            <label><strong>{i18n._('Axes')}</strong></label>
-            <Row>
-              <Col xs={4}>
-                <FormGroup>
-                  <Checkbox
-                    ref={this.withFieldRef('axisX')}
-                    checked
-                    disabled
-                  >
-                    <Space width="8" />
-                    {i18n._('X-axis')}
-                  </Checkbox>
-                </FormGroup>
-              </Col>
-              <Col xs={4}>
-                <FormGroup>
-                  <Checkbox
-                    ref={this.withFieldRef('axisY')}
-                    defaultChecked={_includes(axes, 'y')}
-                  >
-                    <Space width="8" />
-                    {i18n._('Y-axis')}
-                  </Checkbox>
-                </FormGroup>
-              </Col>
-              <Col xs={4}>
-                <FormGroup>
-                  <Checkbox
-                    ref={this.withFieldRef('axisZ')}
-                    defaultChecked={_includes(axes, 'z')}
-                  >
-                    <Space width="8" />
-                    {i18n._('Z-axis')}
-                  </Checkbox>
-                </FormGroup>
-              </Col>
-            </Row>
-            <Row>
-              <Col xs={4}>
-                <FormGroup>
-                  <Checkbox
-                    ref={this.withFieldRef('axisA')}
-                    defaultChecked={_includes(axes, 'a')}
-                  >
-                    <Space width="8" />
-                    {i18n._('A-axis')}
-                  </Checkbox>
-                </FormGroup>
-              </Col>
-              <Col xs={4}>
-                <FormGroup>
-                  <Checkbox
-                    ref={this.withFieldRef('axisB')}
-                    defaultChecked={_includes(axes, 'b')}
-                  >
-                    <Space width="8" />
-                    {i18n._('B-axis')}
-                  </Checkbox>
-                </FormGroup>
-              </Col>
-              <Col xs={4}>
-                <FormGroup>
-                  <Checkbox
-                    ref={this.withFieldRef('axisC')}
-                    defaultChecked={_includes(axes, 'c')}
-                  >
-                    <Space width="8" />
-                    {i18n._('C-axis')}
-                  </Checkbox>
-                </FormGroup>
-              </Col>
-            </Row>
-          </Margin>
-          <Margin bottom={15}>
-            <Row>
-              <Col>
-                <label><strong>{i18n._('Custom Jog Distance (mm)')}</strong></label>
-                <ForEach items={metricJogDistances}>
-                  {(value, index) => (
-                    <FormGroup key={_uniqueId()}>
-                      <Row>
-                        <Col>
-                          <Input
-                            type="number"
-                            onChange={this.changeMetricJogDistance(index)}
-                            defaultValue={value}
-                          />
-                        </Col>
-                        <Col>
-                          <Space width="8" />
-                          <Button
-                            btnStyle="flat"
-                            compact
-                            onClick={this.removeMetricJogDistance(index)}
-                          >
-                            <i className="fa fa-close" />
-                          </Button>
-                        </Col>
-                      </Row>
+          <div className={styles.generalLayout}>
+            <div className={styles.generalAxes}>
+              <Margin bottom={15}>
+                <label><strong>{i18n._('Axes')}</strong></label>
+                <Row>
+                  <Col xs={4}>
+                    <FormGroup>
+                      <Checkbox
+                        ref={this.withFieldRef('axisX')}
+                        checked
+                        disabled
+                      >
+                        <Space width="8" />
+                        {i18n._('X-axis')}
+                      </Checkbox>
                     </FormGroup>
-                  )}
-                </ForEach>
-                {metricJogDistances.length < METRIC_JOG_DISTANCES_MAX && (
-                  <Button
-                    btnStyle="flat"
-                    onClick={this.addMetricJogDistance()}
-                  >
-                    <i className="fa fa-plus" />
-                    <Space width="8" />
-                    {i18n._('Add')}
-                  </Button>
-                )}
-              </Col>
-              <Col width="auto">
-                <Space width="24" />
-              </Col>
-              <Col>
-                <label><strong>{i18n._('Custom Jog Distance (inches)')}</strong></label>
-                <ForEach items={imperialJogDistances}>
-                  {(value, index) => (
-                    <FormGroup key={_uniqueId()}>
-                      <Row>
-                        <Col>
-                          <Input
-                            type="number"
-                            defaultValue={value}
-                            onChange={this.changeImperialJogDistance(index)}
-                          />
-                        </Col>
-                        <Col>
-                          <Space width="8" />
-                          <Button
-                            btnStyle="flat"
-                            compact
-                            onClick={this.removeImperialJogDistance(index)}
-                          >
-                            <i className="fa fa-close" />
-                          </Button>
-                        </Col>
-                      </Row>
+                  </Col>
+                  <Col xs={4}>
+                    <FormGroup>
+                      <Checkbox
+                        ref={this.withFieldRef('axisY')}
+                        defaultChecked={_includes(axes, 'y')}
+                      >
+                        <Space width="8" />
+                        {i18n._('Y-axis')}
+                      </Checkbox>
                     </FormGroup>
-                  )}
-                </ForEach>
-                {imperialJogDistances.length < IMPERIAL_JOG_DISTANCES_MAX && (
-                  <Button
-                    btnStyle="flat"
-                    onClick={this.addImperialJogDistance()}
-                  >
-                    <i className="fa fa-plus" />
-                    <Space width="8" />
-                    {i18n._('Add')}
-                  </Button>
-                )}
-              </Col>
-            </Row>
-          </Margin>
+                  </Col>
+                  <Col xs={4}>
+                    <FormGroup>
+                      <Checkbox
+                        ref={this.withFieldRef('axisZ')}
+                        defaultChecked={_includes(axes, 'z')}
+                      >
+                        <Space width="8" />
+                        {i18n._('Z-axis')}
+                      </Checkbox>
+                    </FormGroup>
+                  </Col>
+                </Row>
+                <Row>
+                  <Col xs={4}>
+                    <FormGroup>
+                      <Checkbox
+                        ref={this.withFieldRef('axisA')}
+                        defaultChecked={_includes(axes, 'a')}
+                      >
+                        <Space width="8" />
+                        {i18n._('A-axis')}
+                      </Checkbox>
+                    </FormGroup>
+                  </Col>
+                  <Col xs={4}>
+                    <FormGroup>
+                      <Checkbox
+                        ref={this.withFieldRef('axisB')}
+                        defaultChecked={_includes(axes, 'b')}
+                      >
+                        <Space width="8" />
+                        {i18n._('B-axis')}
+                      </Checkbox>
+                    </FormGroup>
+                  </Col>
+                  <Col xs={4}>
+                    <FormGroup>
+                      <Checkbox
+                        ref={this.withFieldRef('axisC')}
+                        defaultChecked={_includes(axes, 'c')}
+                      >
+                        <Space width="8" />
+                        {i18n._('C-axis')}
+                      </Checkbox>
+                    </FormGroup>
+                  </Col>
+                </Row>
+              </Margin>
+              <Margin bottom={15}>
+                <Row>
+                  <Col>
+                    <label><strong>{i18n._('Custom Jog Distance (mm)')}</strong></label>
+                    <ForEach items={metricJogDistances}>
+                      {(value, index) => (
+                        <FormGroup key={_uniqueId()}>
+                          <Row>
+                            <Col>
+                              <Input
+                                type="number"
+                                onChange={this.changeMetricJogDistance(index)}
+                                defaultValue={value}
+                              />
+                            </Col>
+                            <Col>
+                              <Space width="8" />
+                              <Button
+                                btnStyle="flat"
+                                compact
+                                onClick={this.removeMetricJogDistance(index)}
+                              >
+                                <i className="fa fa-close" />
+                              </Button>
+                            </Col>
+                          </Row>
+                        </FormGroup>
+                      )}
+                    </ForEach>
+                    {metricJogDistances.length < METRIC_JOG_DISTANCES_MAX && (
+                      <Button
+                        btnStyle="flat"
+                        onClick={this.addMetricJogDistance()}
+                      >
+                        <i className="fa fa-plus" />
+                        <Space width="8" />
+                        {i18n._('Add')}
+                      </Button>
+                    )}
+                  </Col>
+                  <Col width="auto">
+                    <Space width="24" />
+                  </Col>
+                  <Col>
+                    <label><strong>{i18n._('Custom Jog Distance (inches)')}</strong></label>
+                    <ForEach items={imperialJogDistances}>
+                      {(value, index) => (
+                        <FormGroup key={_uniqueId()}>
+                          <Row>
+                            <Col>
+                              <Input
+                                type="number"
+                                defaultValue={value}
+                                onChange={this.changeImperialJogDistance(index)}
+                              />
+                            </Col>
+                            <Col>
+                              <Space width="8" />
+                              <Button
+                                btnStyle="flat"
+                                compact
+                                onClick={this.removeImperialJogDistance(index)}
+                              >
+                                <i className="fa fa-close" />
+                              </Button>
+                            </Col>
+                          </Row>
+                        </FormGroup>
+                      )}
+                    </ForEach>
+                    {imperialJogDistances.length < IMPERIAL_JOG_DISTANCES_MAX && (
+                      <Button
+                        btnStyle="flat"
+                        onClick={this.addImperialJogDistance()}
+                      >
+                        <i className="fa fa-plus" />
+                        <Space width="8" />
+                        {i18n._('Add')}
+                      </Button>
+                    )}
+                  </Col>
+                </Row>
+              </Margin>
+            </div>
+          </div>
         </FlexContainer>
       );
     }

@@ -9,11 +9,12 @@ import * as fit from 'xterm/lib/addons/fit/fit';
 import chalk from 'app/lib/chalk';
 import i18n from 'app/lib/i18n';
 import log from 'app/lib/log';
+import { getActiveColorMode } from 'app/lib/theme';
 import History from './History';
 import styles from './index.styl';
 import { fitsOnRow, getInputCapacity, readInputLine, colsKeepingPendingInput } from './input';
-import { DEFAULT_FONT_STACK, DEFAULT_FONT_SIZE, DEFAULT_BACKGROUND, DEFAULT_TEXT_COLOR, TERMINAL_COLS_MAX, TERMINAL_COLS_MIN } from './constants';
-import { buildTerminalTheme } from './terminal-theme';
+import { DEFAULT_FONT_STACK, DEFAULT_FONT_SIZE, TERMINAL_COLS_MAX, TERMINAL_COLS_MIN } from './constants';
+import { getTerminalTheme } from './terminal-theme';
 
 Terminal.applyAddon(fit);
 
@@ -25,8 +26,8 @@ class TerminalWrapper extends PureComponent {
       cursorBlink: PropTypes.bool,
       scrollback: PropTypes.number,
       tabStopWidth: PropTypes.number,
-      background: PropTypes.string,
-      textColor: PropTypes.string,
+      background: PropTypes.object,
+      textColor: PropTypes.object,
       readOnly: PropTypes.bool,
       onData: PropTypes.func
     };
@@ -38,8 +39,8 @@ class TerminalWrapper extends PureComponent {
       cursorBlink: true,
       scrollback: 1000,
       tabStopWidth: 4,
-      background: DEFAULT_BACKGROUND,
-      textColor: DEFAULT_TEXT_COLOR,
+      background: { dark: null, light: null },
+      textColor: { dark: null, light: null },
       readOnly: false,
       onData: () => {}
     };
@@ -56,6 +57,7 @@ class TerminalWrapper extends PureComponent {
     terminalContainer = null;
     term = null;
     resizeObserver = null;
+    colorModeObserver = null;
     needsRemeasure = false;
     remeasureScheduled = false;
     remeasureFrame = null;
@@ -407,7 +409,8 @@ class TerminalWrapper extends PureComponent {
     }
 
     getTheme(props = this.props) {
-      return buildTerminalTheme(props.background, props.textColor);
+      const mode = getActiveColorMode();
+      return getTerminalTheme(props.background[mode], props.textColor[mode]);
     }
 
     applyBackground(color) {
@@ -471,6 +474,12 @@ class TerminalWrapper extends PureComponent {
       this.horizontalScroller = el;
       this.horizontalScroller.addEventListener('scroll', this.syncScrollbarRail, { passive: true });
       this.applyBackground(theme.background);
+      this.colorModeObserver = new MutationObserver(() => {
+        const nextTheme = this.getTheme();
+        this.term.setOption('theme', nextTheme);
+        this.applyBackground(nextTheme.background);
+      });
+      this.colorModeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['data-color-mode'] });
       this.resize();
       this.syncScrollbarRail();
       this.needsRemeasure = !this.isVisible();
@@ -495,6 +504,10 @@ class TerminalWrapper extends PureComponent {
     }
 
     componentWillUnmount() {
+      if (this.colorModeObserver) {
+        this.colorModeObserver.disconnect();
+        this.colorModeObserver = null;
+      }
       clearTimeout(this.drainTimer);
       this.drainTimer = null;
       this.keyBacklog = [];
