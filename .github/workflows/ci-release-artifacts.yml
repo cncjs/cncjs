@@ -1,0 +1,78 @@
+name: ci-release-artifacts
+
+on:
+  workflow_call:
+    inputs:
+      tag:
+        required: true
+        type: string
+      target:
+        required: true
+        type: string
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing release tag
+        required: true
+        type: string
+      target:
+        description: Artifact to retry (Docker also updates the latest image)
+        required: true
+        type: choice
+        options:
+          - desktop
+          - docker
+          - all
+
+permissions: {}
+
+jobs:
+  dispatch:
+    if: github.repository == 'cncjs/cncjs'
+    name: Release ${{ matrix.target }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    permissions:
+      actions: write
+      checks: read
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: desktop
+            workflow: ci.yml
+          - target: docker
+            workflow: ci-docker-hub.yml
+    steps:
+      - name: Dispatch and watch release
+        if: inputs.target == 'all' || inputs.target == matrix.target
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ inputs.tag }}
+          TARGET: ${{ matrix.target }}
+          WORKFLOW: ${{ matrix.workflow }}
+        run: |
+          set -euo pipefail
+          if [[ ! "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+([.-][0-9A-Za-z.-]+)?$ ]]; then
+            echo "::error::Invalid release tag: $RELEASE_TAG"
+            exit 1
+          fi
+          gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$RELEASE_TAG" --silent
+          if [[ "$TARGET" == docker ]]; then
+            latest_tag=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq '.tag_name')
+            if [[ "$RELEASE_TAG" != "$latest_tag" ]]; then
+              echo "::error::Docker updates latest; only the latest release tag ($latest_tag) can be dispatched"
+              exit 1
+            fi
+          fi
+          run_id=$(gh api --method POST \
+            -H 'X-GitHub-Api-Version: 2026-03-10' \
+            "repos/$GITHUB_REPOSITORY/actions/workflows/$WORKFLOW/dispatches" \
+            -f "ref=$RELEASE_TAG" --jq '.workflow_run_id')
+          if [[ ! "$run_id" =~ ^[0-9]+$ ]]; then
+            echo "::error::Dispatch did not return a workflow run ID"
+            exit 1
+          fi
+          echo "Watching $WORKFLOW run $run_id for $RELEASE_TAG"
+          gh run watch "$run_id" --repo "$GITHUB_REPOSITORY" --exit-status --compact
