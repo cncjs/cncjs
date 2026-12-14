@@ -32,8 +32,16 @@ const setup = (ControllerClass) => {
   // An initialized connection: the first status report would otherwise run initController()
   controller.ready = true;
   controller.initialized = true;
+  const reads = [];
+  controller.sockets.test = {
+    emit: (event, ...args) => {
+      if (event === 'serialport:read') {
+        reads.push(args[0]);
+      }
+    },
+  };
   activeControllers.push(controller);
-  return { controller, writes };
+  return { controller, writes, reads };
 };
 
 const written = (writes) => writes.map(({ data }) => data);
@@ -41,6 +49,7 @@ const written = (writes) => writes.map(({ data }) => data);
 const GRBL_RUN = '<Run|MPos:0.000,0.000,0.000|FS:500,0>';
 const GRBL_HOLD = '<Hold:0|MPos:0.000,0.000,0.000|FS:0,0>';
 const GRBL_IDLE = '<Idle|MPos:0.000,0.000,0.000|FS:0,0>';
+const GRBL_STARTUP = 'Grbl 1.1h [\'$\' for help]';
 
 afterEach(() => {
   while (activeControllers.length > 0) {
@@ -50,7 +59,8 @@ afterEach(() => {
 });
 
 describe('Grbl: resume at an M0', () => {
-  // The M0 fits into the receive buffer: it is written, and Grbl holds once it gets there
+  // The M0 fits into the receive buffer: it is written, and Grbl holds once it gets there. Grbl
+  // answers the M0 only after cycle start (gc_execute_line() waits in protocol_exec_rt_suspend())
   const startToTransmittedM0 = (controller) => {
     controller.command('gcode:load', 'a.gcode', 'G0 X1\nM0\nG0 X2');
     controller.command('gcode:start');
@@ -69,14 +79,18 @@ describe('Grbl: resume at an M0', () => {
     expect(written(writes)).toEqual(['G0 X1\n', 'M0\n']);
     expect(controller.workflow.state).toBe('paused');
 
-    // Grbl answers the M0 once it holds there
-    controller.runner.parse('ok');
+    // Grbl answers the line before the M0, then holds inside the M0 without answering it
     controller.runner.parse('ok');
     controller.runner.parse(GRBL_HOLD);
+    expect(controller.sender.state.received).toBe(1);
 
     controller.command('gcode:resume');
     expect(written(writes)).toEqual(['G0 X1\n', 'M0\n', '~', 'G0 X2\n', 'G4 P0.5\n']);
     expect(controller.workflow.state).toBe('running');
+
+    // The M0's reply after cycle start is the program's
+    controller.runner.parse('ok');
+    expect(controller.sender.state.received).toBe(2);
   });
 
   test('a raw ~ and Cycle Start at the paused job are its Resume: refused early, and they resume the workflow', () => {
@@ -88,7 +102,6 @@ describe('Grbl: resume at an M0', () => {
     controller.command('cyclestart');
     expect(written(writes)).toEqual(['G0 X1\n', 'M0\n']);
 
-    controller.runner.parse('ok');
     controller.runner.parse('ok');
     controller.runner.parse(GRBL_HOLD);
 
@@ -119,13 +132,73 @@ describe('Grbl: resume at an M0', () => {
     const { controller, writes } = setup(GrblController);
     startToTransmittedM0(controller);
     controller.runner.parse('ok');
-    controller.runner.parse('ok');
     controller.runner.parse(GRBL_HOLD);
 
     controller.command('feeder:start');
 
     expect(written(writes)).toEqual(['G0 X1\n', 'M0\n']);
     expect(controller.workflow.state).toBe('paused');
+  });
+
+  test('a Hold before the M0 is reached is not the M0: the lines before it are still unanswered', () => {
+    const { controller } = setup(GrblController);
+    controller.command('gcode:load', 'a.gcode', 'G0 X1\nG0 X2\nM0\nG0 X3');
+    controller.command('gcode:start');
+    controller.runner.parse('ok');
+    controller.runner.parse(GRBL_HOLD);
+
+    expect(controller.checkJobResume('command "gcode:resume"').reason).toMatch(/has not reached the M0 yet/);
+  });
+
+  test('a feed hold on the way to the M0: Cycle Start releases it only, and the job stays paused until Grbl holds at the M0', () => {
+    const { controller, writes, reads } = setup(GrblController);
+    startToTransmittedM0(controller);
+    controller.command('feedhold');
+    controller.runner.parse('ok');
+
+    // The operator's Hold, with only the M0 unanswered, is not the M0's
+    controller.runner.parse(GRBL_HOLD);
+    expect(controller.checkJobResume('command "gcode:resume"')).toEqual({ allowed: true });
+
+    controller.command('cyclestart');
+    expect(written(writes)).toEqual(['G0 X1\n', 'M0\n', '!', '~']);
+    expect(controller.workflow.state).toBe('paused');
+    expect(reads).toContain('Released the feed hold. The program stays paused until the machine has stopped at the M0.');
+
+    // Grbl moves on and holds inside the M0
+    controller.runner.parse(GRBL_RUN);
+    controller.runner.parse(GRBL_HOLD);
+    controller.command('cyclestart');
+    expect(written(writes)).toEqual(['G0 X1\n', 'M0\n', '!', '~', '~', 'G0 X2\n', 'G4 P0.5\n']);
+    expect(controller.workflow.state).toBe('running');
+  });
+
+  test('an M1 is reached once every line is answered and Grbl is Idle (Grbl ignores M1)', () => {
+    const { controller } = setup(GrblController);
+    controller.command('gcode:load', 'a.gcode', 'G0 X1\nM1\nG0 X2');
+    controller.command('gcode:start');
+    expect(controller.workflow.state).toBe('paused');
+
+    controller.runner.parse('ok');
+    controller.runner.parse(GRBL_IDLE);
+    expect(controller.checkJobResume('command "gcode:resume"').allowed).toBe(false);
+
+    controller.runner.parse('ok');
+    controller.runner.parse(GRBL_IDLE);
+    expect(controller.checkJobResume('command "gcode:resume"')).toEqual({ allowed: true });
+  });
+
+  test('a reply Grbl writes before a reset takes effect belongs to the job, not the Console', () => {
+    const { controller, reads } = setup(GrblController);
+    controller.command('gcode:load', 'a.gcode', 'G0 X1\nG0 X2');
+    controller.command('gcode:start');
+
+    controller.command('reset');
+    controller.runner.parse('ok');
+    controller.runner.parse(GRBL_STARTUP);
+
+    expect(reads).not.toContain('ok');
+    expect(controller.jobStreamReservation.isFree()).toBe(true);
   });
 
   test('a pause by the operator can be resumed while program lines are still buffered', () => {

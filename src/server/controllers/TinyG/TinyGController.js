@@ -2049,10 +2049,13 @@ class TinyGController {
         'reset': () => {
           this.cancelJobStart('Cancelled the program start: the controller is being reset.');
 
+          // Taken before workflow.stop() rewinds the Sender: a reply written before the reset takes
+          // effect still belongs to the job
+          const { sent, received } = this.sender.state;
           this.workflow.stop();
 
           // The job keeps the stream until TinyG reports an empty planner after the reset
-          this.jobStreamReservation.stop({ held: true });
+          this.jobStreamReservation.stop({ unansweredProgramLines: sent - received, held: true });
 
           this.feeder.reset();
           this.write('\x18'); // reset board (^x)

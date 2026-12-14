@@ -1968,10 +1968,13 @@ class SmoothieController {
         'reset': () => {
           this.cancelJobStart('Cancelled the program start: the controller is being reset.');
 
+          // Taken before workflow.stop() rewinds the Sender: a reply written before the reset takes
+          // effect still belongs to the job
+          const { sent, received } = this.sender.state;
           this.workflow.stop();
 
           // The job keeps the stream until Smoothie reports the halt that discards its moves
-          this.jobStreamReservation.stop({ held: true });
+          this.jobStreamReservation.stop({ unansweredProgramLines: sent - received, held: true });
 
           this.feeder.reset();
 

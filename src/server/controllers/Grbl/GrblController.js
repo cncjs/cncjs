@@ -153,6 +153,11 @@ class GrblController {
     // Status queries (?): one outstanding at a time, each report matched to its query
     statusQueries = new StatusQueries({ timeout: 5000 });
 
+    // The M0 or M1 the job paused at: { linesBefore, isOperatorHold }, or null. linesBefore is the
+    // number of program lines written before the pause line; isOperatorHold is true once a feed hold
+    // was written since the pause, until cycle start releases it
+    programPause = null;
+
     // Message Slot
     messageSlot = null;
 
@@ -462,6 +467,7 @@ class GrblController {
               data: 'M0',
               msg: this.messageSlot.take() ?? originalLine,
             });
+            this.programPause = { linesBefore: sent, isOperatorHold: false };
           }
 
           // M1 Program Pause
@@ -473,6 +479,7 @@ class GrblController {
               data: 'M1',
               msg: this.messageSlot.take() ?? originalLine,
             });
+            this.programPause = { linesBefore: sent, isOperatorHold: false };
           }
 
           // M6 Tool Change
@@ -552,10 +559,12 @@ class GrblController {
       this.workflow.on('start', (...args) => {
         this.emit('workflow:state', this.workflow.state);
         this.sender.rewind();
+        this.programPause = null;
       });
       this.workflow.on('stop', (...args) => {
         this.emit('workflow:state', this.workflow.state);
         this.sender.rewind();
+        this.programPause = null;
       });
       this.workflow.on('pause', (...args) => {
         this.emit('workflow:state', this.workflow.state);
@@ -578,8 +587,9 @@ class GrblController {
           this.feeder.lock();
         }
 
-        // The pause at the M6, if any, is over
+        // The pause at the M0, M1 or M6, if any, is over
         this.jobStreamReservation.endHandoff();
+        this.programPause = null;
 
         // Resume program execution
         this.sender.unhold();
@@ -1587,9 +1597,13 @@ class GrblController {
 
     /**
      * @brief Tells whether Grbl has reached the point where the job paused (M0, M1 or M6).
-     *   At an M0 or M1: every program line written is answered, and Grbl is Idle, or in Hold at the
-     *   M0. Grbl answers an M0 only once the moves before it are done and it holds there; an M0 the
-     *   Sender held back (the receive buffer was full) leaves Grbl Idle.
+     *   At an M0 Grbl finishes the moves before it, holds, and answers the M0 only after cycle start
+     *   (gc_execute_line(): protocol_buffer_synchronize(), then a feed hold and
+     *   protocol_execute_realtime(), which waits in protocol_exec_rt_suspend()). So with the M0
+     *   written, it is reached when the M0 is the only unanswered line and Grbl is in Hold. With the
+     *   M0 held back by the Sender (the receive buffer was full), or at an M1, which Grbl ignores and
+     *   answers at once: when every line written is answered and Grbl is Idle. A Hold that follows a
+     *   feed hold written since the pause is the operator's, not the M0's.
      *   At an M6: the M6 handoff has settled (see settleToolChangeHandoff()).
      * @return true if the machine has stopped at the pause point
      */
@@ -1600,9 +1614,18 @@ class GrblController {
 
       const { sent, received } = this.sender.state;
       const activeState = _.get(this.runner.state, 'status.activeState');
+      const isOperatorHold = !!this.programPause && this.programPause.isOperatorHold;
+      const isHeldAtPausePoint = (activeState === GRBL_ACTIVE_STATE_HOLD) && !isOperatorHold;
 
-      return (received >= sent) &&
-        ((activeState === GRBL_ACTIVE_STATE_IDLE) || (activeState === GRBL_ACTIVE_STATE_HOLD));
+      if (received >= sent) {
+        return (activeState === GRBL_ACTIVE_STATE_IDLE) || isHeldAtPausePoint;
+      }
+
+      // The M0 written and still unanswered: Grbl holds inside it
+      const isPauseLineWritten = !!this.programPause && (sent > this.programPause.linesBefore);
+      const pauseReason = _.get(this.sender.state, 'holdReason.data');
+
+      return (pauseReason === 'M0') && isPauseLineWritten && (received === sent - 1) && isHeldAtPausePoint;
     }
 
     /**
@@ -1615,16 +1638,25 @@ class GrblController {
     }
 
     /**
-     * @brief Tells whether the operator held Grbl (feed hold) on its way to the M6 the job paused at.
-     *   The tool change waits for Idle, so cycle start must release this hold without resuming the
-     *   program. With the M6 replaced by a comment, Grbl never holds at the M6 itself.
-     * @return true if Grbl is in Hold and the M6 handoff has not settled
+     * @brief Tells whether the operator held Grbl (feed hold) on its way to the M0, M1 or M6 the job
+     *   paused at. Cycle start must release this hold without resuming the program, so that the
+     *   job stays paused until the machine reaches the pause point. With the M6 replaced by a
+     *   comment, Grbl never holds at the M6 itself; at an M0, a Hold counts as the operator's once
+     *   cncjs has written a feed hold since the pause (a hold button on the board is not seen).
+     * @return true if Grbl is in Hold before the pause point
      */
     isFeedHeldBeforePausePoint() {
-      const phase = this.jobStreamReservation.getHandoffPhase();
       const activeState = _.get(this.runner.state, 'status.activeState');
+      if (activeState !== GRBL_ACTIVE_STATE_HOLD) {
+        return false;
+      }
 
-      return (phase !== null) && (phase !== M6_HANDOFF_SETTLED) && (activeState === GRBL_ACTIVE_STATE_HOLD);
+      const phase = this.jobStreamReservation.getHandoffPhase();
+      if (phase !== null) {
+        return phase !== M6_HANDOFF_SETTLED;
+      }
+
+      return !!this.programPause && this.programPause.isOperatorHold && this.isJobPaused();
     }
 
     /**
@@ -1939,10 +1971,14 @@ class GrblController {
             return;
           }
 
-          // A feed hold on the way to the M6: release it, and keep the program paused at the M6
+          // A feed hold on the way to the pause point: release it, and keep the program paused there
           if (this.isFeedHeldBeforePausePoint()) {
+            const pausePoint = (this.jobStreamReservation.getHandoffPhase() !== null) ? 'the tool change (M6)' : `the ${this.sender.state.holdReason.data}`;
+            if (this.programPause) {
+              this.programPause.isOperatorHold = false;
+            }
             this.writeRealtimeCommand('~');
-            this.emit('serialport:read', 'Released the feed hold. The program stays paused until the machine has stopped at the tool change (M6).');
+            this.emit('serialport:read', `Released the feed hold. The program stays paused until the machine has stopped at ${pausePoint}.`);
             return;
           }
 
@@ -2009,10 +2045,13 @@ class GrblController {
         'reset': () => {
           this.cancelJobStart('Cancelled the program start: the controller is being reset.');
 
+          // Taken before workflow.stop() rewinds the Sender: a reply Grbl writes before the reset
+          // takes effect still belongs to the job
+          const { sent, received } = this.sender.state;
           this.workflow.stop();
 
           // The job keeps the stream until Grbl's startup message confirms the reset
-          this.jobStreamReservation.stop({ held: true });
+          this.jobStreamReservation.stop({ unansweredProgramLines: sent - received, held: true });
 
           this.feeder.reset();
 
@@ -2513,6 +2552,11 @@ class GrblController {
         this.actionMask.replyStatusReport = true;
         this.queryStatusReport();
         return;
+      }
+
+      // A feed hold while paused at an M0 or M1: the Hold that follows is the operator's
+      if ((realtimeCommand === '!') && this.programPause) {
+        this.programPause.isOperatorHold = true;
       }
 
       this.connection.writeBytes([realtimeCommand.charCodeAt(0)]);
