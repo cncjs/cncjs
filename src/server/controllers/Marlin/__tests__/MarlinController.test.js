@@ -6,6 +6,7 @@ import logger from '../../../lib/logger';
 import config from '../../../services/configstore';
 import monitor from '../../../services/monitor';
 import MarlinController, { isChainedG53Line } from '../MarlinController';
+import { QUERY_TYPE_POSITION } from '../constants';
 import {
   TOOL_CHANGE_POLICY_IGNORE_M6_COMMANDS,
   TOOL_CHANGE_POLICY_SEND_M6_COMMANDS,
@@ -429,6 +430,47 @@ describe('MarlinController', () => {
       controller.runner.parse('echo:Unknown command: "G53 G0 Z0"');
       ok();
       expect(writes.map(write => write.data)).toEqual(['G53 G0 Z0\n', 'G0 X1\n']);
+    });
+  });
+
+  describe('status queries', () => {
+    // The harness connection skips the write filter that records the write history; do it here
+    const recordWriteHistory = () => {
+      const { write } = controller.connection;
+      controller.connection.write = (data, context) => {
+        controller.noteWrittenLine(context?.source ?? null, String(data).trim());
+        write(data, context);
+      };
+    };
+
+    test('a pending query waits for the reply to the Feeder\'s last queued line', () => {
+      setup();
+      recordWriteHistory();
+      controller.command('gcode', 'G91\nG90');
+      expect(writes.map(write => write.data)).toEqual(['G91\n']);
+
+      controller.query.type = QUERY_TYPE_POSITION;
+      controller.query.lastQueryTime = Date.now(); // not overdue: the starvation rule stays out of it
+      controller.runner.emit('ok', { raw: 'ok' });
+      expect(writes.map(write => write.data)).toEqual(['G91\n', 'G90\n']);
+      expect(controller.history.writeLine).toBe('G90');
+
+      controller.runner.emit('ok', { raw: 'ok' });
+      expect(writes.map(write => write.data)).toEqual(['G91\n', 'G90\n', 'M114\n']);
+      expect(writes[2].context.source).toBe(WRITE_SOURCE_SERVER);
+    });
+
+    test('a G53-prefixed last line keeps its extra ok', () => {
+      setup();
+      recordWriteHistory();
+      controller.command('gcode', 'G53 G0 Z10');
+      controller.query.type = QUERY_TYPE_POSITION;
+      controller.query.lastQueryTime = Date.now(); // not overdue: the starvation rule stays out of it
+
+      controller.runner.emit('ok', { raw: 'ok' });
+      controller.runner.emit('ok', { raw: 'ok' });
+      expect(writes.map(write => write.data)).toEqual(['G53 G0 Z10\n', 'M114\n']);
+      expect(controller.manualWrites.getUnansweredLineCount()).toBe(0);
     });
   });
 

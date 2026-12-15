@@ -1102,6 +1102,13 @@ class MarlinController {
           return;
         }
 
+        // The Feeder's last queued line has just gone out: Feeder.next() reports nothing pending once
+        // its queue is empty. A query now would put a second line in flight, and the line's ok would
+        // be credited to the query.
+        if (this.history.writeSource) {
+          return;
+        }
+
         this.query.issue();
       });
 
