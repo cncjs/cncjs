@@ -56,6 +56,19 @@ const setup = (ControllerClass, { events = [] } = {}) => {
 
 const written = (writes) => writes.map(({ data }) => data);
 const phaseOf = (controller) => controller.jobStreamReservation.getPhase();
+const senderCounters = (controller) => {
+  const { sent, received, total } = controller.sender.state;
+  return { sent, received, total, queue: [...controller.sender.sp.queue], dataLength: controller.sender.sp.dataLength };
+};
+
+// What CNCEngine does with a client's command: the controller's check first, then the command
+const clientCommand = (controller, cmd, ...args) => {
+  const admission = controller.checkClientRequest({ type: 'command', cmd, args });
+  if (admission.allowed) {
+    controller.command(cmd, ...args);
+  }
+  return admission;
+};
 
 const GRBL_IDLE = '<Idle|MPos:0.000,0.000,0.000|FS:0,0>';
 const GRBL_STARTUP = 'Grbl 1.1h [\'$\' for help]';
@@ -211,6 +224,74 @@ describe('Grbl job stream reservation', () => {
 
     expect(phaseOf(controller)).toBe(JOB_STREAM_FREE);
     expect(controller.feeder.isLocked()).toBe(false);
+  });
+});
+
+describe('Grbl: a Start that is not allowed has no side effects', () => {
+  test('a second Start while the start hook waits for a reply: no second hook, no write, no Feeder reset', () => {
+    const { controller, writes } = setup(GrblController, { events: [hook('gcode:start', 'G21\nG90')] });
+    controller.command('gcode:load', 'a.gcode', 'G0 X1\nG0 X2');
+    const trigger = jest.spyOn(controller.event, 'trigger');
+
+    clientCommand(controller, 'gcode:start');
+    expect(phaseOf(controller)).toBe(JOB_STREAM_STARTING);
+    expect(trigger.mock.calls.filter(([event]) => event === 'gcode:start')).toHaveLength(1);
+    const writesBefore = written(writes);
+    const feederBefore = controller.feeder.toJSON();
+    const countersBefore = senderCounters(controller);
+
+    // Another client, and the same client again
+    expect(clientCommand(controller, 'gcode:start').reason).toMatch(/start hook is still running/);
+    controller.command('gcode:start');
+
+    expect(trigger.mock.calls.filter(([event]) => event === 'gcode:start')).toHaveLength(1);
+    expect(written(writes)).toEqual(writesBefore);
+    expect(controller.feeder.toJSON()).toEqual(feederBefore);
+    expect(senderCounters(controller)).toEqual(countersBefore);
+    expect(controller.workflow.state).toBe('idle');
+  });
+
+  test('Start while the program is paused: no rewind, no write, no change to the Sender', () => {
+    const { controller, writes } = setup(GrblController);
+    controller.command('gcode:load', 'a.gcode', 'G0 X1\nG0 X2\nG0 X3');
+    controller.command('gcode:start');
+    controller.runner.parse('ok');
+    controller.command('gcode:pause');
+    const writesBefore = written(writes);
+    const countersBefore = senderCounters(controller);
+
+    expect(clientCommand(controller, 'gcode:start').allowed).toBe(false);
+    controller.command('gcode:start');
+
+    expect(written(writes)).toEqual(writesBefore);
+    expect(senderCounters(controller)).toEqual(countersBefore);
+    expect(controller.workflow.state).toBe('paused');
+  });
+});
+
+describe('Grbl: Hold, Stop, reset, and Grbl stays in alarm', () => {
+  test('the old job no longer blocks unlock and homing; Feeder lines stay blocked while Grbl is in alarm', () => {
+    const { controller, writes } = setup(GrblController);
+    controller.command('gcode:load', 'a.gcode', 'G0 X1\nG0 X2');
+    controller.command('gcode:start');
+    controller.runner.parse('<Hold:0|MPos:0.000,0.000,0.000|FS:0,0>');
+    controller.command('gcode:stop');
+    controller.command('reset');
+    controller.runner.parse(GRBL_STARTUP);
+    expect(phaseOf(controller)).toBe(JOB_STREAM_FREE);
+
+    controller.runner.parse('<Alarm|MPos:0.000,0.000,0.000|FS:0,0>');
+    expect(controller.runner.isAlarm()).toBe(true);
+
+    // An ordinary Feeder line is not written in alarm (Grbl's existing rule)
+    const writesBefore = written(writes);
+    expect(clientCommand(controller, 'gcode', 'G0 X5')).toEqual({ allowed: true });
+    expect(written(writes)).toEqual(writesBefore);
+
+    // Recovery stays available
+    expect(clientCommand(controller, 'unlock')).toEqual({ allowed: true });
+    expect(clientCommand(controller, 'homing')).toEqual({ allowed: true });
+    expect(written(writes).slice(writesBefore.length)).toEqual(['$X\n', '$H\n']);
   });
 });
 

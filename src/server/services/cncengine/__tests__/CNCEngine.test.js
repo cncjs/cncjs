@@ -4,8 +4,10 @@ import http from 'http';
 import { SerialPort } from 'serialport';
 import ioClient from 'socket.io-client';
 import AppController from '../../../../app/lib/controller/Controller';
+import { TOOL_CHANGE_POLICY_MANUAL_TOOL_CHANGE_WCS } from '../../../controllers/constants';
 import GrblController from '../../../controllers/Grbl/GrblController';
 import store from '../../../store';
+import config from '../../configstore';
 import CNCEngine from '../CNCEngine';
 
 jest.mock('serialport', () => {
@@ -646,4 +648,150 @@ test('write and writeln accept an acknowledgement callback without a context', a
 
   expect(write).toHaveBeenCalledWith('G0 X1\n', {});
   expect(writeln).toHaveBeenCalledWith('G0 X2', {});
+});
+
+// A round trip on a client: whatever it sent before has been handled, and whatever the server sent it
+// before has arrived
+const roundTrip = (socket) => new Promise(resolve => {
+  socket.emit('attach', PORT, resolve);
+});
+
+const useConfig = (values) => {
+  config.get.mockImplementation((key, defaultValue) => ((key in values) ? values[key] : defaultValue));
+};
+
+const GRBL_IDLE = '<Idle|MPos:0.000,0.000,0.000|FS:0,0>';
+
+test('while the start hook runs, another client can neither load nor unload a program, also after it reattaches', async () => {
+  useConfig({ events: [{ event: 'gcode:start', trigger: 'gcode', enabled: true, commands: 'G21\nG90' }] });
+  trackControllers('Grbl', GrblController);
+  expect(await requestOpen()).toBeNull();
+  const { controller } = controllers[0];
+  const port = SerialPort.instances[0];
+  const other = await connectAttachedClient();
+
+  try {
+    expect(await new Promise(resolve => {
+      client.emit('command', PORT, 'gcode:load', 'a.gcode', 'G0 X1\nG0 X2', {}, resolve);
+    })).toBeNull();
+    client.emit('command', PORT, 'gcode:start');
+    await roundTrip(client);
+    // The start hook waits for its first line's reply; the Workflow is still idle
+    expect(controller.workflow.state).toBe('idle');
+    expect(port.write.mock.calls.map(([data]) => String(data))).toContain('G21\n');
+
+    const reads = [];
+    client.on('serialport:read', data => reads.push(data));
+    const request = (socket, ...args) => {
+      const ack = jest.fn();
+      return new Promise(resolve => {
+        socket.emit('command', PORT, ...args, (...ackArgs) => {
+          ack(...ackArgs);
+          resolve(ack);
+        });
+      });
+    };
+
+    const loadAck = await request(other, 'gcode:load', 'b.gcode', 'G0 Y1', {});
+    const unloadAck = await request(other, 'gcode:unload');
+    const startAck = await request(other, 'gcode:start');
+
+    // Reattaching does not get around the guard
+    await roundTrip(other);
+    const loadAfterAttachAck = await request(other, 'gcode:load', 'b.gcode', 'G0 Y1', {});
+    await roundTrip(client);
+
+    [loadAck, unloadAck, loadAfterAttachAck].forEach(ack => {
+      expect(ack).toHaveBeenCalledTimes(1);
+      expect(ack.mock.calls[0][0].message).toMatch(/start hook is still running/);
+    });
+    expect(startAck).toHaveBeenCalledTimes(1);
+    expect(startAck.mock.calls[0][0].message).toMatch(/^Refused command "gcode:start"/);
+    expect(reads.filter(data => data.startsWith('Refused'))).toEqual([]);
+    expect(controller.sender.state.name).toBe('a.gcode');
+    expect(port.write.mock.calls.map(([data]) => String(data)).filter(data => data === 'G21\n')).toHaveLength(1);
+  } finally {
+    other.disconnect();
+    useConfig({});
+  }
+});
+
+test('two clients share a tool-change prompt: it survives one client leaving, reattach shows it, and it is answered once', async () => {
+  useConfig({ 'tool.toolChangePolicy': TOOL_CHANGE_POLICY_MANUAL_TOOL_CHANGE_WCS });
+  trackControllers('Grbl', GrblController);
+  expect(await requestOpen()).toBeNull();
+  const { controller } = controllers[0];
+  clearInterval(controller.queryTimer);
+  controller.ready = true;
+  controller.initialized = true;
+  const port = SerialPort.instances[0];
+  const other = await connectAttachedClient();
+  let third = null;
+
+  try {
+    expect(await new Promise(resolve => {
+      client.emit('command', PORT, 'gcode:load', 'a.gcode', 'G0 X1\nT2 M6\nG0 X2', {}, resolve);
+    })).toBeNull();
+    client.emit('command', PORT, 'gcode:start');
+    await roundTrip(client);
+
+    // The machine stops at the M6; the tool-change sequence runs to its first prompt
+    controller.runner.parse('ok');
+    controller.runner.parse('ok');
+    controller.runner.parse(GRBL_IDLE);
+    for (let i = 0; (i < 20) && !controller.feeder.state.hold; ++i) {
+      controller.runner.parse('ok');
+    }
+    const { promptId, msg } = controller.feeder.state.holdReason;
+    expect(msg).toBe('Tool Change T2');
+
+    // One client leaves: the job and the prompt stay
+    const left = new Promise(resolve => {
+      const socket = engine.sockets.find(item => item.id === other.id);
+      socket.once('disconnect', resolve);
+    });
+    other.disconnect();
+    await left;
+    expect(controller.jobStreamReservation.isToolChangeSequenceRunning()).toBe(true);
+    expect(controller.feeder.state.holdReason.promptId).toBe(promptId);
+
+    // A client that attaches now is shown the current prompt
+    third = ioClient(`http://127.0.0.1:${server.address().port}`, {
+      forceNew: true,
+      reconnection: false,
+      transports: ['websocket'],
+    });
+    await new Promise((resolve, reject) => {
+      third.once('connect', resolve);
+      third.once('connect_error', reject);
+    });
+    const feederStatuses = [];
+    third.on('feeder:status', status => feederStatuses.push(status));
+    await roundTrip(third);
+    expect(feederStatuses[feederStatuses.length - 1].holdReason.promptId).toBe(promptId);
+
+    // It answers the prompt; the same answer from the first client is refused
+    port.write.mockClear();
+    third.emit('command', PORT, 'feeder:start', { promptId });
+    await roundTrip(third);
+    expect(port.write.mock.calls.map(([data]) => String(data))).toEqual(['~']);
+
+    const replayAck = await new Promise(resolve => {
+      client.emit('command', PORT, 'feeder:start', { promptId }, resolve);
+    });
+    expect(replayAck.message).toMatch(/no prompt of it is waiting/);
+    expect(port.write.mock.calls.map(([data]) => String(data))).toEqual(['~']);
+
+    // Losing the serial connection ends the controller, its job and its prompt
+    port.isOpen = false;
+    port.emit('close', new Error('lost'));
+    await roundTrip(client);
+    expect(store.get(KEY)).toBeUndefined();
+  } finally {
+    other.disconnect();
+    if (third) {
+      third.disconnect();
+    }
+    useConfig({});
+  }
 });

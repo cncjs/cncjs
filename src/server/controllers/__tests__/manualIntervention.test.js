@@ -69,6 +69,20 @@ const clientWriteln = (controller, data) => {
   return admission;
 };
 
+// What CNCEngine does with a client's command: the controller's check first, then the command
+const clientCommand = (controller, cmd, ...args) => {
+  const admission = controller.checkClientRequest({ type: 'command', cmd, args });
+  if (admission.allowed) {
+    controller.command(cmd, ...args);
+  }
+  return admission;
+};
+
+const senderCounters = (controller) => {
+  const { sent, received, total } = controller.sender.state;
+  return { sent, received, total, queue: [...controller.sender.sp.queue], dataLength: controller.sender.sp.dataLength };
+};
+
 const PROGRAM = 'G0 X1\nM6 T2\nG0 X2';
 const STOPPED_AT_M6 = 'The machine has stopped at the tool change (M6). Manual commands are accepted, one at a time, until you resume the program.';
 
@@ -175,6 +189,34 @@ describe('Grbl: manual intervention at an Ignore-M6 pause', () => {
     controller.command('gcode:stop');
 
     expect(clientWriteln(controller, 'G0 Z10').allowed).toBe(false);
+  });
+
+  // #1101 §10: a manual line still waits for its reply when another client asks for Resume
+  test.each([
+    'ok',
+    'error:20',
+  ])('a manual line is unanswered: Resume writes nothing, the late %s goes to the manual line, a retry resumes', (reply) => {
+    const { controller, writes } = setup(GrblController);
+    stopAtM6(controller);
+    expect(clientWriteln(controller, 'G0 Z10')).toEqual({ allowed: true });
+    const writesBefore = written(writes);
+    const countersBefore = senderCounters(controller);
+
+    expect(clientCommand(controller, 'gcode:resume').reason).toMatch(/still waiting for the controller's reply/);
+    expect(clientCommand(controller, 'cyclestart').allowed).toBe(false);
+    expect(controller.checkClientRequest({ type: 'write', data: '~' }).allowed).toBe(false);
+    expect(written(writes)).toEqual(writesBefore);
+
+    // The reply belongs to the manual line: the program's counters do not move
+    controller.runner.parse(reply);
+    expect(controller.manualWrites.getUnansweredLineCount()).toBe(0);
+    expect(senderCounters(controller)).toEqual(countersBefore);
+    expect(controller.workflow.state).toBe('paused');
+
+    // The retry; gcode:load ends every program with a %wait (G4 P0.5)
+    expect(clientCommand(controller, 'gcode:resume')).toEqual({ allowed: true });
+    expect(written(writes).slice(writesBefore.length)).toEqual(['~', 'G0 X2\n', 'G4 P0.5\n']);
+    expect(controller.workflow.state).toBe('running');
   });
 });
 

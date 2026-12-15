@@ -48,6 +48,15 @@ const setup = (ControllerClass) => {
 
 const written = (writes) => writes.map(({ data }) => data);
 
+// What CNCEngine does with a client's command: the controller's check first, then the command
+const clientCommand = (controller, cmd, ...args) => {
+  const admission = controller.checkClientRequest({ type: 'command', cmd, args });
+  if (admission.allowed) {
+    controller.command(cmd, ...args);
+  }
+  return admission;
+};
+
 const GRBL_RUN = '<Run|MPos:0.000,0.000,0.000|FS:500,0>';
 const GRBL_HOLD = '<Hold:0|MPos:0.000,0.000,0.000|FS:0,0>';
 const GRBL_IDLE = '<Idle|MPos:0.000,0.000,0.000|FS:0,0>';
@@ -213,6 +222,45 @@ describe('Grbl: resume at an M0', () => {
     controller.command('gcode:resume');
 
     expect(written(writes)).toContain('~');
+    expect(controller.workflow.state).toBe('running');
+  });
+
+  test('an M0 followed by an M6: resuming the M0 does not skip the M6, Resume is refused until the machine has stopped there', () => {
+    const { controller, writes } = setup(GrblController);
+    controller.command('gcode:load', 'a.gcode', 'G0 X1\nM0\nG0 X2\nM6 T2\nG0 X3');
+    controller.command('gcode:start');
+    expect(controller.workflow.state).toBe('paused');
+
+    // Grbl holds inside the M0: every line before it is answered
+    controller.runner.parse('ok');
+    controller.runner.parse(GRBL_HOLD);
+    expect(clientCommand(controller, 'gcode:resume')).toEqual({ allowed: true });
+    // The M6 block goes out with the M6 in parentheses (Ignore M6)
+    expect(written(writes).slice(-3)).toEqual(['~', 'G0 X2\n', '(M6) T2\n']);
+    expect(controller.workflow.state).toBe('paused');
+
+    // A second Resume (another client, or the same button again) before the next status report:
+    // the last report still says Hold, so it counts as a feed hold on the way to the M6. It writes
+    // a cycle start only; the job stays paused at the M6 and no program line goes out.
+    let writesBefore = written(writes);
+    expect(clientCommand(controller, 'gcode:resume')).toEqual({ allowed: true });
+    expect(written(writes).slice(writesBefore.length)).toEqual(['~']);
+    expect(controller.workflow.state).toBe('paused');
+
+    // Once Grbl reports that it runs, Resume, Cycle Start and raw ~ are refused
+    controller.runner.parse(GRBL_RUN);
+    writesBefore = written(writes);
+    expect(clientCommand(controller, 'gcode:resume').reason).toMatch(/has not reached the tool change \(M6\) yet/);
+    expect(clientCommand(controller, 'cyclestart').allowed).toBe(false);
+    expect(controller.checkClientRequest({ type: 'write', data: '~' }).allowed).toBe(false);
+    expect(written(writes)).toEqual(writesBefore);
+
+    // The M0, then the lines up to the M6, are answered; a fresh Idle settles the handoff
+    controller.runner.parse('ok');
+    controller.runner.parse('ok');
+    controller.runner.parse('ok');
+    controller.runner.parse(GRBL_IDLE);
+    expect(clientCommand(controller, 'gcode:resume')).toEqual({ allowed: true });
     expect(controller.workflow.state).toBe('running');
   });
 });

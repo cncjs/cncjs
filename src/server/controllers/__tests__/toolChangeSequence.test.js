@@ -9,7 +9,7 @@ import GrblController from '../Grbl/GrblController';
 import MarlinController from '../Marlin/MarlinController';
 import SmoothieController from '../Smoothie/SmoothieController';
 import TinyGController from '../TinyG/TinyGController';
-import { M6_HANDOFF_SETTLED } from '../utils/job-stream-reservation';
+import { JOB_STREAM_FREE, M6_HANDOFF_SETTLED } from '../utils/job-stream-reservation';
 import { createController } from './helpers/createController';
 
 // The built-in tool-change sequence at an M6 pause (#1101 §6): it owns the Feeder, only its own
@@ -316,6 +316,36 @@ describe('Grbl built-in tool-change sequence', () => {
     controller.runner.parse('ok');
     expect(controller.feeder.size()).toBe(0);
     expect(controller.jobStreamReservation.getHandoffPhase()).toBe(null);
+  });
+
+  test('a prompt from a stopped job cannot answer the prompt of the next job\'s tool change', () => {
+    const { controller, writes } = setup(GrblController);
+    startSequence(controller);
+    answerUntil(controller, writes);
+    const first = promptOf(controller).promptId;
+
+    // Stop: the prompt's M0 is answered, Grbl is Idle, the stream is free
+    controller.command('gcode:stop');
+    controller.runner.parse('ok');
+    controller.runner.parse(IDLE);
+    expect(controller.jobStreamReservation.getPhase()).toBe(JOB_STREAM_FREE);
+    expect(controller.feeder.state.hold).toBe(false);
+
+    startSequence(controller);
+    answerUntil(controller, writes);
+    const second = promptOf(controller).promptId;
+    expect(second).not.toBe(first);
+
+    const writesBefore = written(writes);
+    expect(clientCommand(controller, 'feeder:start', { promptId: first }).reason).toMatch(/no longer open/);
+    expect(clientCommand(controller, 'feeder:stop', { promptId: first }).reason).toMatch(/no longer open/);
+    controller.command('feeder:start', { promptId: first });
+    controller.command('feeder:stop', { promptId: first });
+    expect(written(writes)).toEqual(writesBefore);
+    expect(promptOf(controller).promptId).toBe(second);
+
+    controller.command('feeder:start', { promptId: second });
+    expect(written(writes).slice(writesBefore.length)).toEqual(['~']);
   });
 });
 

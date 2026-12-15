@@ -3,6 +3,7 @@ import config from '../../services/configstore';
 import {
   TOOL_CHANGE_POLICY_IGNORE_M6_COMMANDS,
   TOOL_CHANGE_POLICY_MANUAL_TOOL_CHANGE_WCS,
+  TOOL_CHANGE_POLICY_SEND_M6_COMMANDS,
   WRITE_SOURCE_SENDER,
   WRITE_SOURCE_SERVER,
 } from '../constants';
@@ -11,6 +12,7 @@ import MarlinController from '../Marlin/MarlinController';
 import SmoothieController from '../Smoothie/SmoothieController';
 import TinyGController from '../TinyG/TinyGController';
 import {
+  JOB_STREAM_ACTIVE,
   M6_HANDOFF_CONFIRMING,
   M6_HANDOFF_PENDING,
   M6_HANDOFF_SETTLED,
@@ -228,6 +230,21 @@ describe('Grbl M6 handoff', () => {
     controller.runner.parse('ok');
     controller.runner.parse(IDLE);
     expect(handoffPhase(controller)).toBe(M6_HANDOFF_SETTLED);
+  });
+
+  test('Send M6 to the firmware: the program keeps the stream, with no pause, no handoff and no tool-change sequence', () => {
+    const { controller, writes } = setup(GrblController, { toolChangePolicy: TOOL_CHANGE_POLICY_SEND_M6_COMMANDS });
+    controller.command('gcode:load', 'a.gcode', PROGRAM);
+    controller.command('gcode:start');
+
+    // gcode:load ends every program with a %wait (G4 P0.5)
+    expect(written(writes)).toEqual(['G0 X1\n', 'M6 T2\n', 'G0 X2\n', 'G4 P0.5\n']);
+    expect(controller.workflow.state).toBe('running');
+    expect(controller.jobStreamReservation.getPhase()).toBe(JOB_STREAM_ACTIVE);
+    expect(handoffPhase(controller)).toBe(null);
+    expect(controller.feeder.isLocked()).toBe(true);
+    expect(controller.feeder.size()).toBe(0);
+    expect(controller.checkClientRequest({ type: 'writeln', data: 'G0 Z10' }).allowed).toBe(false);
   });
 });
 
