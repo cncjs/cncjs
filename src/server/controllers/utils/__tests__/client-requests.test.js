@@ -3,10 +3,12 @@ import { WORKFLOW_STATE_IDLE, WORKFLOW_STATE_PAUSED, WORKFLOW_STATE_RUNNING } fr
 import {
   checkClientRequestDuringJob,
   checkFeederContinueRequest,
+  checkFeederStopRequest,
   checkJobResumeRequest,
   checkJobStartRequest,
   checkProgramChangeDuringJob,
   describeClientRequest,
+  getPromptId,
 } from '../client-requests';
 import {
   JOB_STREAM_ACTIVE,
@@ -222,6 +224,61 @@ describe('checkFeederContinueRequest', () => {
 
   test('without a job, feeder:start keeps its behaviour', () => {
     expect(checkFeederContinueRequest(jobState(), 'command "feeder:start"')).toEqual({ allowed: true });
+  });
+});
+
+describe('prompts of the built-in tool-change sequence', () => {
+  const inSequence = { ...paused, pauseReason: 'M6', hasReachedPausePoint: true, isToolChangeRunning: true };
+  const atPrompt = { ...inSequence, isFeederIdle: false, isFeederHeld: true, feederPromptId: 'prompt-b' };
+  const description = 'command "feeder:start"';
+
+  test('feeder:start and feeder:stop answer the current prompt only with its ID', () => {
+    [checkFeederContinueRequest, checkFeederStopRequest].forEach((checkRequest) => {
+      expect(checkRequest(atPrompt, description, 'prompt-b')).toEqual({ allowed: true });
+      expect(checkRequest(atPrompt, description, 'prompt-a').reason).toMatch(/prompt it answers is no longer open/);
+      expect(checkRequest(atPrompt, description, null).reason).toMatch(/can only be answered from its dialog/);
+    });
+  });
+
+  test('between prompts nothing answers the sequence', () => {
+    [checkFeederContinueRequest, checkFeederStopRequest].forEach((checkRequest) => {
+      expect(checkRequest(inSequence, description, 'prompt-b').reason).toMatch(/no prompt of it is waiting/);
+    });
+  });
+
+  test('outside the sequence feeder:stop keeps its behaviour, and a prompt needs no ID', () => {
+    expect(checkFeederStopRequest(paused, 'command "feeder:stop"')).toEqual({ allowed: true });
+    expect(checkFeederStopRequest(jobState(), 'command "feeder:stop"')).toEqual({ allowed: true });
+    expect(checkFeederContinueRequest({ ...paused, isFeederHeld: true }, description)).toEqual({ allowed: true });
+  });
+
+  test('client requests carry the ID as { promptId }', () => {
+    const request = (cmd, ...args) => ({ type: 'command', cmd, args });
+    const sequenceRules = { ...rules(atPrompt), commandsDuringJob: ['feeder:start', 'feeder:stop'] };
+
+    expect(checkClientRequestDuringJob(request('feeder:start', { promptId: 'prompt-b' }), sequenceRules)).toEqual({ allowed: true });
+    expect(checkClientRequestDuringJob(request('feeder:stop', { promptId: 'prompt-b' }), sequenceRules)).toEqual({ allowed: true });
+    expect(checkClientRequestDuringJob(request('feeder:start'), sequenceRules).allowed).toBe(false);
+    expect(checkClientRequestDuringJob(request('feeder:stop', { promptId: 'prompt-a' }), sequenceRules).allowed).toBe(false);
+  });
+
+  test('getPromptId takes a non-empty string only', () => {
+    expect(getPromptId({ promptId: 'p' })).toBe('p');
+    expect(getPromptId({ promptId: '' })).toBe(null);
+    expect(getPromptId({ promptId: 1 })).toBe(null);
+    expect(getPromptId(undefined)).toBe(null);
+  });
+
+  test('Resume is refused while the sequence runs and after it was aborted', () => {
+    const resumeRequest = (state) => checkJobResumeRequest(state, 'command "gcode:resume"');
+
+    expect(resumeRequest(atPrompt).allowed).toBe(false);
+    expect(resumeRequest({ ...inSequence, isToolChangeRunning: false })).toEqual({ allowed: true });
+    expect(resumeRequest({
+      ...inSequence,
+      isToolChangeRunning: false,
+      toolChangeAbortReason: 'The tool change did not finish: a line failed with error:9.',
+    }).reason).toBe('Refused command "gcode:resume": The tool change did not finish: a line failed with error:9. The program cannot resume past the unfinished tool change. Stop the program.');
   });
 });
 

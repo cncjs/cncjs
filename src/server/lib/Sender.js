@@ -173,11 +173,15 @@ class Sender extends events.EventEmitter {
         // line is answered, so next() without a reply (e.g. on Resume) cannot overfill the buffer
         this.sp = new SPCharCounting(options, (sp) => {
           while (!this.state.hold && (this.state.sent < this.state.total)) {
-            // Remove leading and trailing whitespace from both ends of a string
-            sp.line = sp.line || this.state.lines[this.state.sent].trim();
+            // A line that did not fit waits in sp.line, already filtered. The filter runs once per
+            // line: run again, it would pause again at an M0 or M1 the job has already paused at.
+            if (!sp.line) {
+              // Remove leading and trailing whitespace from both ends of a string
+              sp.line = this.state.lines[this.state.sent].trim();
 
-            if (this.dataFilter) {
-              sp.line = this.dataFilter(sp.line, this.state.context) || '';
+              if (this.dataFilter) {
+                sp.line = this.dataFilter(sp.line, this.state.context) || '';
+              }
             }
 
             // The newline character (\n) consumed the RX buffer space

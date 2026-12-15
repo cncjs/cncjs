@@ -7,6 +7,7 @@ import {
 import fsp from 'fs/promises';
 import * as gcodeParser from 'gcode-parser';
 import _ from 'lodash';
+import uuid from 'uuid';
 import * as autolevel from '../../lib/autolevel';
 import EventTrigger from '../../lib/EventTrigger';
 import Feeder from '../../lib/Feeder';
@@ -49,9 +50,11 @@ import * as builtinCommand from '../utils/builtin-command';
 import {
   checkClientRequestDuringJob,
   checkFeederContinueRequest,
+  checkFeederStopRequest,
   checkJobResumeRequest,
   checkJobStartRequest,
   checkProgramChangeDuringJob,
+  getPromptId,
 } from '../utils/client-requests';
 import { isM0, isM1, isM6, replaceM6 } from '../utils/gcode';
 import JobStreamReservation, {
@@ -63,6 +66,7 @@ import JobStreamReservation, {
 import ManualWriteTracker from '../utils/manual-writes';
 import { isRealtimeCommand } from '../utils/realtime';
 import StatusQueries from '../utils/status-queries';
+import { findToolNumber, getToolChangeMessage, isToolNumber } from '../utils/tool-change';
 import { in2mm, mapPositionToUnits, mapValueToUnits } from '../utils/units';
 import GrblRunner from './GrblRunner';
 import {
@@ -168,6 +172,11 @@ class GrblController {
     // refuses other G-code with error:9 while it jogs (gc_execute_line(), STATE_JOG).
     jogWriteCount = 0;
     isJogUnconfirmed = false;
+
+    // The tool the program selected last (its last T word sent), or null. The prompt of the
+    // tool-change sequence names it: Grbl's parser state has not seen an M6 block's T word while
+    // the block waits in the Sender for receive buffer space.
+    programTool = null;
 
     // Message Slot
     messageSlot = null;
@@ -328,20 +337,20 @@ class GrblController {
           if (words.find(isM0)) {
             log.debug(`M0 Program Pause: line=${x(originalLine)}`);
 
-            this.feeder.hold({
+            this.feeder.hold(this.toFeederPrompt({
               data: 'M0',
               msg: this.messageSlot.take() ?? originalLine,
-            });
+            }));
           }
 
           // M1 Program Pause
           if (words.find(isM1)) {
             log.debug(`M1 Program Pause: line=${x(originalLine)}`);
 
-            this.feeder.hold({
+            this.feeder.hold(this.toFeederPrompt({
               data: 'M1',
               msg: this.messageSlot.take() ?? originalLine,
-            });
+            }));
           }
 
           // M6 Tool Change
@@ -374,7 +383,7 @@ class GrblController {
                 msg: this.messageSlot.take() ?? originalLine,
               });
 
-              this.command('tool:change');
+              this.command('tool:change', { tool: findToolNumber(words) });
             }
           }
 
@@ -389,6 +398,7 @@ class GrblController {
 
         if (this.runner.isAlarm()) {
           this.cancelJobStart('Cancelled the program start: Grbl is in alarm, so the start hook cannot run.');
+          this.abortToolChangeSequence('Grbl is in alarm.');
           this.feeder.reset();
           log.warn('Stopped sending G-code commands in Alarm mode');
           return;
@@ -470,6 +480,12 @@ class GrblController {
           });
           line = strippedLine;
 
+          // The tool the program selects, for the tool-change prompt
+          const toolNumber = findToolNumber(words);
+          if (toolNumber !== null) {
+            this.programTool = toolNumber;
+          }
+
           // M0 Program Pause
           if (words.find(isM0)) {
             log.debug(`M0 Program Pause: line=${x(originalLine)}, sent=${sent}, received=${received}`);
@@ -530,7 +546,7 @@ class GrblController {
               });
 
               // The tool-change sequence starts once the machine has stopped at the M6
-              this.jobStreamReservation.beginHandoff({ runToolChange: true });
+              this.jobStreamReservation.beginHandoff({ runToolChange: true, tool: this.programTool });
             }
           }
 
@@ -573,6 +589,7 @@ class GrblController {
         this.sender.rewind();
         this.programPause = null;
         this.isJogUnconfirmed = false;
+        this.programTool = null;
       });
       this.workflow.on('stop', (...args) => {
         this.emit('workflow:state', this.workflow.state);
@@ -795,6 +812,11 @@ class GrblController {
           return;
         }
 
+        // A failed line of the tool-change sequence ends it before the Feeder sends its next line
+        if (this.abortToolChangeSequence(`a line failed with ${error ? `error:${code} (${error.message})` : res.raw}.`)) {
+          return;
+        }
+
         // Feeder
         this.feeder.next();
       });
@@ -810,6 +832,9 @@ class GrblController {
           // Grbl v0.9
           this.emit('serialport:read', res.raw);
         }
+
+        // E.g. a probe that did not touch: the rest of the sequence must not run
+        this.abortToolChangeSequence(alarm ? `Grbl raised ALARM:${code} (${alarm.message}).` : `Grbl raised ${res.raw}.`);
       });
 
       this.runner.on('parserstate', (res) => {
@@ -1809,7 +1834,8 @@ class GrblController {
         log.debug(`The machine has stopped at the M6: runToolChange=${handoff.runToolChange}`);
 
         if (handoff.runToolChange) {
-          this.command('tool:change');
+          this.jobStreamReservation.startToolChangeSequence();
+          this.command('tool:change', { tool: handoff.tool });
         } else {
           // Ignore M6: manual intervention, through the Console, widgets and macros, until Resume
           this.feeder.unlock();
@@ -1828,7 +1854,8 @@ class GrblController {
      * @brief Collects the job and manual-write state that the admission checks decide on.
      * @return { reservationPhase, workflowState, isProgramLoaded, isFeederIdle, unansweredManualLines,
      *   hasPartialManualLine, isFeederHeld, pauseReason, hasReachedPausePoint,
-     *   isFeedHeldBeforePausePoint, manualIntervention, isJogging } (see controllers/utils/client-requests.js)
+     *   isFeedHeldBeforePausePoint, manualIntervention, isJogging, isToolChangeRunning,
+     *   toolChangeAbortReason, feederPromptId } (see controllers/utils/client-requests.js)
      */
     getJobState() {
       return {
@@ -1844,6 +1871,9 @@ class GrblController {
         isFeedHeldBeforePausePoint: this.isFeedHeldBeforePausePoint(),
         manualIntervention: this.jobStreamReservation.getManualIntervention(),
         isJogging: this.isJogging(),
+        isToolChangeRunning: this.jobStreamReservation.isToolChangeSequenceRunning(),
+        toolChangeAbortReason: this.jobStreamReservation.getToolChangeAbortReason(),
+        feederPromptId: this.feeder.state.hold ? _.get(this.feeder.state, 'holdReason.promptId', null) : null,
       };
     }
 
@@ -1879,12 +1909,70 @@ class GrblController {
     }
 
     /**
-     * @brief Checks whether the Feeder may continue now: during a job, only at a Feeder prompt.
+     * @brief Checks whether the Feeder may continue now: during a job, only at a Feeder prompt, and
+     *   at a prompt of the tool-change sequence only with its ID.
      * @param description - what asks to continue, for the refusal message
+     * @param promptId - the prompt ID the request carries, if any
      * @return { allowed: true }, or { allowed: false, reason } with the refusal message
      */
-    checkFeederContinue(description) {
-      return checkFeederContinueRequest(this.getJobState(), description);
+    checkFeederContinue(description, promptId = null) {
+      return checkFeederContinueRequest(this.getJobState(), description, promptId);
+    }
+
+    /**
+     * @brief Checks whether the Feeder may be stopped now: the tool-change sequence only at its
+     *   prompt, with the prompt's ID.
+     * @param description - what asks to stop, for the refusal message
+     * @param promptId - the prompt ID the request carries, if any
+     * @return { allowed: true }, or { allowed: false, reason } with the refusal message
+     */
+    checkFeederStop(description, promptId = null) {
+      return checkFeederStopRequest(this.getJobState(), description, promptId);
+    }
+
+    /**
+     * @brief Gives a Feeder prompt (M0 or M1) of the tool-change sequence a new ID. The prompt is
+     *   published with the Feeder status, and only feeder:start or feeder:stop with this ID answers
+     *   it (#1101 §6). A random ID cannot match a prompt from before a restart either.
+     * @param reason - the Feeder's hold reason
+     * @return the hold reason, with a promptId while the sequence runs
+     */
+    toFeederPrompt(reason) {
+      if (!this.jobStreamReservation.isToolChangeSequenceRunning()) {
+        return reason;
+      }
+
+      return { ...reason, promptId: uuid.v4() };
+    }
+
+    /**
+     * @brief Tells whether a line of the running tool-change sequence waits for its reply. The
+     *   sequence sends its next line only with that reply, one line at a time.
+     * @return true if the sequence runs and a line of it is unanswered
+     */
+    isToolChangeLineUnanswered() {
+      return this.jobStreamReservation.isToolChangeSequenceRunning() && this.manualWrites.hasOutstandingWrites();
+    }
+
+    /**
+     * @brief Aborts the running tool-change sequence: its unsent lines and its prompt are discarded,
+     *   and the job stays paused and refuses Resume past the unfinished tool change (#1101 §6).
+     * @param reason - what went wrong, for the Console and refusal messages (e.g. 'a line failed with error:9 (...).')
+     * @return true if a running sequence was aborted
+     */
+    abortToolChangeSequence(reason) {
+      const abortReason = `The tool change did not finish: ${reason}`;
+      if (!this.jobStreamReservation.abortToolChangeSequence(abortReason)) {
+        return false;
+      }
+
+      this.feeder.reset();
+
+      const message = `${abortReason} The rest of the tool change was not sent. The program stays paused; stop the program.`;
+      log.warn(message);
+      this.emit('serialport:read', message);
+
+      return true;
     }
 
     /**
@@ -2074,17 +2162,35 @@ class GrblController {
           }
 
           // During a job, feeder:start continues a Feeder prompt, never the program
-          const feederContinue = this.checkFeederContinue('command "feeder:start"');
+          const [options] = args;
+          const feederContinue = this.checkFeederContinue('command "feeder:start"', getPromptId(options));
           if (!feederContinue.allowed) {
             log.warn(feederContinue.reason);
             return;
           }
           this.writeRealtimeCommand('~');
           this.feeder.unhold();
-          this.feeder.next();
+
+          // In the tool-change sequence, Grbl answers the prompt's M0 only after the cycle start,
+          // and its reply sends the next line. Sending it now would put two lines of the sequence in
+          // flight, and the line after a failing one would run.
+          if (!this.isToolChangeLineUnanswered()) {
+            this.feeder.next();
+          }
         },
         'feeder:stop': () => {
+          const [options] = args;
+          const feederStop = this.checkFeederStop('command "feeder:stop"', getPromptId(options));
+          if (!feederStop.allowed) {
+            log.warn(feederStop.reason);
+            return;
+          }
+
           this.cancelJobStart('Cancelled the program start: the start hook was stopped.');
+          if (this.abortToolChangeSequence('it was stopped at its prompt.')) {
+            // Grbl holds inside the prompt's M0 until a cycle start. Nothing follows it now.
+            this.writeRealtimeCommand('~');
+          }
           this.feeder.reset();
         },
         'feedhold': () => {
@@ -2296,6 +2402,10 @@ class GrblController {
           });
         },
         'tool:change': () => {
+          // The tool the M6 changes to, from the program; otherwise Grbl's current tool
+          const [options] = args;
+          const { tool: programTool } = { ...options };
+          const tool = isToolNumber(programTool) ? programTool : this.runner.getTool();
           const modal = this.runner.getModalGroup();
           const units = {
             'G20': IMPERIAL_UNITS,
@@ -2362,7 +2472,7 @@ class GrblController {
           lines.push('%wait');
 
           // Prompt the user to change the tool
-          lines.push('%msg Tool Change T[tool]');
+          lines.push(`%msg ${getToolChangeMessage(tool)}`);
           lines.push('M0');
 
           // Move to the tool probe position

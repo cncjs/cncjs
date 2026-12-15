@@ -34,6 +34,10 @@ import { isRealtimeCommand } from './realtime';
 // - isJogging: true while a jog may still be running (Grbl: it reports Jog, or no status report
 //   since the last jog line has shown otherwise); always false for controllers whose jog lines queue
 //   like any other line
+// - isToolChangeRunning: true while the built-in tool-change sequence owns the Feeder at an M6 pause
+// - toolChangeAbortReason: why the tool change at the M6 pause did not finish (a sequence line
+//   failed, or the operator stopped the sequence), or null
+// - feederPromptId: the ID of the Feeder prompt the tool-change sequence waits at, or null
 
 export const CLIENT_REQUEST_COMMAND = 'command';
 export const CLIENT_REQUEST_WRITE = 'write';
@@ -93,6 +97,8 @@ const JOG_IN_PROGRESS = 'a jog is in progress. Only further jog commands are acc
 
 const PARTIAL_MANUAL_LINE = 'an earlier write ended without a line ending, so the controller is still waiting for the rest of that line. Send the line ending first.';
 const UNANSWERED_MANUAL_LINES = 'earlier commands are still waiting for the controller\'s reply. Try again once they are answered.';
+
+const NO_FEEDER_PROMPT = 'no feeder prompt is waiting. Resume continues the program.';
 
 const allow = () => ({ allowed: true });
 
@@ -225,6 +231,7 @@ export const checkJobResumeRequest = (jobState, description) => {
     hasReachedPausePoint,
     isFeedHeldBeforePausePoint,
     isJogging,
+    toolChangeAbortReason,
   } = jobState;
 
   if ((reservationPhase === JOB_STREAM_SETTLING) || (reservationPhase === JOB_STREAM_AWAITING_DISCARD)) {
@@ -233,6 +240,11 @@ export const checkJobResumeRequest = (jobState, description) => {
 
   if ((reservationPhase !== JOB_STREAM_ACTIVE) || (workflowState !== WORKFLOW_STATE_PAUSED)) {
     return allow();
+  }
+
+  // The machine is somewhere in the tool-change sequence, with the old tool or no offset set
+  if (toolChangeAbortReason) {
+    return refuse(description, `${toolChangeAbortReason} The program cannot resume past the unfinished tool change. Stop the program.`);
   }
 
   if (!isFeederIdle) {
@@ -270,20 +282,87 @@ export const checkJobResumeRequest = (jobState, description) => {
 };
 
 /**
- * @brief Checks whether the Feeder may continue (feeder:start). While a job owns the stream, it only
- *   continues a Feeder prompt, never the program.
+ * @brief Checks that a request answers the tool-change sequence's current prompt: it must carry the
+ *   prompt's ID. An ID is used once: the prompt closes when it is answered, and the next prompt has
+ *   a new ID, so a repeated or late answer, or one for a prompt that Stop or a reset discarded,
+ *   matches no prompt.
  * @param jobState - the job state (see the top of this file)
- * @param description - what asks to continue, for the refusal message
+ * @param description - the request, for the refusal message
+ * @param promptId - the prompt ID the request carries, if any
  * @return { allowed: true }, or { allowed: false, reason } with the refusal message
  */
-export const checkFeederContinueRequest = (jobState, description) => {
-  const { reservationPhase, isFeederHeld } = jobState;
+const checkToolChangePromptAnswer = (jobState, description, promptId) => {
+  const { isFeederHeld, feederPromptId } = jobState;
 
-  if ((reservationPhase === JOB_STREAM_ACTIVE) && !isFeederHeld) {
-    return refuse(description, 'no feeder prompt is waiting. Resume continues the program.');
+  if (!isFeederHeld || !feederPromptId) {
+    return refuse(description, 'the tool change is running and no prompt of it is waiting. Stop the program to cancel the tool change.');
+  }
+
+  if (!promptId) {
+    return refuse(description, 'the tool-change prompt can only be answered from its dialog, which identifies the prompt it answers.');
+  }
+
+  if (promptId !== feederPromptId) {
+    return refuse(description, 'the tool-change prompt it answers is no longer open. Answer the prompt shown now.');
   }
 
   return allow();
+};
+
+/**
+ * @brief Checks whether the Feeder may continue (feeder:start). While a job owns the stream, it only
+ *   continues a Feeder prompt, never the program. A prompt of the tool-change sequence needs its ID.
+ * @param jobState - the job state (see the top of this file)
+ * @param description - what asks to continue, for the refusal message
+ * @param promptId - the prompt ID the request carries, if any
+ * @return { allowed: true }, or { allowed: false, reason } with the refusal message
+ */
+export const checkFeederContinueRequest = (jobState, description, promptId = null) => {
+  const { reservationPhase, isFeederHeld, isToolChangeRunning } = jobState;
+
+  if (reservationPhase !== JOB_STREAM_ACTIVE) {
+    return allow();
+  }
+
+  if (isToolChangeRunning) {
+    return checkToolChangePromptAnswer(jobState, description, promptId);
+  }
+
+  if (!isFeederHeld) {
+    return refuse(description, NO_FEEDER_PROMPT);
+  }
+
+  return allow();
+};
+
+/**
+ * @brief Checks whether the Feeder may be stopped (feeder:stop). While the tool-change sequence runs,
+ *   only its current prompt can stop it, with the prompt's ID; elsewhere feeder:stop clears the
+ *   Feeder as before.
+ * @param jobState - the job state (see the top of this file)
+ * @param description - what asks to stop, for the refusal message
+ * @param promptId - the prompt ID the request carries, if any
+ * @return { allowed: true }, or { allowed: false, reason } with the refusal message
+ */
+export const checkFeederStopRequest = (jobState, description, promptId = null) => {
+  const { reservationPhase, isToolChangeRunning } = jobState;
+
+  if ((reservationPhase === JOB_STREAM_ACTIVE) && isToolChangeRunning) {
+    return checkToolChangePromptAnswer(jobState, description, promptId);
+  }
+
+  return allow();
+};
+
+/**
+ * @brief Takes the prompt ID from the options of feeder:start or feeder:stop.
+ * @param options - the request's first argument, e.g. { promptId }
+ * @return the prompt ID, or null
+ */
+export const getPromptId = (options) => {
+  const { promptId = null } = { ...options };
+
+  return (typeof promptId === 'string' && promptId.length > 0) ? promptId : null;
 };
 
 /**
@@ -383,7 +462,11 @@ export const checkClientRequestDuringJob = (request, rules) => {
     }
 
     if (cmd === 'feeder:start') {
-      return checkFeederContinueRequest(jobState, description);
+      return checkFeederContinueRequest(jobState, description, getPromptId(args[0]));
+    }
+
+    if (cmd === 'feeder:stop') {
+      return checkFeederStopRequest(jobState, description, getPromptId(args[0]));
     }
 
     return allow();

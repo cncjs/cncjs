@@ -7,6 +7,7 @@ import {
 import fsp from 'fs/promises';
 import * as gcodeParser from 'gcode-parser';
 import _ from 'lodash';
+import uuid from 'uuid';
 import * as autolevel from '../../lib/autolevel';
 import SerialConnection from '../../lib/SerialConnection';
 import EventTrigger from '../../lib/EventTrigger';
@@ -51,9 +52,11 @@ import * as builtinCommand from '../utils/builtin-command';
 import {
   checkClientRequestDuringJob,
   checkFeederContinueRequest,
+  checkFeederStopRequest,
   checkJobResumeRequest,
   checkJobStartRequest,
   checkProgramChangeDuringJob,
+  getPromptId,
 } from '../utils/client-requests';
 import { isM0, isM1, isM6, isM109, isM190, replaceM6 } from '../utils/gcode';
 import JobStreamReservation, {
@@ -64,6 +67,7 @@ import JobStreamReservation, {
   M6_HANDOFF_SETTLED,
 } from '../utils/job-stream-reservation';
 import ManualWriteTracker from '../utils/manual-writes';
+import { findToolNumber, getToolChangeMessage, isToolNumber } from '../utils/tool-change';
 import { in2mm, mapPositionToUnits, mapValueToUnits } from '../utils/units';
 import MarlinRunner from './MarlinRunner';
 import interpret from './interpret';
@@ -143,6 +147,10 @@ class MarlinController {
 
       writeLine: ''
     };
+
+    // The tool the program selected last (its last T word sent), or null. The prompt of the
+    // tool-change sequence names it.
+    programTool = null;
 
     // Message Slot
     messageSlot = null;
@@ -505,20 +513,20 @@ class MarlinController {
           if (words.find(isM0)) {
             log.debug(`M0 Program Pause: line=${x(originalLine)}`);
 
-            this.feeder.hold({
+            this.feeder.hold(this.toFeederPrompt({
               data: 'M0',
               msg: this.messageSlot.take() ?? originalLine,
-            });
+            }));
           }
 
           // M1 Program Pause
           if (words.find(isM1)) {
             log.debug(`M1 Program Pause: line=${x(originalLine)}`);
 
-            this.feeder.hold({
+            this.feeder.hold(this.toFeederPrompt({
               data: 'M1',
               msg: this.messageSlot.take() ?? originalLine,
-            });
+            }));
           }
 
           // M6 Tool Change
@@ -551,7 +559,7 @@ class MarlinController {
                 msg: this.messageSlot.take() ?? originalLine,
               });
 
-              this.command('tool:change');
+              this.command('tool:change', { tool: findToolNumber(words) });
             }
           }
 
@@ -667,6 +675,12 @@ class MarlinController {
             });
           }
 
+          // The tool the program selects, for the tool-change prompt
+          const toolNumber = findToolNumber(words);
+          if (toolNumber !== null) {
+            this.programTool = toolNumber;
+          }
+
           // M0 Program Pause
           if (words.find(isM0)) {
             log.debug(`M0 Program Pause: line=${x(originalLine)}, sent=${sent}, received=${received}`);
@@ -727,7 +741,7 @@ class MarlinController {
               });
 
               // The tool-change sequence starts once Marlin has finished the moves before the M6
-              this.jobStreamReservation.beginHandoff({ runToolChange: true });
+              this.jobStreamReservation.beginHandoff({ runToolChange: true, tool: this.programTool });
             }
           }
 
@@ -769,6 +783,7 @@ class MarlinController {
       this.workflow = new Workflow();
       this.workflow.on('start', (...args) => {
         this.emit('workflow:state', this.workflow.state);
+        this.programTool = null;
         this.sender.rewind();
         this.programPause = null;
       });
@@ -1093,6 +1108,11 @@ class MarlinController {
 
         // A failed start hook line cancels the Start before the Feeder sends the hook's next line
         if (this.cancelJobStart('Cancelled the program start: a line of the start hook failed.')) {
+          return;
+        }
+
+        // A failed line of the tool-change sequence ends it before the Feeder sends its next line
+        if (this.abortToolChangeSequence(`a line failed with ${res.raw}.`)) {
           return;
         }
 
@@ -1728,7 +1748,8 @@ class MarlinController {
 
       log.debug(`Marlin has finished the moves before the M6: runToolChange=${handoff.runToolChange}`);
       if (handoff.runToolChange) {
-        this.command('tool:change');
+        this.jobStreamReservation.startToolChangeSequence();
+        this.command('tool:change', { tool: handoff.tool });
       } else {
         // Ignore M6: manual intervention, through the Console, widgets and macros, until Resume
         this.feeder.unlock();
@@ -1751,7 +1772,8 @@ class MarlinController {
      * @brief Collects the job and manual-write state that the admission checks decide on.
      * @return { reservationPhase, workflowState, isProgramLoaded, isFeederIdle, unansweredManualLines,
      *   hasPartialManualLine, isFeederHeld, pauseReason, hasReachedPausePoint, manualIntervention,
-     *   isJogging } (see controllers/utils/client-requests.js)
+     *   isJogging, isToolChangeRunning,
+     *   toolChangeAbortReason, feederPromptId } (see controllers/utils/client-requests.js)
      */
     getJobState() {
       return {
@@ -1766,6 +1788,9 @@ class MarlinController {
         hasReachedPausePoint: this.hasReachedPausePoint(),
         manualIntervention: this.jobStreamReservation.getManualIntervention(),
         isJogging: false, // jog lines queue in Marlin like any other line
+        isToolChangeRunning: this.jobStreamReservation.isToolChangeSequenceRunning(),
+        toolChangeAbortReason: this.jobStreamReservation.getToolChangeAbortReason(),
+        feederPromptId: this.feeder.state.hold ? _.get(this.feeder.state, 'holdReason.promptId', null) : null,
       };
     }
 
@@ -1801,12 +1826,70 @@ class MarlinController {
     }
 
     /**
-     * @brief Checks whether the Feeder may continue now: during a job, only at a Feeder prompt.
+     * @brief Checks whether the Feeder may continue now: during a job, only at a Feeder prompt, and
+     *   at a prompt of the tool-change sequence only with its ID.
      * @param description - what asks to continue, for the refusal message
+     * @param promptId - the prompt ID the request carries, if any
      * @return { allowed: true }, or { allowed: false, reason } with the refusal message
      */
-    checkFeederContinue(description) {
-      return checkFeederContinueRequest(this.getJobState(), description);
+    checkFeederContinue(description, promptId = null) {
+      return checkFeederContinueRequest(this.getJobState(), description, promptId);
+    }
+
+    /**
+     * @brief Checks whether the Feeder may be stopped now: the tool-change sequence only at its
+     *   prompt, with the prompt's ID.
+     * @param description - what asks to stop, for the refusal message
+     * @param promptId - the prompt ID the request carries, if any
+     * @return { allowed: true }, or { allowed: false, reason } with the refusal message
+     */
+    checkFeederStop(description, promptId = null) {
+      return checkFeederStopRequest(this.getJobState(), description, promptId);
+    }
+
+    /**
+     * @brief Gives a Feeder prompt (M0 or M1) of the tool-change sequence a new ID. The prompt is
+     *   published with the Feeder status, and only feeder:start or feeder:stop with this ID answers
+     *   it (#1101 §6). A random ID cannot match a prompt from before a restart either.
+     * @param reason - the Feeder's hold reason
+     * @return the hold reason, with a promptId while the sequence runs
+     */
+    toFeederPrompt(reason) {
+      if (!this.jobStreamReservation.isToolChangeSequenceRunning()) {
+        return reason;
+      }
+
+      return { ...reason, promptId: uuid.v4() };
+    }
+
+    /**
+     * @brief Tells whether a line of the running tool-change sequence waits for its reply. The
+     *   sequence sends its next line only with that reply, one line at a time.
+     * @return true if the sequence runs and a line of it is unanswered
+     */
+    isToolChangeLineUnanswered() {
+      return this.jobStreamReservation.isToolChangeSequenceRunning() && this.manualWrites.hasOutstandingWrites();
+    }
+
+    /**
+     * @brief Aborts the running tool-change sequence: its unsent lines and its prompt are discarded,
+     *   and the job stays paused and refuses Resume past the unfinished tool change (#1101 §6).
+     * @param reason - what went wrong, for the Console and refusal messages (e.g. 'a line failed with error:...')
+     * @return true if a running sequence was aborted
+     */
+    abortToolChangeSequence(reason) {
+      const abortReason = `The tool change did not finish: ${reason}`;
+      if (!this.jobStreamReservation.abortToolChangeSequence(abortReason)) {
+        return false;
+      }
+
+      this.feeder.reset();
+
+      const message = `${abortReason} The rest of the tool change was not sent. The program stays paused; stop the program.`;
+      log.warn(message);
+      this.emit('serialport:read', message);
+
+      return true;
     }
 
     /**
@@ -1976,16 +2059,31 @@ class MarlinController {
           }
 
           // During a job, feeder:start continues a Feeder prompt, never the program
-          const feederContinue = this.checkFeederContinue('command "feeder:start"');
+          const [options] = args;
+          const feederContinue = this.checkFeederContinue('command "feeder:start"', getPromptId(options));
           if (!feederContinue.allowed) {
             log.warn(feederContinue.reason);
             return;
           }
           this.feeder.unhold();
-          this.feeder.next();
+
+          // In the tool-change sequence, Marlin answers the prompt's M0 only once the operator
+          // continues it on the machine, and its reply sends the next line: one line of the sequence
+          // is in flight, so the line after a failing one does not run
+          if (!this.isToolChangeLineUnanswered()) {
+            this.feeder.next();
+          }
         },
         'feeder:stop': () => {
+          const [options] = args;
+          const feederStop = this.checkFeederStop('command "feeder:stop"', getPromptId(options));
+          if (!feederStop.allowed) {
+            log.warn(feederStop.reason);
+            return;
+          }
+
           this.cancelJobStart('Cancelled the program start: the start hook was stopped.');
+          this.abortToolChangeSequence('it was stopped at its prompt.');
           this.feeder.reset();
         },
         'feedhold': () => {
@@ -2195,6 +2293,10 @@ class MarlinController {
           });
         },
         'tool:change': () => {
+          // The tool the M6 changes to, from the program; otherwise the controller's current tool
+          const [options] = args;
+          const { tool: programTool } = { ...options };
+          const tool = isToolNumber(programTool) ? programTool : this.runner.getTool();
           const modal = this.runner.getModalGroup();
           const units = {
             'G20': IMPERIAL_UNITS,
@@ -2251,7 +2353,7 @@ class MarlinController {
           lines.push('%wait');
 
           // Prompt the user to change the tool
-          lines.push('%msg Tool Change T[tool]');
+          lines.push(`%msg ${getToolChangeMessage(tool)}`);
           lines.push('M0');
 
           // Move to the tool probe position

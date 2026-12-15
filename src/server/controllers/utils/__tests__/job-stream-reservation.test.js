@@ -11,6 +11,8 @@ import JobStreamReservation, {
   M6_HANDOFF_SETTLED,
   MANUAL_INTERVENTION_OPEN,
   MANUAL_INTERVENTION_PENDING,
+  TOOL_CHANGE_SEQUENCE_ABORTED,
+  TOOL_CHANGE_SEQUENCE_RUNNING,
 } from '../job-stream-reservation';
 
 const setup = () => {
@@ -149,18 +151,24 @@ describe('JobStreamReservation', () => {
       reservation.reserve();
 
       expect(reservation.getHandoffPhase()).toBe(null);
-      reservation.beginHandoff({ runToolChange: true });
+      reservation.beginHandoff({ runToolChange: true, tool: 2 });
       expect(reservation.getHandoffPhase()).toBe(M6_HANDOFF_PENDING);
 
       reservation.confirmHandoff();
       expect(reservation.getHandoffPhase()).toBe(M6_HANDOFF_CONFIRMING);
 
-      expect(reservation.settleHandoff()).toEqual({ runToolChange: true });
+      expect(reservation.settleHandoff()).toEqual({ runToolChange: true, tool: 2 });
       expect(reservation.getHandoffPhase()).toBe(M6_HANDOFF_SETTLED);
 
       // It settles once
       expect(reservation.settleHandoff()).toBe(null);
-      expect(reservation.toJSON().handoff).toEqual({ phase: M6_HANDOFF_SETTLED, runToolChange: true });
+      expect(reservation.toJSON().handoff).toEqual({
+        phase: M6_HANDOFF_SETTLED,
+        runToolChange: true,
+        tool: 2,
+        sequence: null,
+        abortReason: null,
+      });
 
       reservation.endHandoff();
       expect(reservation.getHandoffPhase()).toBe(null);
@@ -199,6 +207,49 @@ describe('JobStreamReservation', () => {
       reservation.beginHandoff({ runToolChange: true });
       reservation.settleHandoff();
       expect(reservation.getManualIntervention()).toBe(null);
+    });
+
+    test('the tool-change sequence starts only once a handoff that runs it has settled', () => {
+      const { reservation } = setup();
+      reservation.reserve();
+
+      reservation.beginHandoff({ runToolChange: false });
+      reservation.settleHandoff();
+      expect(reservation.startToolChangeSequence()).toBe(false);
+
+      reservation.endHandoff();
+      reservation.beginHandoff({ runToolChange: true });
+      expect(reservation.startToolChangeSequence()).toBe(false);
+      reservation.settleHandoff();
+      expect(reservation.startToolChangeSequence()).toBe(true);
+      expect(reservation.isToolChangeSequenceRunning()).toBe(true);
+      expect(reservation.toJSON().handoff.sequence).toBe(TOOL_CHANGE_SEQUENCE_RUNNING);
+
+      // It starts once
+      expect(reservation.startToolChangeSequence()).toBe(false);
+    });
+
+    test('an aborted sequence keeps its reason until Stop', () => {
+      const { reservation } = setup();
+      reservation.reserve();
+      expect(reservation.abortToolChangeSequence('no sequence')).toBe(false);
+
+      reservation.beginHandoff({ runToolChange: true });
+      reservation.settleHandoff();
+      reservation.startToolChangeSequence();
+      expect(reservation.getToolChangeAbortReason()).toBe(null);
+
+      expect(reservation.abortToolChangeSequence('The tool change did not finish.')).toBe(true);
+      expect(reservation.isToolChangeSequenceRunning()).toBe(false);
+      expect(reservation.toJSON().handoff.sequence).toBe(TOOL_CHANGE_SEQUENCE_ABORTED);
+      expect(reservation.getToolChangeAbortReason()).toBe('The tool change did not finish.');
+
+      // Aborted once; the first reason stays
+      expect(reservation.abortToolChangeSequence('again')).toBe(false);
+      expect(reservation.getToolChangeAbortReason()).toBe('The tool change did not finish.');
+
+      reservation.stop();
+      expect(reservation.getToolChangeAbortReason()).toBe(null);
     });
 
     test('Stop and release end it', () => {

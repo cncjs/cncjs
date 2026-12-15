@@ -8,6 +8,7 @@ import {
 import fsp from 'fs/promises';
 import * as gcodeParser from 'gcode-parser';
 import _ from 'lodash';
+import uuid from 'uuid';
 import * as autolevel from '../../lib/autolevel';
 import SerialConnection from '../../lib/SerialConnection';
 import EventTrigger from '../../lib/EventTrigger';
@@ -50,9 +51,11 @@ import * as builtinCommand from '../utils/builtin-command';
 import {
   checkClientRequestDuringJob,
   checkFeederContinueRequest,
+  checkFeederStopRequest,
   checkJobResumeRequest,
   checkJobStartRequest,
   checkProgramChangeDuringJob,
+  getPromptId,
 } from '../utils/client-requests';
 import { isM0, isM1, isM6, replaceM6 } from '../utils/gcode';
 import JobStreamReservation, {
@@ -66,6 +69,7 @@ import JobStreamReservation, {
 } from '../utils/job-stream-reservation';
 import ManualWriteTracker from '../utils/manual-writes';
 import { isRealtimeCommand } from '../utils/realtime';
+import { findToolNumber, getToolChangeMessage, isToolNumber } from '../utils/tool-change';
 import { in2mm, mapPositionToUnits, mapValueToUnits } from '../utils/units';
 import TinyGRunner from './TinyGRunner';
 import {
@@ -192,6 +196,14 @@ class TinyGController {
       energizeMotors: 0,
       senderFinishTime: 0
     };
+
+    // The tool the program selected last (its last T word sent), or null. The prompt of the
+    // tool-change sequence names it.
+    programTool = null;
+
+    // True from a response to a line of the tool-change sequence until its footer: the footer's
+    // status decides whether the sequence goes on
+    isToolChangeResponse = false;
 
     // Message Slot
     messageSlot = null;
@@ -338,20 +350,20 @@ class TinyGController {
           if (words.find(isM0)) {
             log.debug('M0 Program Pause');
 
-            this.feeder.hold({
+            this.feeder.hold(this.toFeederPrompt({
               data: 'M0',
               msg: this.messageSlot.take() ?? originalLine,
-            });
+            }));
           }
 
           // M1 Program Pause
           if (words.find(isM1)) {
             log.debug('M1 Program Pause');
 
-            this.feeder.hold({
+            this.feeder.hold(this.toFeederPrompt({
               data: 'M1',
               msg: this.messageSlot.take() ?? originalLine,
-            });
+            }));
           }
 
           // M6 Tool Change
@@ -384,7 +396,7 @@ class TinyGController {
                 msg: this.messageSlot.take() ?? originalLine,
               });
 
-              this.command('tool:change');
+              this.command('tool:change', { tool: findToolNumber(words) });
             }
           }
 
@@ -477,6 +489,12 @@ class TinyGController {
           });
           line = strippedLine;
 
+          // The tool the program selects, for the tool-change prompt
+          const toolNumber = findToolNumber(words);
+          if (toolNumber !== null) {
+            this.programTool = toolNumber;
+          }
+
           // M0 Program Pause
           if (words.find(isM0)) {
             log.debug(`M0 Program Pause: line=${x(originalLine)}, sent=${sent}, received=${received}`);
@@ -535,7 +553,7 @@ class TinyGController {
               });
 
               // The tool-change sequence starts once the machine has stopped at the M6
-              this.jobStreamReservation.beginHandoff({ runToolChange: true });
+              this.jobStreamReservation.beginHandoff({ runToolChange: true, tool: this.programTool });
             }
           }
 
@@ -581,6 +599,7 @@ class TinyGController {
       this.workflow = new Workflow();
       this.workflow.on('start', (...args) => {
         this.emit('workflow:state', this.workflow.state);
+        this.programTool = null;
         this.blocked = false;
         this.senderStatus = SENDER_STATUS_NONE;
         this.sender.rewind();
@@ -850,6 +869,13 @@ class TinyGController {
           return;
         }
 
+        // A line of the tool-change sequence: its footer, which follows, decides whether the
+        // sequence continues
+        if (this.jobStreamReservation.isToolChangeSequenceRunning()) {
+          this.isToolChangeResponse = true;
+          return;
+        }
+
         // Feeder
         this.feeder.next();
       });
@@ -924,6 +950,13 @@ class TinyGController {
             this.feeder.unhold();
           }
         }
+
+        // The tool-change sequence goes on with each line's response (see the 'f' handler), not
+        // with queue reports, so that the line after a failing one is never sent
+        if (this.jobStreamReservation.isToolChangeSequenceRunning()) {
+          return;
+        }
+
         this.feeder.next();
       });
 
@@ -941,6 +974,10 @@ class TinyGController {
       });
 
       this.runner.on('f', (f, { isReceiveReport = true } = {}) => {
+        // The footer of a response to a line of the tool-change sequence
+        const isToolChangeResponse = this.isToolChangeResponse;
+        this.isToolChangeResponse = false;
+
         // A response that the runner emitted as a queue, status or settings report ('qr', 'sr', 'sys')
         // answers a JSON query line, e.g. {"qr":""} after a hold or cycle start, {"sr":null} or a
         // setting written at connect. Such a line is never a program line, so its response is a
@@ -986,6 +1023,11 @@ class TinyGController {
           if (this.cancelJobStart('Cancelled the program start: a line of the start hook failed.')) {
             return;
           }
+
+          // A failed line of the tool-change sequence ends it before the Feeder sends its next line
+          if (isToolChangeResponse && this.abortToolChangeSequence(`a line failed with error:${code} (${error.msg}).`)) {
+            return;
+          }
         }
 
         if (this.workflow.state === WORKFLOW_STATE_IDLE) {
@@ -993,6 +1035,12 @@ class TinyGController {
 
           // The response may have answered the start hook's last line
           this.continueJobStart();
+          return;
+        }
+
+        // The response to a line of the tool-change sequence succeeded: send its next line
+        if (isToolChangeResponse && this.jobStreamReservation.isToolChangeSequenceRunning()) {
+          this.feeder.next();
         }
       });
 
@@ -1674,7 +1722,8 @@ class TinyGController {
      * @brief Collects the job and manual-write state that the admission checks decide on.
      * @return { reservationPhase, workflowState, isProgramLoaded, isFeederIdle, unansweredManualLines,
      *   hasPartialManualLine, isFeederHeld, pauseReason, hasReachedPausePoint,
-     *   isFeedHeldBeforePausePoint, manualIntervention, isJogging } (see controllers/utils/client-requests.js)
+     *   isFeedHeldBeforePausePoint, manualIntervention, isJogging, isToolChangeRunning,
+     *   toolChangeAbortReason, feederPromptId } (see controllers/utils/client-requests.js)
      */
     getJobState() {
       return {
@@ -1691,6 +1740,9 @@ class TinyGController {
         isFeedHeldBeforePausePoint: this.isFeedHeldBeforePausePoint(),
         manualIntervention: this.jobStreamReservation.getManualIntervention(),
         isJogging: false, // jog lines queue in TinyG like any other line
+        isToolChangeRunning: this.jobStreamReservation.isToolChangeSequenceRunning(),
+        toolChangeAbortReason: this.jobStreamReservation.getToolChangeAbortReason(),
+        feederPromptId: this.feeder.state.hold ? _.get(this.feeder.state, 'holdReason.promptId', null) : null,
       };
     }
 
@@ -1761,7 +1813,8 @@ class TinyGController {
       const handoff = this.jobStreamReservation.settleHandoff();
       log.debug(`The machine has stopped at the M6: runToolChange=${handoff.runToolChange}`);
       if (handoff.runToolChange) {
-        this.command('tool:change');
+        this.jobStreamReservation.startToolChangeSequence();
+        this.command('tool:change', { tool: handoff.tool });
       } else {
         // Ignore M6: manual intervention, through the Console, widgets and macros, until Resume
         this.feeder.unlock();
@@ -1803,12 +1856,61 @@ class TinyGController {
     }
 
     /**
-     * @brief Checks whether the Feeder may continue now: during a job, only at a Feeder prompt.
+     * @brief Checks whether the Feeder may continue now: during a job, only at a Feeder prompt, and
+     *   at a prompt of the tool-change sequence only with its ID.
      * @param description - what asks to continue, for the refusal message
+     * @param promptId - the prompt ID the request carries, if any
      * @return { allowed: true }, or { allowed: false, reason } with the refusal message
      */
-    checkFeederContinue(description) {
-      return checkFeederContinueRequest(this.getJobState(), description);
+    checkFeederContinue(description, promptId = null) {
+      return checkFeederContinueRequest(this.getJobState(), description, promptId);
+    }
+
+    /**
+     * @brief Checks whether the Feeder may be stopped now: the tool-change sequence only at its
+     *   prompt, with the prompt's ID.
+     * @param description - what asks to stop, for the refusal message
+     * @param promptId - the prompt ID the request carries, if any
+     * @return { allowed: true }, or { allowed: false, reason } with the refusal message
+     */
+    checkFeederStop(description, promptId = null) {
+      return checkFeederStopRequest(this.getJobState(), description, promptId);
+    }
+
+    /**
+     * @brief Gives a Feeder prompt (M0 or M1) of the tool-change sequence a new ID. The prompt is
+     *   published with the Feeder status, and only feeder:start or feeder:stop with this ID answers
+     *   it (#1101 §6). A random ID cannot match a prompt from before a restart either.
+     * @param reason - the Feeder's hold reason
+     * @return the hold reason, with a promptId while the sequence runs
+     */
+    toFeederPrompt(reason) {
+      if (!this.jobStreamReservation.isToolChangeSequenceRunning()) {
+        return reason;
+      }
+
+      return { ...reason, promptId: uuid.v4() };
+    }
+
+    /**
+     * @brief Aborts the running tool-change sequence: its unsent lines and its prompt are discarded,
+     *   and the job stays paused and refuses Resume past the unfinished tool change (#1101 §6).
+     * @param reason - what went wrong, for the Console and refusal messages (e.g. 'a line failed with error:...')
+     * @return true if a running sequence was aborted
+     */
+    abortToolChangeSequence(reason) {
+      const abortReason = `The tool change did not finish: ${reason}`;
+      if (!this.jobStreamReservation.abortToolChangeSequence(abortReason)) {
+        return false;
+      }
+
+      this.feeder.reset();
+
+      const message = `${abortReason} The rest of the tool change was not sent. The program stays paused; stop the program.`;
+      log.warn(message);
+      this.emit('serialport:read', message);
+
+      return true;
     }
 
     /**
@@ -2004,7 +2106,8 @@ class TinyGController {
           }
 
           // During a job, feeder:start continues a Feeder prompt, never the program
-          const feederContinue = this.checkFeederContinue('command "feeder:start"');
+          const [options] = args;
+          const feederContinue = this.checkFeederContinue('command "feeder:start"', getPromptId(options));
           if (!feederContinue.allowed) {
             log.warn(feederContinue.reason);
             return;
@@ -2015,7 +2118,15 @@ class TinyGController {
           this.feeder.next();
         },
         'feeder:stop': () => {
+          const [options] = args;
+          const feederStop = this.checkFeederStop('command "feeder:stop"', getPromptId(options));
+          if (!feederStop.allowed) {
+            log.warn(feederStop.reason);
+            return;
+          }
+
           this.cancelJobStart('Cancelled the program start: the start hook was stopped.');
+          this.abortToolChangeSequence('it was stopped at its prompt.');
           this.feeder.reset();
         },
         'feedhold': () => {
@@ -2257,6 +2368,10 @@ class TinyGController {
           });
         },
         'tool:change': () => {
+          // The tool the M6 changes to, from the program; otherwise the controller's current tool
+          const [options] = args;
+          const { tool: programTool } = { ...options };
+          const tool = isToolNumber(programTool) ? programTool : this.runner.getTool();
           const modal = this.runner.getModalGroup();
           const units = {
             'G20': IMPERIAL_UNITS,
@@ -2323,7 +2438,7 @@ class TinyGController {
           lines.push('%wait');
 
           // Prompt the user to change the tool
-          lines.push('%msg Tool Change T[tool]');
+          lines.push(`%msg ${getToolChangeMessage(tool)}`);
           lines.push('M0');
 
           // Move to the tool probe position

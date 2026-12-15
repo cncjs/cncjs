@@ -32,6 +32,14 @@ export const M6_HANDOFF_CONFIRMING = 'confirming';
 // The machine has stopped at the M6
 export const M6_HANDOFF_SETTLED = 'settled';
 
+// The built-in tool-change sequence (WCS, TLO or custom probing) at an M6 pause (#1101 §6). It runs
+// through the Feeder once the handoff has settled, and only its own prompts may continue or stop it.
+// Running: the sequence owns the Feeder
+export const TOOL_CHANGE_SEQUENCE_RUNNING = 'running';
+// A line of the sequence failed, or the operator stopped the sequence at its prompt. The rest of the
+// sequence was discarded, and the job cannot resume past the unfinished tool change.
+export const TOOL_CHANGE_SEQUENCE_ABORTED = 'aborted';
+
 // Manual intervention at an M6 pause with the Ignore M6 policy (#1101 §6)
 // Client commands are accepted, one request at a time, until Resume
 export const MANUAL_INTERVENTION_OPEN = 'open';
@@ -43,7 +51,11 @@ class JobStreamReservation {
     phase: JOB_STREAM_FREE,
     unansweredProgramLines: 0,
     stopHookCommands: [],
-    handoff: null, // { phase, runToolChange } at an M6 pause, otherwise null
+    // At an M6 pause: { phase, runToolChange, tool, sequence, abortReason }, otherwise null.
+    // tool: the tool number the M6 changes to, or null if the program has not selected one.
+    // sequence: null until the tool-change sequence starts, then TOOL_CHANGE_SEQUENCE_RUNNING or
+    // TOOL_CHANGE_SEQUENCE_ABORTED (abortReason says why).
+    handoff: null,
   };
 
   /**
@@ -145,15 +157,23 @@ class JobStreamReservation {
   /**
    * @brief Starts the M6 handoff of an active job paused at a tool change.
    * @param runToolChange - true if the built-in tool-change sequence runs once the handoff settles
+   * @param tool - the tool number the M6 changes to, taken from the program (the M6 block's T word,
+   *   or the last one before it), or null if the program has not selected one
    */
-  beginHandoff({ runToolChange = false } = {}) {
+  beginHandoff({ runToolChange = false, tool = null } = {}) {
     if (this.state.phase !== JOB_STREAM_ACTIVE) {
       return;
     }
 
     this.state = {
       ...this.state,
-      handoff: { phase: M6_HANDOFF_PENDING, runToolChange },
+      handoff: {
+        phase: M6_HANDOFF_PENDING,
+        runToolChange,
+        tool,
+        sequence: null,
+        abortReason: null,
+      },
     };
   }
 
@@ -183,7 +203,7 @@ class JobStreamReservation {
 
   /**
    * @brief Settles the M6 handoff: the earlier program lines are answered and the machine stopped.
-   * @return { runToolChange } of the handoff, or null if no handoff was waiting
+   * @return { runToolChange, tool } of the handoff, or null if no handoff was waiting
    */
   settleHandoff() {
     const { handoff } = this.state;
@@ -197,7 +217,71 @@ class JobStreamReservation {
       handoff: { ...handoff, phase: M6_HANDOFF_SETTLED },
     };
 
-    return { runToolChange: handoff.runToolChange };
+    return { runToolChange: handoff.runToolChange, tool: handoff.tool };
+  }
+
+  /**
+   * @brief Notes that the built-in tool-change sequence starts: the handoff has settled at an M6
+   *   whose policy runs the sequence.
+   * @return true if the sequence started
+   */
+  startToolChangeSequence() {
+    const { handoff } = this.state;
+
+    if (!handoff || !handoff.runToolChange || (handoff.phase !== M6_HANDOFF_SETTLED) || (handoff.sequence !== null)) {
+      return false;
+    }
+
+    this.state = {
+      ...this.state,
+      handoff: { ...handoff, sequence: TOOL_CHANGE_SEQUENCE_RUNNING },
+    };
+
+    return true;
+  }
+
+  /**
+   * @brief Tells whether the built-in tool-change sequence owns the Feeder.
+   * @return true while the sequence runs
+   */
+  isToolChangeSequenceRunning() {
+    const { handoff } = this.state;
+
+    return !!handoff && (handoff.sequence === TOOL_CHANGE_SEQUENCE_RUNNING);
+  }
+
+  /**
+   * @brief Aborts the running tool-change sequence: a line failed, or the operator stopped it at its
+   *   prompt. The job stays paused and cannot resume past the unfinished tool change; Stop and a reset
+   *   end the pause.
+   * @param reason - why the tool change did not finish, for refusal messages
+   * @return true if a running sequence was aborted
+   */
+  abortToolChangeSequence(reason) {
+    if (!this.isToolChangeSequenceRunning()) {
+      return false;
+    }
+
+    this.state = {
+      ...this.state,
+      handoff: { ...this.state.handoff, sequence: TOOL_CHANGE_SEQUENCE_ABORTED, abortReason: reason },
+    };
+
+    return true;
+  }
+
+  /**
+   * @brief Tells why the tool change at the M6 pause did not finish.
+   * @return the reason given to abortToolChangeSequence(), or null if no sequence was aborted
+   */
+  getToolChangeAbortReason() {
+    const { handoff } = this.state;
+
+    if (!handoff || (handoff.sequence !== TOOL_CHANGE_SEQUENCE_ABORTED)) {
+      return null;
+    }
+
+    return handoff.abortReason;
   }
 
   /**
