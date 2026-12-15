@@ -7,8 +7,9 @@
 //   `$J` only with `-r` or, once the continuous jog ends, with `-c`; `$I` and `$S` get no reply,
 //   any other `$` command an error.
 // - Lowercase lines are console commands (suspend, resume, version, ...): Smoothie answers them
-//   with no reply. An unknown console command is answered with an error, which this rule does not
-//   expect; it is then taken for the reply of a manual line still waiting, if any.
+//   with no reply. An unknown console command gets `error:Unsupported command - <word>` from
+//   SimpleShell; the controller recognizes that text and credits it to no line
+//   (isUnknownConsoleCommandError()). GcodeDispatch never writes it.
 
 /**
  * @brief Tells whether Smoothie answers a line with a reply.
@@ -51,3 +52,11 @@ export const producesReply = (line, { isHalted = false } = {}) => {
 };
 
 export default producesReply;
+
+/**
+ * @brief Tells whether a reply is SimpleShell's answer to an unknown console command, which no
+ *   line waits for (console commands get no reply otherwise).
+ * @param raw - the reply line
+ * @return true for `error:Unsupported command - <word>`
+ */
+export const isUnknownConsoleCommandError = (raw) => /^error:Unsupported command - /.test(String(raw));

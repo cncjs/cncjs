@@ -218,6 +218,49 @@ describe('Grbl: manual intervention at an Ignore-M6 pause', () => {
     expect(written(writes).slice(writesBefore.length)).toEqual(['~', 'G0 X2\n', 'G4 P0.5\n']);
     expect(controller.workflow.state).toBe('running');
   });
+
+  test('a raw write without a line ending is refused before anything is written; the whole line is accepted', () => {
+    const { controller, writes } = setup(GrblController);
+    stopAtM6(controller);
+    const writesBefore = written(writes);
+
+    const partial = controller.checkClientRequest({ type: 'write', data: 'G0 X' });
+    expect(partial.reason).toMatch(/at the tool change \(M6\) a write must end with a line ending/);
+    expect(written(writes)).toEqual(writesBefore);
+    expect(controller.getJobState().hasPartialManualLine).toBe(false);
+
+    // writeln adds the line ending; a write may end with LF, CR or CRLF
+    expect(controller.checkClientRequest({ type: 'writeln', data: 'G0 X1' })).toEqual({ allowed: true });
+    expect(controller.checkClientRequest({ type: 'write', data: 'G0 X1\r' })).toEqual({ allowed: true });
+    const admission = controller.checkClientRequest({ type: 'write', data: 'G0 X1\n' });
+    expect(admission).toEqual({ allowed: true });
+    controller.write('G0 X1\n');
+    controller.runner.parse('ok');
+    expect(clientCommand(controller, 'gcode:resume')).toEqual({ allowed: true });
+  });
+
+  test('a reset while manual intervention is open ends it; the next job gets its own replies', () => {
+    const { controller, writes } = setup(GrblController);
+    stopAtM6(controller);
+    expect(clientWriteln(controller, 'G0 Z10')).toEqual({ allowed: true });
+
+    expect(clientCommand(controller, 'reset')).toEqual({ allowed: true });
+    expect(written(writes)).toContain('\x18');
+    expect(controller.jobStreamReservation.getManualIntervention()).toBe(null);
+    expect(controller.feeder.isLocked()).toBe(true);
+    expect(clientWriteln(controller, 'G0 Z20').allowed).toBe(false);
+
+    // Grbl's startup message confirms the reset: the unanswered manual line is gone with it
+    controller.runner.parse('Grbl 1.1h [\'$\' for help]');
+    expect(controller.jobStreamReservation.getPhase()).toBe('free');
+    expect(controller.manualWrites.getUnansweredLineCount()).toBe(0);
+
+    // A new job: its first reply is the program's
+    controller.command('gcode:start');
+    expect(controller.jobStreamReservation.getPhase()).toBe('active');
+    controller.runner.parse('ok');
+    expect(controller.sender.state.received).toBe(1);
+  });
 });
 
 describe('Marlin: manual intervention at an Ignore-M6 pause', () => {

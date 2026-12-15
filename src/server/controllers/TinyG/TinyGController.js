@@ -1985,18 +1985,19 @@ class TinyGController {
             log.warn(jobStart.reason);
             return;
           }
-          // The start hook's G-code runs as a sequence before the program, and the program starts
-          // once its lines are answered (continueJobStart). System hooks run now.
+          // Reserved before any hook runs. The start hook's G-code runs as a sequence before the
+          // program, which starts once its lines are answered (continueJobStart); system hooks run now.
+          this.jobStreamReservation.reserve({ withStartHook: true });
           const startHookCommands = this.triggerEventAndCollectGcode('gcode:start');
           if (startHookCommands.length > 0) {
-            this.jobStreamReservation.reserve({ withStartHook: true });
             this.feeder.unlock(); // the Feeder runs the start hook for the job
             this.command('gcode', startHookCommands);
             this.continueJobStart();
             return;
           }
 
-          this.jobStreamReservation.reserve();
+          // No start hook G-code: the program starts now
+          this.jobStreamReservation.activate();
           this.startProgram();
         },
         'stop': () => {

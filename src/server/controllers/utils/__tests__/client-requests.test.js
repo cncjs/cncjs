@@ -357,3 +357,20 @@ describe('manual intervention at an Ignore-M6 pause', () => {
     expect(check({ type: 'writeln', data: 'G0 X10' }, atM0).allowed).toBe(false);
   });
 });
+
+describe('a raw write at the tool change (M6)', () => {
+  const atM6 = {
+    ...paused,
+    pauseReason: 'M6',
+    hasReachedPausePoint: true,
+    manualIntervention: MANUAL_INTERVENTION_OPEN,
+  };
+  const check = (request) => checkClientRequestDuringJob(request, rules(atM6));
+
+  test('must end with a line ending, so that no partial line blocks the requests after it', () => {
+    expect(check({ type: 'write', data: 'G0 X' }).reason).toMatch(/a write must end with a line ending/);
+    expect(check({ type: 'write', data: 'G0 X1\n' })).toEqual({ allowed: true });
+    expect(check({ type: 'write', data: 'G0 X1\r\n' })).toEqual({ allowed: true });
+    expect(check({ type: 'writeln', data: 'G0 X1' })).toEqual({ allowed: true });
+  });
+});

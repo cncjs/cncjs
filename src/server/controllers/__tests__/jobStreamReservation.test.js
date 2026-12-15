@@ -1,5 +1,6 @@
 /* eslint-env jest */
 import config from '../../services/configstore';
+import taskRunner from '../../services/taskrunner';
 import GrblController from '../Grbl/GrblController';
 import MarlinController from '../Marlin/MarlinController';
 import SmoothieController from '../Smoothie/SmoothieController';
@@ -56,6 +57,7 @@ const setup = (ControllerClass, { events = [] } = {}) => {
 
 const written = (writes) => writes.map(({ data }) => data);
 const phaseOf = (controller) => controller.jobStreamReservation.getPhase();
+const hook = (event, commands) => ({ event, trigger: 'gcode', enabled: true, commands });
 const senderCounters = (controller) => {
   const { sent, received, total } = controller.sender.state;
   return { sent, received, total, queue: [...controller.sender.sp.queue], dataLength: controller.sender.sp.dataLength };
@@ -269,6 +271,41 @@ describe('Grbl: a Start that is not allowed has no side effects', () => {
   });
 });
 
+describe('Grbl: system hooks of the start event', () => {
+  const systemHook = (commands) => ({ event: 'gcode:start', trigger: 'system', enabled: true, commands });
+
+  // A system hook only spawns a process, which can reach cncjs later at the earliest. Still, the
+  // stream is reserved before any hook runs, and whatever the hook would ask for then is refused.
+  test.each([
+    { name: 'a system hook alone', events: [systemHook('echo start')], phaseAfterStart: JOB_STREAM_ACTIVE },
+    { name: 'a system hook and a G-code hook', events: [systemHook('echo start'), hook('gcode:start', 'G21')], phaseAfterStart: JOB_STREAM_STARTING },
+  ])('$name: the stream is reserved before the hook runs', ({ events, phaseAfterStart }) => {
+    const { controller, writes } = setup(GrblController, { events });
+    controller.command('gcode:load', 'a.gcode', 'G0 X1\nG0 X2');
+    const seen = [];
+    jest.spyOn(taskRunner, 'run').mockImplementation(() => {
+      seen.push({
+        phase: phaseOf(controller),
+        start: clientCommand(controller, 'gcode:start'),
+        load: clientCommand(controller, 'gcode:load', 'b.gcode', 'G0 Y1'),
+        line: controller.checkClientRequest({ type: 'writeln', data: 'M3 S1000' }),
+      });
+      return 'task';
+    });
+
+    clientCommand(controller, 'gcode:start');
+
+    expect(seen).toHaveLength(1);
+    expect(seen[0].phase).toBe(JOB_STREAM_STARTING);
+    expect(seen[0].start.allowed).toBe(false);
+    expect(seen[0].load.allowed).toBe(false);
+    expect(seen[0].line.allowed).toBe(false);
+    expect(phaseOf(controller)).toBe(phaseAfterStart);
+    expect(controller.sender.state.name).toBe('a.gcode');
+    expect(written(writes)).not.toContain('M3 S1000\n');
+  });
+});
+
 describe('Grbl: Hold, Stop, reset, and Grbl stays in alarm', () => {
   test('the old job no longer blocks unlock and homing; Feeder lines stay blocked while Grbl is in alarm', () => {
     const { controller, writes } = setup(GrblController);
@@ -431,8 +468,6 @@ describe('TinyG job stream reservation', () => {
     expect(phaseOf(controller)).toBe(JOB_STREAM_FREE);
   });
 });
-
-const hook = (event, commands) => ({ event, trigger: 'gcode', enabled: true, commands });
 
 describe('Grbl start and stop hooks', () => {
   const PROGRAM = 'G0 X1\nG0 X2';

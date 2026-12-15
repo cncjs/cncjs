@@ -69,7 +69,7 @@ import { isRealtimeCommand } from '../utils/realtime';
 import StatusQueries from '../utils/status-queries';
 import { findToolNumber, getToolChangeMessage, isToolNumber } from '../utils/tool-change';
 import { in2mm, mapPositionToUnits, mapValueToUnits } from '../utils/units';
-import { producesReply as producesSmoothieReply } from './replies';
+import { isUnknownConsoleCommandError, producesReply as producesSmoothieReply } from './replies';
 import SmoothieRunner from './SmoothieRunner';
 import {
   SMOOTHIE,
@@ -698,6 +698,14 @@ class SmoothieController {
       });
 
       this.runner.on('error', (res) => {
+        // SimpleShell's answer to an unknown console command (a lowercase line). Console commands
+        // get no reply otherwise, so no line waits for this one (see replies.js): it is shown and
+        // credited to no line, neither a program line nor a manual line still waiting.
+        if (isUnknownConsoleCommandError(res.raw)) {
+          this.emit('serialport:read', res.raw);
+          return;
+        }
+
         // A program line answers before any manual line written later: while the job runs, and
         // while it is paused with program lines still unanswered (an error can arrive after Pause)
         const isRunning = (this.workflow.state === WORKFLOW_STATE_RUNNING);
@@ -1887,18 +1895,19 @@ class SmoothieController {
             log.warn(jobStart.reason);
             return;
           }
-          // The start hook's G-code runs as a sequence before the program, and the program starts
-          // once its lines are answered (continueJobStart). System hooks run now.
+          // Reserved before any hook runs. The start hook's G-code runs as a sequence before the
+          // program, which starts once its lines are answered (continueJobStart); system hooks run now.
+          this.jobStreamReservation.reserve({ withStartHook: true });
           const startHookCommands = this.triggerEventAndCollectGcode('gcode:start');
           if (startHookCommands.length > 0) {
-            this.jobStreamReservation.reserve({ withStartHook: true });
             this.feeder.unlock(); // the Feeder runs the start hook for the job
             this.command('gcode', startHookCommands);
             this.continueJobStart();
             return;
           }
 
-          this.jobStreamReservation.reserve();
+          // No start hook G-code: the program starts now
+          this.jobStreamReservation.activate();
           this.startProgram();
         },
         'stop': () => {

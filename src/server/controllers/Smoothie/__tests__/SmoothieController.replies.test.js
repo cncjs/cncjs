@@ -100,6 +100,35 @@ describe('SmoothieController reply accounting', () => {
     expect(controller.manualWrites.getUnansweredLineCount()).toBe(0);
   });
 
+  test('the error for an unknown console command is credited to no line', () => {
+    const { controller, reads } = setup();
+    controller.write('G4 P1\n');
+    controller.write('foo\n');
+    expect(controller.manualWrites.getUnansweredLineCount()).toBe(1);
+
+    // SimpleShell: error:Unsupported command - <word>
+    controller.runner.parse('error:Unsupported command - foo');
+    expect(reads).toContain('error:Unsupported command - foo');
+    expect(controller.manualWrites.getUnansweredLineCount()).toBe(1);
+
+    // The G4's own ok
+    controller.runner.parse('ok');
+    expect(controller.manualWrites.getUnansweredLineCount()).toBe(0);
+  });
+
+  test('the error for an unknown console command neither advances nor pauses a running program', () => {
+    const { controller } = setup();
+    controller.command('gcode:load', 'a.gcode', LONG_PROGRAM);
+    controller.command('gcode:start');
+    const { sent, received } = controller.sender.state;
+
+    controller.runner.parse('error:Unsupported command - foo');
+
+    expect(controller.sender.state.sent).toBe(sent);
+    expect(controller.sender.state.received).toBe(received);
+    expect(controller.workflow.state).toBe('running');
+  });
+
   test('$G, $#, $H and $J with -r or -c get a reply; $X only while Smoothie is halted', () => {
     const { controller } = setup();
 

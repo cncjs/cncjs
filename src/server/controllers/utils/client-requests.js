@@ -98,6 +98,8 @@ const JOG_IN_PROGRESS = 'a jog is in progress. Only further jog commands are acc
 const PARTIAL_MANUAL_LINE = 'an earlier write ended without a line ending, so the controller is still waiting for the rest of that line. Send the line ending first.';
 const UNANSWERED_MANUAL_LINES = 'earlier commands are still waiting for the controller\'s reply. Try again once they are answered.';
 
+const UNTERMINATED_WRITE_AT_M6 = 'at the tool change (M6) a write must end with a line ending. Without it the controller would wait for the rest of the line, and no other command could be sent until it arrived. Send the whole line.';
+
 const NO_FEEDER_PROMPT = 'no feeder prompt is waiting. Resume continues the program.';
 
 const allow = () => ({ allowed: true });
@@ -477,6 +479,11 @@ export const checkClientRequestDuringJob = (request, rules) => {
     ? realtimeCommandsDuringJob.filter((command) => command !== CYCLE_START_CHARACTER)
     : realtimeCommandsDuringJob;
   if (!isRealtimeCommand(data, realtimeCommands) && isManualInterventionOpen) {
+    // A raw write must complete its line: a partial line would block every request after it,
+    // including the line ending that completes it (one request at a time)
+    if ((type === CLIENT_REQUEST_WRITE) && !/[\r\n]$/.test(String(data ?? ''))) {
+      return refuse(description, UNTERMINATED_WRITE_AT_M6);
+    }
     return checkManualInterventionRequest(jobState, description, toLines(data));
   }
   if (!isRealtimeCommand(data, realtimeCommands)) {
