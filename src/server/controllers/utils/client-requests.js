@@ -102,6 +102,8 @@ const UNTERMINATED_WRITE_AT_M6 = 'at the tool change (M6) a write must end with 
 
 const NO_FEEDER_PROMPT = 'no feeder prompt is waiting. Resume continues the program.';
 
+const unfinishedToolChange = (abortReason) => `${abortReason} The program cannot resume past the unfinished tool change. Stop the program.`;
+
 const allow = () => ({ allowed: true });
 
 const refuse = (description, why) => ({
@@ -246,7 +248,7 @@ export const checkJobResumeRequest = (jobState, description) => {
 
   // The machine is somewhere in the tool-change sequence, with the old tool or no offset set
   if (toolChangeAbortReason) {
-    return refuse(description, `${toolChangeAbortReason} The program cannot resume past the unfinished tool change. Stop the program.`);
+    return refuse(description, unfinishedToolChange(toolChangeAbortReason));
   }
 
   if (!isFeederIdle) {
@@ -320,7 +322,7 @@ const checkToolChangePromptAnswer = (jobState, description, promptId) => {
  * @return { allowed: true }, or { allowed: false, reason } with the refusal message
  */
 export const checkFeederContinueRequest = (jobState, description, promptId = null) => {
-  const { reservationPhase, isFeederHeld, isToolChangeRunning } = jobState;
+  const { reservationPhase, isFeederHeld, isToolChangeRunning, toolChangeAbortReason } = jobState;
 
   if (reservationPhase !== JOB_STREAM_ACTIVE) {
     return allow();
@@ -328,6 +330,11 @@ export const checkFeederContinueRequest = (jobState, description, promptId = nul
 
   if (isToolChangeRunning) {
     return checkToolChangePromptAnswer(jobState, description, promptId);
+  }
+
+  // The sequence and its prompt are gone; "Resume continues the program" would not hold either
+  if (toolChangeAbortReason) {
+    return refuse(description, unfinishedToolChange(toolChangeAbortReason));
   }
 
   if (!isFeederHeld) {

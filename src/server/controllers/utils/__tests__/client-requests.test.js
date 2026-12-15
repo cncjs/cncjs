@@ -280,6 +280,16 @@ describe('prompts of the built-in tool-change sequence', () => {
       toolChangeAbortReason: 'The tool change did not finish: a line failed with error:9.',
     }).reason).toBe('Refused command "gcode:resume": The tool change did not finish: a line failed with error:9. The program cannot resume past the unfinished tool change. Stop the program.');
   });
+
+  test('Continue after the sequence was aborted gives the same reason as Resume', () => {
+    const aborted = {
+      ...inSequence,
+      isToolChangeRunning: false,
+      toolChangeAbortReason: 'The tool change did not finish: a line failed with error:9.',
+    };
+    expect(checkFeederContinueRequest(aborted, 'command "feeder:start"', 'any-id').reason)
+      .toBe('Refused command "feeder:start": The tool change did not finish: a line failed with error:9. The program cannot resume past the unfinished tool change. Stop the program.');
+  });
 });
 
 describe('resume paths in checkClientRequestDuringJob', () => {
