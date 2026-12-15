@@ -71,6 +71,7 @@ import { in2mm, mapPositionToUnits, mapValueToUnits } from '../utils/units';
 import GrblRunner from './GrblRunner';
 import {
   GRBL,
+  GRBL_ACTIVE_STATE_ALARM,
   GRBL_ACTIVE_STATE_DOOR,
   GRBL_ACTIVE_STATE_IDLE,
   GRBL_ACTIVE_STATE_RUN,
@@ -1520,9 +1521,12 @@ class GrblController {
 
     /**
      * @brief Moves a stopped job's reservation on from a status report. Hold or Door keeps the job's
-     *   moves in Grbl, so only a reset can discard them; Idle with every program line and manual line
-     *   (e.g. of a cancelled start hook) answered means the job has settled. Grbl writes replies and status reports in order, so a report read after
-     *   the last reply describes the machine after that reply.
+     *   moves in Grbl, so only a reset can discard them; Idle or Alarm with every program line and
+     *   manual line (e.g. of a cancelled start hook) answered means the job has settled. In Alarm,
+     *   Grbl has discarded its moves (mc_reset(), or the probe cycle's plan_reset() after a failed
+     *   probe) and answers any line still in its buffer with error:9; waiting for Idle would wait
+     *   for $X, which the stopped job refuses. Grbl writes replies and status reports in order, so a
+     *   report read after the last reply describes the machine after that reply.
      * @param activeState - the active state from the status report
      */
     settleStoppedJob(activeState) {
@@ -1537,7 +1541,8 @@ class GrblController {
 
       const isEveryLineAnswered = !this.jobStreamReservation.hasUnansweredProgramLines() &&
         (this.manualWrites.getUnansweredLineCount() === 0);
-      if (isEveryLineAnswered && (activeState === GRBL_ACTIVE_STATE_IDLE)) {
+      const isStopped = (activeState === GRBL_ACTIVE_STATE_IDLE) || (activeState === GRBL_ACTIVE_STATE_ALARM);
+      if (isEveryLineAnswered && isStopped) {
         this.releaseJobStream();
       }
     }

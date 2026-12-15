@@ -252,6 +252,13 @@ describe('Grbl built-in tool-change sequence', () => {
 
     expect(written(writes)).not.toContain(OFFSET_LINE);
     expect(resumeCheck(controller).reason).toMatch(/Grbl raised ALARM:5/);
+
+    // Stop: Grbl stays in Alarm until $X. Its moves are gone, so the stopped job releases the
+    // stream on the next report, and unlock is accepted (found on the dev board)
+    controller.command('gcode:stop');
+    controller.runner.parse('<Alarm|MPos:0.000,0.000,0.000|FS:0,0>');
+    expect(controller.jobStreamReservation.getPhase()).toBe(JOB_STREAM_FREE);
+    expect(clientCommand(controller, 'unlock')).toEqual({ allowed: true });
   });
 
   test('a finished sequence lets the job resume', () => {
