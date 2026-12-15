@@ -5,7 +5,7 @@ import path from 'path';
 import logger from '../../../lib/logger';
 import config from '../../../services/configstore';
 import monitor from '../../../services/monitor';
-import MarlinController from '../MarlinController';
+import MarlinController, { isChainedG53Line } from '../MarlinController';
 import {
   TOOL_CHANGE_POLICY_IGNORE_M6_COMMANDS,
   TOOL_CHANGE_POLICY_SEND_M6_COMMANDS,
@@ -375,6 +375,60 @@ describe('MarlinController', () => {
       expect(err).toBeNull();
       expect(json.total).toBe(1);
       expect(writes).toEqual([]);
+    });
+  });
+
+  // Marlin answers "G53 G0 ..." twice: the chained command's ok, then the G53 line's (G53() in
+  // G53-G59.cpp). Found on the simulator: the built-in tool-change sequence writes such lines.
+  describe('G53-prefixed lines', () => {
+    const ok = () => controller.runner.emit('ok', { raw: 'ok' });
+
+    test('isChainedG53Line recognizes a command chained after G53', () => {
+      expect(isChainedG53Line('G53 G0 Z0.000')).toBe(true);
+      expect(isChainedG53Line('G53G1 X5')).toBe(true);
+      expect(isChainedG53Line('g053 g0 x1')).toBe(true);
+      expect(isChainedG53Line('G53')).toBe(false);
+      expect(isChainedG53Line('G0 Z0')).toBe(false);
+      expect(isChainedG53Line('G54 G0 X1')).toBe(false);
+    });
+
+    test('a Feeder line gets its reply with the second ok, so the next line waits for it', () => {
+      setup();
+      controller.command('gcode', 'G53 G0 Z0\nG0 X1');
+      expect(writes.map(write => write.data)).toEqual(['G53 G0 Z0\n']);
+      controller.noteWrittenLine(WRITE_SOURCE_FEEDER, 'G53 G0 Z0');
+
+      ok();
+      expect(writes.map(write => write.data)).toEqual(['G53 G0 Z0\n']);
+      expect(controller.manualWrites.getUnansweredLineCount()).toBe(1);
+
+      ok();
+      expect(writes.map(write => write.data)).toEqual(['G53 G0 Z0\n', 'G0 X1\n']);
+    });
+
+    test('a program line counts once', () => {
+      setup();
+      controller.command('gcode:load', 'test', 'G53 G0 Z5\nG0 X1');
+      controller.command('gcode:start');
+      controller.noteWrittenLine(WRITE_SOURCE_SENDER, 'G53 G0 Z5');
+
+      ok();
+      expect(controller.sender.state.received).toBe(0);
+      expect(writes.map(write => write.data)).toEqual(['G53 G0 Z5\n']);
+
+      ok();
+      expect(controller.sender.state.received).toBe(1);
+      expect(writes.map(write => write.data)).toEqual(['G53 G0 Z5\n', 'G0 X1\n']);
+    });
+
+    test('without CNC_COORDINATE_SYSTEMS, G53 is unknown and the line gets one ok', () => {
+      setup();
+      controller.command('gcode', 'G53 G0 Z0\nG0 X1');
+      controller.noteWrittenLine(WRITE_SOURCE_FEEDER, 'G53 G0 Z0');
+
+      controller.runner.parse('echo:Unknown command: "G53 G0 Z0"');
+      ok();
+      expect(writes.map(write => write.data)).toEqual(['G53 G0 Z0\n', 'G0 X1\n']);
     });
   });
 

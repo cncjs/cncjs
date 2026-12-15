@@ -84,6 +84,16 @@ const log = logger('controller:Marlin');
 const MOTION_BARRIER = 'M400';
 const noop = _.noop;
 
+// Marlin answers a line that chains a command after G53 ("G53 G0 Z0") with two oks: G53() in
+// gcode/geometry/G53-G59.cpp runs the chained command through process_parsed_command(), which sends
+// its own ok, and the G53 line then gets the usual one (Marlin bugfix-2.1.x, CNC_COORDINATE_SYSTEMS).
+// The built-in tool-change sequence writes such lines, and so do CAM programs.
+// The controller credits each ok to the last line written. Counting both oks would credit every
+// later ok one line early: Feeder or Sender lines go out while Marlin is still busy, and Continue
+// or Resume is admitted while it still waits in an M0 or a dwell. The first ok is the one skipped,
+// because it is the chained command's; the second, sent after G53() returns, is the line's reply.
+export const isChainedG53Line = (line) => /^G0*53\s*[GMT]\d/i.test(line);
+
 class MarlinController {
     type = MARLIN;
 
@@ -145,7 +155,11 @@ class MarlinController {
       // * WRITE_SOURCE_SENDER
       writeSource: null,
 
-      writeLine: ''
+      writeLine: '',
+
+      // Replies still to skip for the last line: Marlin answers a G53-prefixed line twice (see
+      // isChainedG53Line()), and only the second ok is the line's reply
+      extraOks: 0
     };
 
     // The tool the program selected last (its last T word sent), or null. The prompt of the
@@ -328,8 +342,7 @@ class MarlinController {
           const line = data.trim();
 
           // Update write history
-          this.history.writeSource = source;
-          this.history.writeLine = line;
+          this.noteWrittenLine(source, line);
 
           if (!line) {
             return data;
@@ -836,6 +849,7 @@ class MarlinController {
 
         // Marlin restarted: it answers nothing written before
         this.manualWrites.reset();
+        this.history.extraOks = 0;
 
         // The restart also discarded the job's lines and moves: a running job cannot continue, and a
         // stopped one has nothing left to settle
@@ -863,6 +877,12 @@ class MarlinController {
 
       this.runner.on('echo', (res) => {
         this.emit('serialport:read', res.raw);
+
+        // Without CNC_COORDINATE_SYSTEMS, G53 is unknown: Marlin skips the chained command and
+        // answers the line once
+        if (/^echo:\s*Unknown command:\s*"?G0*53\b/i.test(res.raw)) {
+          this.history.extraOks = 0;
+        }
 
         // Host keepalive (HOST_KEEPALIVE_FEATURE, on by default), every 2 seconds while Marlin
         // waits for the user, e.g. in M0 (wait_for_user_response() in MarlinCore.cpp)
@@ -971,6 +991,12 @@ class MarlinController {
 
       this.runner.on('ok', (res) => {
         log.silly(`controller.on('ok'): source=${this.history.writeSource}, line=${JSON.stringify(this.history.writeLine)}, res=${JSON.stringify(res)}`);
+
+        // The first of the two oks Marlin sends for a G53-prefixed line answers nothing
+        if (this.history.extraOks > 0) {
+          this.history.extraOks -= 1;
+          return;
+        }
 
         // The line this ok answers; the history is cleared further down
         const { writeSource, writeLine } = this.history;
@@ -1860,6 +1886,18 @@ class MarlinController {
       }
 
       return { ...reason, promptId: uuid.v4() };
+    }
+
+    /**
+     * @brief Records the line just written, for crediting Marlin's next ok (send-response keeps one
+     *   line in flight).
+     * @param source - the write source (WRITE_SOURCE_*)
+     * @param line - the line, trimmed
+     */
+    noteWrittenLine(source, line) {
+      this.history.writeSource = source;
+      this.history.writeLine = line;
+      this.history.extraOks = isChainedG53Line(line) ? 1 : 0;
     }
 
     /**
