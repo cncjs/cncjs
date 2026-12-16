@@ -50,6 +50,12 @@ const check = (request, state) => checkClientRequestDuringJob(request, rules(sta
 describe('describeClientRequest', () => {
   test('names a command and quotes written data', () => {
     expect(describeClientRequest({ type: 'command', cmd: 'homing' })).toBe('command "homing"');
+    expect(describeClientRequest({ type: 'command', cmd: 'gcode', args: ['M3 S1000'] })).toBe('command "gcode" ("M3 S1000")');
+    expect(describeClientRequest({ type: 'command', cmd: 'gcode', args: [['G91', 'G0 X1', 'G90']] }))
+      .toBe('command "gcode" ("G91", "G0 X1", "G90")');
+    expect(describeClientRequest({ type: 'command', cmd: 'gcode', args: ['G91\nG38.2 Z-10 F20\nG90\nG10 L20 P1 Z0\nG0 Z5'] }))
+      .toBe('command "gcode" ("G91", "G38.2 Z-10 F20", "G90", and 2 more)');
+    expect(describeClientRequest({ type: 'command', cmd: 'gcode', args: [] })).toBe('command "gcode"');
     expect(describeClientRequest({ type: 'writeln', data: 'G0 X1' })).toBe('writeln "G0 X1"');
     expect(describeClientRequest({ type: 'write', data: 'M5\n' })).toBe('write "M5\\n"');
   });
@@ -123,7 +129,7 @@ describe('checkClientRequestDuringJob', () => {
     const result = check({ type: 'command', cmd: 'gcode', args: ['M5'] }, running);
 
     expect(result.allowed).toBe(false);
-    expect(result.reason).toBe('Refused command "gcode": a program is running and the command would run inside it. Pause or stop the program first.');
+    expect(result.reason).toBe('Refused command "gcode" ("M5"): a program is running and the command would run inside it. Pause or stop the program first.');
   });
 
   test('gives the pause as the reason while the program is paused', () => {

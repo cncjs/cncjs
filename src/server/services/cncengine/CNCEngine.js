@@ -33,20 +33,31 @@ import {
 const log = logger('service:cncengine');
 
 /**
- * @brief Refuses a client request: logs it, tells only the requesting client and acknowledges it once.
+ * @brief Refuses a client request: logs it, tells the requesting client and acknowledges it once.
  * @param socket - the client socket the request came from
  * @param reason - the refusal message
  * @param callback - the request's acknowledgement callback, if it has one; it receives { message }
+ * @param quiet - true to leave the refusal out of the requester's Console, e.g. for an empty line
+ *   (Enter on an empty Console line during a job), where it would only be noise
  */
-const refuseClientRequest = (socket, reason, callback) => {
+const refuseClientRequest = (socket, reason, callback, { quiet = false } = {}) => {
   log.warn(`${reason} id=${socket.id}`);
-  socket.emit('serialport:read', reason);
+  if (!quiet) {
+    socket.emit('serialport:read', reason);
+  }
 
   if (typeof callback === 'function') {
     // Socket.IO sends an Error as {}, so the message goes as a plain object
     callback({ message: reason });
   }
 };
+
+/**
+ * @brief Tells whether written data holds nothing but white space and line endings.
+ * @param data - the data of a write or writeln request
+ * @return true for an empty line
+ */
+const isBlankLine = (data) => (String(data ?? '').trim().length === 0);
 
 /**
  * @brief Separates the optional context and acknowledgement callback of a `write` or `writeln` request.
@@ -434,7 +445,7 @@ class CNCEngine {
 
           const admission = controller.checkClientRequest({ type: CLIENT_REQUEST_WRITE, data });
           if (!admission.allowed) {
-            refuseClientRequest(socket, admission.reason, callback);
+            refuseClientRequest(socket, admission.reason, callback, { quiet: isBlankLine(data) });
             return;
           }
 
@@ -458,7 +469,7 @@ class CNCEngine {
 
           const admission = controller.checkClientRequest({ type: CLIENT_REQUEST_WRITELN, data });
           if (!admission.allowed) {
-            refuseClientRequest(socket, admission.reason, callback);
+            refuseClientRequest(socket, admission.reason, callback, { quiet: isBlankLine(data) });
             return;
           }
 

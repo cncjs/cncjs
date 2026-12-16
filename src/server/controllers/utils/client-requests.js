@@ -129,7 +129,7 @@ const explainJobState = ({ reservationPhase, workflowState, manualIntervention, 
 
   // Another reset would not help: the controller already discards the moves when it restarts
   if ((reservationPhase === JOB_STREAM_AWAITING_DISCARD) && isHaltedUntilRestart) {
-    return 'the controller halted on the reset (M112) and answers nothing until it restarts. Restart the controller, or close and reopen the connection.';
+    return 'the controller halted on the reset (M112) and answers nothing until it restarts. Restart the controller (power cycle or its reset button).';
   }
 
   if (reservationPhase === JOB_STREAM_AWAITING_DISCARD) {
@@ -147,13 +147,28 @@ const explainJobState = ({ reservationPhase, workflowState, manualIntervention, 
   return 'a program is running and the command would run inside it. Pause or stop the program first.';
 };
 
+// The most lines of a gcode command a refusal message names
+const DESCRIBED_GCODE_LINES = 3;
+
 /**
- * @brief Describes a client request for a refusal message, e.g. `command "homing"` or `writeln "G0 X10"`.
- * @param request - { type, cmd } for a command, { type, data } for a write
+ * @brief Describes a client request for a refusal message, e.g. `command "homing"`,
+ *   `command "gcode" ("M3 S1000")` or `writeln "G0 X10"`. A gcode command names its lines, since
+ *   widget buttons (Spindle, Axes, macros) all send that command.
+ * @param request - { type, cmd, args } for a command, { type, data } for a write
  * @return the description
  */
 export const describeClientRequest = (request) => {
-  const { type, cmd, data } = { ...request };
+  const { type, cmd, args = [], data } = { ...request };
+
+  if ((type === CLIENT_REQUEST_COMMAND) && (cmd === 'gcode')) {
+    const lines = toLines(args[0]);
+    const named = lines.slice(0, DESCRIBED_GCODE_LINES).map((line) => JSON.stringify(line));
+    const more = lines.length - named.length;
+    if (more > 0) {
+      named.push(`and ${more} more`);
+    }
+    return (named.length > 0) ? `command "gcode" (${named.join(', ')})` : 'command "gcode"';
+  }
 
   if (type === CLIENT_REQUEST_COMMAND) {
     return `command "${cmd}"`;

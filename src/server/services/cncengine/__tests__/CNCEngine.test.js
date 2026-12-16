@@ -632,6 +632,44 @@ test('a refused client request goes only to its requester and is acknowledged on
   }
 });
 
+test('an empty line refused during a job is acknowledged but not shown in the Console', async () => {
+  trackControllers('Grbl', GrblController);
+  expect(await requestOpen()).toBeNull();
+  const { controller } = controllers[0];
+  const port = SerialPort.instances[0];
+
+  expect(await new Promise(resolve => {
+    client.emit('command', PORT, 'gcode:load', 'a.gcode', 'G0 X1\nG0 X2', {}, resolve);
+  })).toBeNull();
+  client.emit('command', PORT, 'gcode:start');
+
+  const reads = [];
+  client.on('serialport:read', data => reads.push(data));
+  port.write.mockClear();
+
+  // Enter on an empty Console line writes a lone line ending
+  const blankAck = jest.fn();
+  await new Promise(resolve => {
+    client.emit('write', PORT, '\r', {}, (...args) => {
+      blankAck(...args);
+      resolve();
+    });
+  });
+  const lineAck = jest.fn();
+  await new Promise(resolve => {
+    client.emit('write', PORT, 'G0 X5\r', {}, (...args) => {
+      lineAck(...args);
+      resolve();
+    });
+  });
+
+  expect(controller.workflow.state).toBe('running');
+  expect(blankAck.mock.calls[0][0].message).toMatch(/^Refused write "\\r": a program is running/);
+  expect(lineAck.mock.calls[0][0].message).toMatch(/^Refused write "G0 X5\\r": a program is running/);
+  expect(reads.filter(data => data.startsWith('Refused'))).toEqual([lineAck.mock.calls[0][0].message]);
+  expect(port.write.mock.calls.map(([data]) => String(data))).not.toContain('\r');
+});
+
 test('write and writeln accept an acknowledgement callback without a context', async () => {
   trackControllers('Grbl', GrblController);
   expect(await requestOpen()).toBeNull();
