@@ -132,6 +132,31 @@ describe('Grbl: manual intervention at an Ignore-M6 pause', () => {
     expect(clientWriteln(controller, 'G0 Z20')).toEqual({ allowed: true });
   });
 
+  // The Axes widget's jog: G91, the move and G90. Sent as three requests, the second and third
+  // were refused while G91 was unanswered, and the controller stayed in relative mode.
+  test('a widget jog sent as one request runs all its lines, so G90 follows the move', () => {
+    const { controller, writes } = setup(GrblController);
+    stopAtM6(controller);
+    const before = writes.length;
+
+    expect(clientCommand(controller, 'gcode', ['G91', 'G0 X1', 'G90'])).toEqual({ allowed: true });
+    controller.runner.parse('ok');
+    controller.runner.parse('ok');
+    controller.runner.parse('ok');
+
+    expect(written(writes.slice(before)).filter((data) => data !== '?')).toEqual(['G91\n', 'G0 X1\n', 'G90\n']);
+    expect(controller.manualWrites.getUnansweredLineCount()).toBe(0);
+  });
+
+  test('a jog sent as separate requests: the move and G90 are refused while G91 is unanswered', () => {
+    const { controller } = setup(GrblController);
+    stopAtM6(controller);
+
+    expect(clientCommand(controller, 'gcode', 'G91')).toEqual({ allowed: true });
+    expect(clientCommand(controller, 'gcode', 'G0 X1').reason).toMatch(/still waiting for the controller's reply/);
+    expect(clientCommand(controller, 'gcode', 'G90').reason).toMatch(/still waiting for the controller's reply/);
+  });
+
   test('while a jog runs, only further jog lines pass, each after the previous one is answered', () => {
     const { controller, writes } = setup(GrblController);
     stopAtM6(controller);

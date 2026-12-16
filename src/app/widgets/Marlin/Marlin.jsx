@@ -30,14 +30,14 @@ class Marlin extends PureComponent {
 
     // M104 Set the target temperature for a hotend.
     setExtruderTemperature = (deg) => () => {
-      controller.command('gcode', `M104 S${deg}`);
-      controller.command('gcode', 'M105');
+      // One request: a separate M105 could be refused while M104 is unanswered
+      controller.command('gcode', [`M104 S${deg}`, 'M105']);
     };
 
     // M140 Set the target temperature for the heated bed.
     setHeatedBedTemperature = (deg) => () => {
-      controller.command('gcode', `M140 S${deg}`);
-      controller.command('gcode', 'M105');
+      // One request: a separate M105 could be refused while M140 is unanswered
+      controller.command('gcode', [`M140 S${deg}`, 'M105']);
     };
 
     render() {

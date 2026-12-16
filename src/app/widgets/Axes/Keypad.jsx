@@ -47,8 +47,10 @@ class Keypad extends PureComponent {
     };
 
     handleSelect = (eventKey) => {
+      // The menu item's commands go as one request, so none of them is refused on its own while
+      // the server admits one request at a time (at a tool-change pause)
       const commands = ensureArray(eventKey);
-      commands.forEach(command => controller.command('gcode', command));
+      controller.command('gcode', commands);
     };
 
     renderRationalNumberWithBoundedDenominator(value) {

@@ -71,8 +71,9 @@ test('flushes valid motion but drops queued motion when status becomes unsafe', 
   const widget = mount();
   widget.shuttleControlEvents.SHUTTLE({}, { zone: 1 });
   jest.advanceTimersByTime(250);
+  // G91, the move and G90 go as one request, so the server cannot refuse the G90 on its own
   expect(controller.command.mock.calls).toEqual([
-    ['gcode', 'G91'], ['gcode', 'G1 F500 X0.8333'], ['gcode', 'G90']
+    ['gcode', ['G91', 'G1 F500 X0.8333', 'G90']]
   ]);
   controller.command.mockClear();
   widget.shuttleControlEvents.SHUTTLE({}, { zone: 1 });
