@@ -166,6 +166,10 @@ class MarlinController {
     // tool-change sequence names it.
     programTool = null;
 
+    // True from Reset (M112) until Marlin's start message: Marlin has halted, answers nothing, and
+    // only a restart (power cycle or reset button) or closing the connection gets out of it
+    isHaltedUntilRestart = false;
+
     // Message Slot
     messageSlot = null;
 
@@ -850,6 +854,7 @@ class MarlinController {
         // Marlin restarted: it answers nothing written before
         this.manualWrites.reset();
         this.history.extraOks = 0;
+        this.isHaltedUntilRestart = false;
 
         // The restart also discarded the job's lines and moves: a running job cannot continue, and a
         // stopped one has nothing left to settle
@@ -1806,7 +1811,7 @@ class MarlinController {
      * @return { reservationPhase, workflowState, isProgramLoaded, isFeederIdle, unansweredManualLines,
      *   hasPartialManualLine, isFeederHeld, pauseReason, hasReachedPausePoint, manualIntervention,
      *   isJogging, isToolChangeRunning,
-     *   toolChangeAbortReason, feederPromptId } (see controllers/utils/client-requests.js)
+     *   toolChangeAbortReason, feederPromptId, isHaltedUntilRestart } (see controllers/utils/client-requests.js)
      */
     getJobState() {
       return {
@@ -1824,6 +1829,7 @@ class MarlinController {
         isToolChangeRunning: this.jobStreamReservation.isToolChangeSequenceRunning(),
         toolChangeAbortReason: this.jobStreamReservation.getToolChangeAbortReason(),
         feederPromptId: this.feeder.state.hold ? _.get(this.feeder.state, 'holdReason.promptId', null) : null,
+        isHaltedUntilRestart: this.isHaltedUntilRestart,
       };
     }
 
@@ -2168,6 +2174,7 @@ class MarlinController {
 
           // M112: Emergency Stop
           this.writeln('M112');
+          this.isHaltedUntilRestart = true;
 
           // Marlin halts and answers no line written before
           this.manualWrites.reset();

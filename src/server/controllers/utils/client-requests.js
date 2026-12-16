@@ -38,6 +38,8 @@ import { isRealtimeCommand } from './realtime';
 // - toolChangeAbortReason: why the tool change at the M6 pause did not finish (a sequence line
 //   failed, or the operator stopped the sequence), or null
 // - feederPromptId: the ID of the Feeder prompt the tool-change sequence waits at, or null
+// - isHaltedUntilRestart: true if a reset halted the controller until it restarts (Marlin's M112);
+//   absent for controllers that come back from a reset on their own
 
 export const CLIENT_REQUEST_COMMAND = 'command';
 export const CLIENT_REQUEST_WRITE = 'write';
@@ -116,13 +118,18 @@ const refuse = (description, why) => ({
  * @param jobState - the job state (see the top of this file)
  * @return the explanation
  */
-const explainJobState = ({ reservationPhase, workflowState, manualIntervention }) => {
+const explainJobState = ({ reservationPhase, workflowState, manualIntervention, isHaltedUntilRestart }) => {
   if (reservationPhase === JOB_STREAM_STARTING) {
     return 'the program is starting and its start hook is still running. Wait for it, or stop the program.';
   }
 
   if (reservationPhase === JOB_STREAM_SETTLING) {
     return 'the stopped program is still finishing: its last lines are unanswered or the machine is still moving. Try again when the machine is idle.';
+  }
+
+  // Another reset would not help: the controller already discards the moves when it restarts
+  if ((reservationPhase === JOB_STREAM_AWAITING_DISCARD) && isHaltedUntilRestart) {
+    return 'the controller halted on the reset (M112) and answers nothing until it restarts. Restart the controller, or close and reopen the connection.';
   }
 
   if (reservationPhase === JOB_STREAM_AWAITING_DISCARD) {

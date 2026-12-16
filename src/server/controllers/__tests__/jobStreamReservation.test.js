@@ -370,6 +370,26 @@ describe('Marlin job stream reservation', () => {
     expect(phaseOf(controller)).toBe(JOB_STREAM_FREE);
     expect(reads).toContain('Stopped the program: Marlin restarted and discarded its remaining lines.');
   });
+
+  test('Reset halts Marlin: commands are refused until its start message', () => {
+    const { controller, writes } = setup(MarlinController);
+    controller.command('gcode:load', 'a.gcode', 'G0 X0\nG0 Y2');
+    controller.command('gcode:start');
+
+    controller.command('reset');
+    expect(written(writes)).toEqual(['G0 X0\n', 'M112\n']);
+    expect(phaseOf(controller)).toBe(JOB_STREAM_AWAITING_DISCARD);
+
+    const refusal = controller.checkClientRequest({ type: 'writeln', data: 'G0 X0' });
+    expect(refusal.allowed).toBe(false);
+    expect(refusal.reason).toMatch(/halted on the reset \(M112\) and answers nothing until it restarts/);
+    expect(controller.checkJobStart('command "gcode:start"').allowed).toBe(false);
+
+    controller.runner.emit('start', { raw: 'start' });
+    expect(phaseOf(controller)).toBe(JOB_STREAM_FREE);
+    expect(controller.isHaltedUntilRestart).toBe(false);
+    expect(controller.checkClientRequest({ type: 'writeln', data: 'G0 X0' })).toEqual({ allowed: true });
+  });
 });
 
 describe('Smoothie job stream reservation', () => {
