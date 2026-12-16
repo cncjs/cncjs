@@ -582,7 +582,9 @@ describe('Grbl start and stop hooks', () => {
     expect(written(writes)).toContain('M5\n');
   });
 
-  test('the stop hook does not run when a reset ended the stopped job', () => {
+  // The UI offers Stop only while paused; from a hold, Stop resets Grbl itself (found by clicking
+  // through the UI: the stop hook never ran)
+  test('Stop in a hold resets Grbl; the stop hook runs once a report shows the machine Idle', () => {
     const { controller, writes, reads } = setup(GrblController, { events: [hook('gcode:stop', 'M5')] });
     controller.command('gcode:load', 'a.gcode', PROGRAM);
     controller.command('gcode:start');
@@ -592,9 +594,43 @@ describe('Grbl start and stop hooks', () => {
     controller.command('gcode:stop');
     controller.command('reset');
     controller.runner.parse(GRBL_STARTUP);
-
     expect(written(writes)).not.toContain('M5\n');
-    expect(reads).toContain('Did not run the stop hook: Grbl was reset.');
+    expect(phaseOf(controller)).toBe(JOB_STREAM_SETTLING);
+
+    controller.runner.parse(GRBL_IDLE);
+    expect(phaseOf(controller)).toBe(JOB_STREAM_FREE);
+    expect(written(writes)).toContain('M5\n');
+    expect(reads).not.toContain('Did not run the stop hook: Grbl was reset.');
+  });
+
+  test('Stop in a hold, and Grbl comes back from the reset in Alarm: the stop hook does not run', () => {
+    const { controller, writes, reads } = setup(GrblController, { events: [hook('gcode:stop', 'M5')] });
+    controller.command('gcode:load', 'a.gcode', PROGRAM);
+    controller.command('gcode:start');
+    controller.runner.state.status.activeState = 'Hold';
+    controller.state = controller.runner.state;
+
+    controller.command('gcode:stop');
+    controller.command('reset');
+    controller.runner.parse(GRBL_STARTUP);
+    controller.runner.parse('<Alarm|MPos:0.000,0.000,0.000|FS:0,0>');
+
+    expect(phaseOf(controller)).toBe(JOB_STREAM_FREE);
+    expect(written(writes)).not.toContain('M5\n');
+    expect(reads).toContain('Did not run the stop hook: Grbl is in alarm.');
+  });
+
+  test('Reset during a running job frees the stream at the startup message and runs no stop hook', () => {
+    const { controller, writes } = setup(GrblController, { events: [hook('gcode:stop', 'M5')] });
+    controller.command('gcode:load', 'a.gcode', PROGRAM);
+    controller.command('gcode:start');
+
+    controller.command('reset');
+    controller.runner.parse(GRBL_STARTUP);
+
+    expect(controller.workflow.state).toBe('idle');
+    expect(phaseOf(controller)).toBe(JOB_STREAM_FREE);
+    expect(written(writes)).not.toContain('M5\n');
   });
 
   test('without a job, the stop hook runs at once', () => {

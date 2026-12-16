@@ -59,6 +59,7 @@ import {
 import { isM0, isM1, isM6, replaceM6 } from '../utils/gcode';
 import JobStreamReservation, {
   JOB_STREAM_ACTIVE,
+  JOB_STREAM_AWAITING_DISCARD,
   JOB_STREAM_SETTLING,
   JOB_STREAM_STARTING,
   M6_HANDOFF_SETTLED,
@@ -981,10 +982,16 @@ class GrblController {
         this.manualWrites.reset();
 
         // The reset (a reset command, an alarm or a power cycle) also discarded the job's lines and
-        // moves: a running job cannot continue, and a stopped one has nothing left to settle
-        if (!this.jobStreamReservation.isFree()) {
+        // moves. A running or starting job cannot continue, and a stopped one has nothing left to
+        // answer or to hold. Stop in a hold resets Grbl itself: if it queued a stop hook, the hook
+        // still runs, once a status report shows the machine stopped (see settleStoppedJob()).
+        const phaseAtReset = this.jobStreamReservation.getPhase();
+        const isJobStopped = (phaseAtReset === JOB_STREAM_SETTLING) || (phaseAtReset === JOB_STREAM_AWAITING_DISCARD);
+        if (isJobStopped && this.jobStreamReservation.hasStopHookCommands()) {
+          this.jobStreamReservation.discardStoppedJob();
+        } else if (!this.jobStreamReservation.isFree()) {
           this.cancelJobStart('Cancelled the program start: Grbl was reset.');
-          if (this.jobStreamReservation.getPhase() === JOB_STREAM_ACTIVE) {
+          if (phaseAtReset === JOB_STREAM_ACTIVE) {
             this.emit('serialport:read', 'Stopped the program: Grbl was reset and discarded its remaining lines.');
             this.workflow.stop();
           }
@@ -1541,9 +1548,15 @@ class GrblController {
 
       const isEveryLineAnswered = !this.jobStreamReservation.hasUnansweredProgramLines() &&
         (this.manualWrites.getUnansweredLineCount() === 0);
-      const isStopped = (activeState === GRBL_ACTIVE_STATE_IDLE) || (activeState === GRBL_ACTIVE_STATE_ALARM);
-      if (isEveryLineAnswered && isStopped) {
+      if (!isEveryLineAnswered) {
+        return;
+      }
+
+      if (activeState === GRBL_ACTIVE_STATE_IDLE) {
         this.releaseJobStream();
+      } else if (activeState === GRBL_ACTIVE_STATE_ALARM) {
+        // Grbl answers G-code in Alarm with error:9, so the stop hook would not run either
+        this.dropJobStream('Grbl is in alarm');
       }
     }
 
@@ -1640,8 +1653,9 @@ class GrblController {
     }
 
     /**
-     * @brief Ends the reservation after a reset or a closed connection. The stop hook's G-code that
-     *   waited for the free stream is not run: the machine was reset, or is gone.
+     * @brief Ends the reservation when the stop hook cannot run: a reset ended a running job, the
+     *   connection closed, or Grbl is in Alarm. The stop hook's G-code that waited for the free
+     *   stream is dropped.
      * @param reason - why the stop hook does not run, for the Console (e.g. 'Grbl was reset')
      */
     dropJobStream(reason) {

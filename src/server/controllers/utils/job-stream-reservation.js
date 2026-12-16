@@ -155,6 +155,34 @@ class JobStreamReservation {
   }
 
   /**
+   * @brief Tells whether a stop queued stop hook commands for the free stream.
+   * @return true if release() would return commands
+   */
+  hasStopHookCommands() {
+    return this.state.stopHookCommands.length > 0;
+  }
+
+  /**
+   * @brief Records that the controller discarded a stopped job's lines and moves (Grbl's reset):
+   *   nothing of the job is left to answer or to hold, so the reservation settles at the next
+   *   report that the machine is stopped. The stop hook stays queued for the free stream.
+   */
+  discardStoppedJob() {
+    const { phase } = this.state;
+    const isStopped = (phase === JOB_STREAM_SETTLING) || (phase === JOB_STREAM_AWAITING_DISCARD);
+
+    if (!isStopped) {
+      return;
+    }
+
+    this.state = {
+      ...this.state,
+      phase: JOB_STREAM_SETTLING,
+      unansweredProgramLines: 0,
+    };
+  }
+
+  /**
    * @brief Starts the M6 handoff of an active job paused at a tool change.
    * @param runToolChange - true if the built-in tool-change sequence runs once the handoff settles
    * @param tool - the tool number the M6 changes to, taken from the program (the M6 block's T word,

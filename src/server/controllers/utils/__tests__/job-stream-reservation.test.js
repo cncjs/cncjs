@@ -123,6 +123,32 @@ describe('JobStreamReservation', () => {
     expect(feeder.isLocked()).toBe(true);
   });
 
+  test('a discard of a stopped job settles it with nothing unanswered and keeps its stop hook', () => {
+    const { reservation, feeder } = setup();
+    reservation.reserve();
+    reservation.activate();
+    reservation.stop({ unansweredProgramLines: 3, held: true, stopHookCommands: ['M5'] });
+
+    expect(reservation.hasStopHookCommands()).toBe(true);
+    reservation.discardStoppedJob();
+
+    expect(reservation.getPhase()).toBe(JOB_STREAM_SETTLING);
+    expect(reservation.hasUnansweredProgramLines()).toBe(false);
+    expect(feeder.isLocked()).toBe(true);
+    expect(reservation.release()).toEqual(['M5']);
+  });
+
+  test('a discard changes nothing unless the job was stopped', () => {
+    const { reservation } = setup();
+    reservation.discardStoppedJob();
+    expect(reservation.getPhase()).toBe(JOB_STREAM_FREE);
+
+    reservation.reserve();
+    reservation.activate();
+    reservation.discardStoppedJob();
+    expect(reservation.getPhase()).toBe(JOB_STREAM_ACTIVE);
+  });
+
   test('release returns the stop hook commands of every stop, once', () => {
     const { reservation } = setup();
     reservation.reserve();
