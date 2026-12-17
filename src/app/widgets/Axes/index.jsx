@@ -194,9 +194,13 @@ class AxesWidget extends PureComponent {
       },
       jog: (params = {}) => {
         const s = map(params, (value, letter) => ('' + letter.toUpperCase() + value)).join(' ');
-        controller.command('gcode', 'G91'); // relative
-        controller.command('gcode', 'G0 ' + s);
-        controller.command('gcode', 'G90'); // absolute
+        // One request: at a tool-change pause the server admits one request at a time, so a
+        // separate G90 could be refused and leave the controller in relative mode (G91)
+        controller.command('gcode', [
+          'G91', // relative
+          'G0 ' + s,
+          'G90', // absolute
+        ]);
       },
       move: (params = {}) => {
         const s = map(params, (value, letter) => ('' + letter.toUpperCase() + value)).join(' ');
@@ -749,9 +753,12 @@ class AxesWidget extends PureComponent {
         feedrate = feedrate.toFixed(3) * 1;
         relativeDistance = relativeDistance.toFixed(4) * 1;
 
-        controller.command('gcode', 'G91'); // relative
-        controller.command('gcode', 'G1 F' + feedrate + ' ' + axis + relativeDistance);
-        controller.command('gcode', 'G90'); // absolute
+        // One request, so the G90 is never refused on its own (see jog)
+        controller.command('gcode', [
+          'G91', // relative
+          'G1 F' + feedrate + ' ' + axis + relativeDistance,
+          'G90', // absolute
+        ]);
       });
     }
 

@@ -3,6 +3,7 @@ import events from 'events';
 
 class Feeder extends events.EventEmitter {
   state = {
+    locked: false,
     hold: false,
     holdReason: null,
     queue: [],
@@ -28,6 +29,7 @@ class Feeder extends events.EventEmitter {
 
   toJSON() {
     return {
+      locked: this.state.locked,
       hold: this.state.hold,
       holdReason: this.state.holdReason,
       queue: this.state.queue.length,
@@ -36,9 +38,52 @@ class Feeder extends events.EventEmitter {
     };
   }
 
-  // @param {string[]} data The data to be added to the queue.
-  // @param {object} [context] The context associated with the data.
+  /**
+   * @brief Stops the feeder from accepting and sending commands, e.g. while a job owns the controller's input.
+   *
+   * Independent of hold(): a held feeder still accepts commands, a locked one does not.
+   * reset() and unhold() do not unlock it.
+   */
+  lock() {
+    if (this.state.locked) {
+      return;
+    }
+
+    this.state.locked = true;
+    this.emit('change');
+  }
+
+  /**
+   * @brief Lets the feeder accept commands again and send them, subject to hold().
+   */
+  unlock() {
+    if (!this.state.locked) {
+      return;
+    }
+
+    this.state.locked = false;
+    this.emit('change');
+  }
+
+  /**
+   * @brief Checks whether the feeder is locked.
+   * @return true while the feeder neither accepts nor sends commands
+   */
+  isLocked() {
+    return this.state.locked;
+  }
+
+  /**
+   * @brief Adds commands to the queue.
+   * @param data - the command or commands to add
+   * @param context - the context associated with the commands
+   * @return false when the feeder is locked and nothing was added, true otherwise
+   */
   feed(data, context = {}) {
+    if (this.isLocked()) {
+      return false;
+    }
+
     // Clear pending state when the feeder queue is empty
     if (this.state.queue.length === 0) {
       this.state.pending = false;
@@ -53,6 +98,8 @@ class Feeder extends events.EventEmitter {
       this.state.queue = this.state.queue.concat(queueItems);
       this.emit('change');
     }
+
+    return true;
   }
 
   hold(reason) {
@@ -93,7 +140,15 @@ class Feeder extends events.EventEmitter {
     return this.state.queue.length;
   }
 
+  /**
+   * @brief Sends the next queued command, unless the feeder is held or locked.
+   * @return false when the feeder is locked; otherwise whether a command is pending
+   */
   next() {
+    if (this.isLocked()) {
+      return false;
+    }
+
     while (!this.state.hold && this.state.queue.length > 0) {
       let { command, context } = this.state.queue.shift();
 

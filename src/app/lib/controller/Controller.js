@@ -416,8 +416,8 @@ class Controller {
     //   controller.command('gcode:resume')
     // - Feeder
     //   controller.command('feeder:feed')
-    //   controller.command('feeder:start')
-    //   controller.command('feeder:stop')
+    //   controller.command('feeder:start', { promptId /* optional */ })
+    //   controller.command('feeder:stop', { promptId /* optional */ })
     //   controller.command('feeder:clear')
     // - Feed Hold
     //   controller.command('feedhold')

@@ -2,6 +2,7 @@ import get from 'lodash/get';
 import store from '../store';
 import {
   ERR_BAD_REQUEST,
+  ERR_CONFLICT,
   ERR_INTERNAL_SERVER_ERROR
 } from '../constants';
 
@@ -25,6 +26,15 @@ export const upload = (req, res) => {
   if (!controller) {
     res.status(ERR_BAD_REQUEST).send({
       msg: 'Controller not found'
+    });
+    return;
+  }
+
+  // A running or paused program stays loaded
+  const programChange = controller.checkProgramChange(`upload "${name}"`);
+  if (!programChange.allowed) {
+    res.status(ERR_CONFLICT).send({
+      msg: programChange.reason
     });
     return;
   }

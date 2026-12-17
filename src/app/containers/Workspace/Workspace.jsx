@@ -168,7 +168,8 @@ class Workspace extends PureComponent {
           return;
         }
 
-        const { err, data, msg } = { ...holdReason };
+        // promptId: a prompt of the built-in tool-change sequence; Continue and Stop return it
+        const { err, data, msg, promptId } = { ...holdReason };
 
         if (err) {
           this.action.openModal(MODAL_FEEDER_PAUSED, {
@@ -199,6 +200,7 @@ class Workspace extends PureComponent {
         this.action.openModal(MODAL_FEEDER_PAUSED, {
           title: title,
           message: msg,
+          promptId: promptId,
         });
       }
     };
@@ -483,6 +485,7 @@ class Workspace extends PureComponent {
             <FeederPaused
               title={modal.params.title}
               message={modal.params.message}
+              promptId={modal.params.promptId}
               onClose={this.action.closeModal}
             />
           )}

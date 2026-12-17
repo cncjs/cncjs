@@ -9,6 +9,8 @@ export const createController = (ControllerClass, options = {}) => {
   controller.connection = {
     isOpen: true,
     write: (data, context) => writes.push({ data, context }),
+    // Raw bytes (realtime commands) are recorded as the characters they encode, plus the bytes
+    writeBytes: (bytes) => writes.push({ data: String.fromCharCode(...bytes), bytes: [...bytes] }),
   };
   return { controller, writes };
 };
