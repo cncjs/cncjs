@@ -3,6 +3,7 @@
 ## Index
 * [Troubleshooting](CONTRIBUTING.md#troubleshooting)
 * [Code Contributions](CONTRIBUTING.md#code-contributions)
+* [Contributor Skills](CONTRIBUTING.md#contributor-skills)
 * [Pull Requests](CONTRIBUTING.md#pull-requests)
 * [Changesets](CONTRIBUTING.md#changesets)
 * [Keeping a Fork Up-to-date](CONTRIBUTING.md#keeping-a-fork-up-to-date)
@@ -16,7 +17,7 @@
 ## Agent Skills
 
 The shared agent entry point is [AGENTS.md](AGENTS.md). Task-specific
-instructions live in [`skills/`](skills/README.md), with one `SKILL.md` per
+instructions live in [`internal/skills/`](internal/skills/README.md), with one `SKILL.md` per
 skill. Codex and omp discover links in `.agents/skills/`; Claude Code uses
 `.claude/skills/` and imports `AGENTS.md` through `CLAUDE.md`. Edit the skill
 files directly rather than maintaining client-specific copies.
@@ -106,7 +107,7 @@ before submitting.
 | `Migration` | For breaking changes. Explain what breaks and how to migrate. |
 
 Use `Closes #NNN` only for a confirmed issue the change resolves. See the
-[PR guide](skills/cncjs-pr/references/pull-requests.md) for the template and
+[PR guide](internal/skills/cncjs-pr/references/pull-requests.md) for the template and
 review checklist.
 
 ### Changesets
@@ -121,8 +122,32 @@ same branch. For additional independent changes in the same PR, use
 `.changeset/cncjs-pr-<number>-<slug>.md`. Do not create a placeholder or
 duplicate an existing entry.
 
-See the [Changesets guide](skills/cncjs-pr/references/changesets.md) for bump
+See the [Changesets guide](internal/skills/cncjs-pr/references/changesets.md) for bump
 selection and examples.
+
+## Contributor Skills
+
+Start the client from the CNCjs checkout. `AGENTS.md` is the shared instruction
+entry point; `CLAUDE.md` imports it. See the [contributor skill catalog](internal/skills/README.md)
+to select a skill.
+
+- **Claude Code:** `.claude/skills/<name>` (for example, `/cncjs-pr`).
+- **Codex:** `.agents/skills/<name>` (for example, `$cncjs-pr`).
+- **OMP:** native checkout discovery (for example, `skill://cncjs-pr`).
+
+Both adapters link to `internal/skills/<name>/`. Edit the canonical files, not
+the adapters. Put triggers, safety and authorization rules, and task routing in
+`SKILL.md`. Put task-specific procedures in `references/` and link to them
+directly from the entry. Source paths are repository-relative; reference links
+are skill-relative.
+
+The controller skill owns protocol and command/state contracts. The workspace
+skill owns widget layout and persistence. Load both when a change crosses
+these boundaries.
+
+Check that both adapters resolve to each canonical skill and that each reference
+is linked directly from its entry. Then read the changed entry and one routed
+reference in the target client. Link checks alone do not prove client discovery.
 
 ## Keeping a Fork Up-to-date
 
