@@ -78,7 +78,11 @@ owned by `cncjs-workspace`. The Grbl widget test asserts the full override
 sequence, for example `['feed_override', -10]` through `['feed_override', 0]`,
 and `['rapid_override', 25]`/`50`/`100`; the status report control uses
 `controller.write('?')`, while line commands use `writeln`. Widget tests mock
-`@app/lib/controller`, so they prove intent only, not protocol delivery.
+`@app/lib/controller` and cover selected behavior, but widget code alone does
+not prove protocol delivery. The server tests in
+`src/server/controllers/Grbl/__tests__/GrblController.test.js` assert the
+override character values and feeder/sender channels through a fake connection,
+not the encoded bytes delivered by a serial transport.
 
 ## Command surface
 

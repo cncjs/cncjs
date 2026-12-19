@@ -65,6 +65,16 @@ Two simple options are [Caddy](https://caddyserver.com/docs/quick-starts/reverse
 * [cncjs-pendant-whb04b-6](https://github.com/pedropaulovc/cncjs-pendant-whb04b-6) - A WebHID custom widget for the WHB04B-6 wireless pendant with Grbl, using Chrome or Edge.
 * [cncjs-pendant-alexa](https://github.com/thcasssio/cncjs-pendant-alexa) - Voice jog control via a custom Alexa skill ("Alexa, ask mill x plus 20"), with per-axis travel limits and state-gated jogging.
 
+## AI-assisted development
+
+### AI plugin marketplace
+
+Use the [plugin marketplace](plugins/README.md) to install and update AI skills for application development.
+
+### Contributor skills
+
+Use the [contributor skills](internal/skills/README.md) when contributing to this repository.
+
 ## Tablet UI
 
 * [cncjs-pendant-tinyweb](https://github.com/cncjs/cncjs-pendant-tinyweb) - A tiny web console for small 320x240 LCD display.<br>

@@ -23,9 +23,9 @@ TinyG, and also provides an Electron desktop application.
 - Use JavaScript, the `@app` alias, and the existing styling conventions.
   Localize user-facing frontend and server text using the existing i18n resources.
 - When modifying React component interfaces, Tonic UI, or runtime boundaries, read
-  [`.omp/RULES.md`](.omp/RULES.md) before editing.
+  `.omp/RULES.md` before editing.
 
 ## Skills
 
-Task-specific procedures live in `skills/<name>/SKILL.md`. Read the matching
-skill before doing that work; see [the skill catalog](skills/README.md).
+Task-specific procedures live in `internal/skills/<name>/SKILL.md`. Read the matching
+skill before doing that work; see [the skill catalog](internal/skills/README.md).
