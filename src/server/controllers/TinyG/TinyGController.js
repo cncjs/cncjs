@@ -841,7 +841,7 @@ class TinyGController {
             const ignoreErrors = config.get('state.controller.exception.ignoreErrors');
             const pauseError = !ignoreErrors;
             const { lines, received } = this.sender.state;
-            const line = ensureString(lines[received - 1]).trim();
+            const line = ensureString(lines[received]).trim();
             const ln = received + 1;
 
             this.emit('serialport:read', `> ${line} (ln=${ln})`);
