@@ -81,13 +81,14 @@ const ScanPatternPreview = ({ scanPattern, scanDirection }) => {
               aria-hidden="true"
               focusable="false"
             >
-              {rapids.map(([from, to], index) => {
+              {rapids.map(([from, to]) => {
                 const a = toGlyphPoint(from);
                 const b = toGlyphPoint(to);
 
+                // The path visits each grid point once, so a rapid's start point identifies it
                 return (
                   <line
-                    key={`rapid-${index}`}
+                    key={`rapid-${from.x},${from.y}`}
                     x1={a.x}
                     y1={a.y}
                     x2={b.x}
@@ -98,9 +99,9 @@ const ScanPatternPreview = ({ scanPattern, scanDirection }) => {
                   />
                 );
               })}
-              {sweeps.map((sweep, index) => (
+              {sweeps.map((sweep) => (
                 <polyline
-                  key={`sweep-${index}`}
+                  key={`sweep-${sweep[0].x},${sweep[0].y}`}
                   points={sweep.map((point) => {
                     const { x, y } = toGlyphPoint(point);
 
@@ -111,8 +112,20 @@ const ScanPatternPreview = ({ scanPattern, scanDirection }) => {
                   strokeWidth="1.2"
                 />
               ))}
-              <circle cx={start.x} cy={start.y} r="2.6" fill="#0066cc" />
-              <circle cx={end.x} cy={end.y} r="2.6" fill="none" stroke="#cc0000" strokeWidth="1.4" />
+              <circle
+                cx={start.x}
+                cy={start.y}
+                r="2.6"
+                fill="#0066cc"
+              />
+              <circle
+                cx={end.x}
+                cy={end.y}
+                r="2.6"
+                fill="none"
+                stroke="#cc0000"
+                strokeWidth="1.4"
+              />
             </svg>
             <div className={styles.glyphLabel}>
               {PATTERN_LABELS[pattern]()}

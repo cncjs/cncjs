@@ -1106,8 +1106,7 @@ class AutolevelWidget extends PureComponent {
               <Space width="8" />
             </Widget.Sortable>
             {isForkedWidget &&
-              <i className="fa fa-code-fork" style={{ marginRight: 5 }} />
-            }
+              <i className="fa fa-code-fork" style={{ marginRight: 5 }} />}
             {i18n._('Autolevel')}
           </Widget.Title>
           <Widget.Controls className={this.props.sortable.filterClassName}>
