@@ -15,6 +15,37 @@ import insertAtCaret from './insertAtCaret';
 import variables from './variables';
 import styles from './index.styl';
 
+/**
+ * @brief Creates the render function for the delete confirmation that portal() shows.
+ * @param name - the name of the macro to delete
+ * @param onDelete - called when the user confirms
+ * @return a function that renders the dialog and receives onClose from portal()
+ */
+const renderDeleteMacroModal = (name, onDelete) => ({ onClose }) => (
+  <Modal disableOverlay={false} size="xs" onClose={onClose}>
+    <Modal.Header>
+      <Modal.Title>
+        {i18n._('Delete Macro')}
+      </Modal.Title>
+    </Modal.Header>
+    <Modal.Body>
+      {i18n._('Are you sure you want to delete this macro?')}
+      <p><strong>{name}</strong></p>
+    </Modal.Body>
+    <Modal.Footer>
+      <Button onClick={onClose}>
+        {i18n._('No')}
+      </Button>
+      <Button
+        btnStyle="danger"
+        onClick={chainedFunction(onDelete, onClose)}
+      >
+        {i18n._('Yes')}
+      </Button>
+    </Modal.Footer>
+  </Modal>
+);
+
 class EditMacro extends PureComponent {
     static propTypes = {
       state: PropTypes.object,
@@ -145,36 +176,10 @@ class EditMacro extends PureComponent {
               onClick={() => {
                 const name = get(this.fields.name, 'value');
 
-                portal(({ onClose }) => (
-                  <Modal disableOverlay={false} size="xs" onClose={onClose}>
-                    <Modal.Header>
-                      <Modal.Title>
-                        {i18n._('Delete Macro')}
-                      </Modal.Title>
-                    </Modal.Header>
-                    <Modal.Body>
-                      {i18n._('Are you sure you want to delete this macro?')}
-                      <p><strong>{name}</strong></p>
-                    </Modal.Body>
-                    <Modal.Footer>
-                      <Button onClick={onClose}>
-                        {i18n._('No')}
-                      </Button>
-                      <Button
-                        btnStyle="danger"
-                        onClick={chainedFunction(
-                          () => {
-                            actions.deleteMacro(id);
-                            actions.closeModal();
-                          },
-                          onClose
-                        )}
-                      >
-                        {i18n._('Yes')}
-                      </Button>
-                    </Modal.Footer>
-                  </Modal>
-                ));
+                portal(renderDeleteMacroModal(name, () => {
+                  actions.deleteMacro(id);
+                  actions.closeModal();
+                }));
               }}
             >
               {i18n._('Delete')}
