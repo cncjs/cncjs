@@ -360,6 +360,40 @@ describe('MarlinRunner', () => {
       });
     });
 
+    test('ok T:293.0 /0.0 B:25.9 /0.0 P:24.5 M:30.1 S:41.2 @:0 B@:0', () => {
+      return new Promise((resolve) => {
+        const runner = new MarlinRunner();
+        runner.on('temperature', ({ raw, ok, extruder, heatedBed, probe, board, soc }) => {
+          expect(raw).toEqual('ok T:293.0 /0.0 B:25.9 /0.0 P:24.5 M:30.1 S:41.2 @:0 B@:0');
+          expect(ok).toEqual(true);
+          expect(extruder).toEqual({
+            deg: '293.0',
+            degTarget: '0.0',
+            power: '0',
+          });
+          expect(heatedBed).toEqual({
+            deg: '25.9',
+            degTarget: '0.0',
+            power: '0',
+          });
+          // Marlin prints probe, board and SoC temperatures without a target
+          expect(probe).toEqual({
+            deg: '24.5',
+          });
+          expect(board).toEqual({
+            deg: '30.1',
+          });
+          expect(soc).toEqual({
+            deg: '41.2',
+          });
+          resolve();
+        });
+
+        const line = 'ok T:293.0 /0.0 B:25.9 /0.0 P:24.5 M:30.1 S:41.2 @:0 B@:0';
+        runner.parse(line);
+      });
+    });
+
     test(' T:293.0 /0.0 B:25.9 /0.0 @:0 B@:0', () => {
       return new Promise((resolve) => {
         const runner = new MarlinRunner();
