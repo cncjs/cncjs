@@ -11,6 +11,53 @@ import {
   MODAL_UPDATE_RECORD
 } from './constants';
 
+/**
+ * @brief Renders what the table shows when it has no rows.
+ * @param api - the API state of the records: err and fetching
+ * @return the error, loading or empty text
+ */
+const renderEmptyText = (api) => {
+  if (api.err) {
+    return (
+      <span className="text-danger">
+        {i18n._('An unexpected error has occurred.')}
+      </span>
+    );
+  }
+
+  if (api.fetching) {
+    return (
+      <span>
+        <i className="fa fa-fw fa-spin fa-circle-o-notch" />
+        <Space width="8" />
+        {i18n._('Loading...')}
+      </span>
+    );
+  }
+
+  return i18n._('No data to display');
+};
+
+/**
+ * @brief Renders the table toolbar: the button that adds a command.
+ * @param state - the MDI settings state
+ * @param action - the MDI settings actions
+ * @return the toolbar element
+ */
+const renderToolbar = (state, action) => (
+  <Button
+    btnStyle="flat"
+    disabled={!state.initialRecords}
+    onClick={() => {
+      action.openModal(MODAL_CREATE_RECORD);
+    }}
+  >
+    <i className="fa fa-plus" />
+    <Space width="8" />
+    {i18n._('New')}
+  </Button>
+);
+
 class TableRecords extends PureComponent {
     static propTypes = {
       state: PropTypes.object,
@@ -31,40 +78,8 @@ class TableRecords extends PureComponent {
           rowKey={(record) => {
             return record.id;
           }}
-          emptyText={() => {
-            if (state.api.err) {
-              return (
-                <span className="text-danger">
-                  {i18n._('An unexpected error has occurred.')}
-                </span>
-              );
-            }
-
-            if (state.api.fetching) {
-              return (
-                <span>
-                  <i className="fa fa-fw fa-spin fa-circle-o-notch" />
-                  <Space width="8" />
-                  {i18n._('Loading...')}
-                </span>
-              );
-            }
-
-            return i18n._('No data to display');
-          }}
-          title={() => (
-            <Button
-              btnStyle="flat"
-              disabled={!state.initialRecords}
-              onClick={() => {
-                action.openModal(MODAL_CREATE_RECORD);
-              }}
-            >
-              <i className="fa fa-plus" />
-              <Space width="8" />
-              {i18n._('New')}
-            </Button>
-          )}
+          emptyText={() => renderEmptyText(state.api)}
+          title={() => renderToolbar(state, action)}
           columns={[
             {
               title: i18n._('Order'),
