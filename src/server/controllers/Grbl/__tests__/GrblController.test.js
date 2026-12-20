@@ -524,6 +524,21 @@ describe('GrblController', () => {
       expect(controller.sender.state.sent).toBe(17);
     });
 
+    test('error report shows the failing line, not the line before it', () => {
+      const { controller, socketEvents } = setup();
+
+      controller.command('gcode:load', 'test.gcode', 'G0 X0\nG99\nM30');
+      controller.command('gcode:start');
+      controller.runner.parse('ok');
+      controller.runner.parse('error:20');
+
+      const reads = socketEvents
+        .filter(({ event }) => event === 'serialport:read')
+        .map(({ args }) => args[0]);
+      expect(reads).toContain('> G99 (ln=2)');
+      expect(reads).toContain('error:20 (Unsupported command)');
+    });
+
     test('gcode:pause writes feed hold and holds off the sender', () => {
       const { controller, writes } = setup();
 
