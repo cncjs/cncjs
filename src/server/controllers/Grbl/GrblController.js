@@ -648,26 +648,19 @@ class GrblController {
           const ln = received + 1;
 
           this.emit('serialport:read', `> ${line} (ln=${ln})`);
-          if (error) {
-            // Grbl v1.1
-            this.emit('serialport:read', `error:${code} (${error.message})`);
+          // Grbl v1.1 reports a numeric code, Grbl v0.9 a message
+          const msg = error ? `error:${code} (${error.message})` : res.raw;
+          this.emit('serialport:read', msg);
 
-            if (pauseError) {
-              this.workflow.pause({
-                err: true,
-                msg: `error:${code} (${error.message})`,
-              });
-            }
-          } else {
-            // Grbl v0.9
-            this.emit('serialport:read', res.raw);
-
-            if (pauseError) {
-              this.workflow.pause({
-                err: true,
-                msg: res.raw,
-              });
-            }
+          if (pauseError) {
+            this.workflow.pause({
+              err: true,
+              msg,
+            });
+            // Pausing only holds the sender; lines already streamed into
+            // Grbl's buffer would keep executing. Feed hold stops the
+            // machine where it is, and gcode:resume sends cycle start.
+            this.write('!');
           }
 
           this.sender.ack();
