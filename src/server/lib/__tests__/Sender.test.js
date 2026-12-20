@@ -229,5 +229,33 @@ describe('Sender', () => {
       }
       });
     });
+
+    test('should filter a held-over line only once', () => {
+      const filterCalls = [];
+      const sender = new Sender(SP_TYPE_CHAR_COUNTING, {
+        bufferSize: 17,
+        dataFilter: (line) => {
+          filterCalls.push(line);
+          return line;
+        }
+      });
+      const sent = [];
+      sender.on('data', (line) => {
+        sent.push(line.trim());
+      });
+
+      sender.load('test.gcode', 'G0 X123456789\nM0\nG0 Y1');
+      sender.next();
+
+      // The first line fills the buffer, so M0 is filtered but held over.
+      expect(sent).toEqual(['G0 X123456789']);
+      expect(filterCalls).toEqual(['G0 X123456789', 'M0']);
+
+      sender.ack();
+      sender.next();
+
+      expect(sent).toEqual(['G0 X123456789', 'M0', 'G0 Y1']);
+      expect(filterCalls).toEqual(['G0 X123456789', 'M0', 'G0 Y1']);
+    });
   });
 });

@@ -39,7 +39,8 @@ class SPCharCounting {
       bufferSize: 128, // Defaults to 128
       dataLength: 0,
       queue: [],
-      line: ''
+      line: '',
+      lineFiltered: false
     };
 
     constructor(options, callback = noop) {
@@ -68,12 +69,14 @@ class SPCharCounting {
       this.state.dataLength = 0;
       this.state.queue = [];
       this.state.line = '';
+      this.state.lineFiltered = false;
     }
 
     clear() {
       this.state.dataLength = 0;
       this.state.queue = [];
       this.state.line = '';
+      this.state.lineFiltered = false;
     }
 
     get type() {
@@ -116,6 +119,14 @@ class SPCharCounting {
 
     set line(line) {
       this.state.line = line;
+    }
+
+    get lineFiltered() {
+      return this.state.lineFiltered;
+    }
+
+    set lineFiltered(lineFiltered) {
+      this.state.lineFiltered = lineFiltered;
     }
 }
 
@@ -166,8 +177,12 @@ class Sender extends events.EventEmitter {
             // Remove leading and trailing whitespace from both ends of a string
             sp.line = sp.line || this.state.lines[this.state.sent].trim();
 
-            if (this.dataFilter) {
+            // A line held over because it does not fit the buffer yet keeps
+            // its filtered form; filtering it again on the next pass would
+            // repeat filter side effects (e.g. pausing again on M0/M1).
+            if (this.dataFilter && !sp.lineFiltered) {
               sp.line = this.dataFilter(sp.line, this.state.context) || '';
+              sp.lineFiltered = true;
             }
 
             // The newline character (\n) consumed the RX buffer space
@@ -179,12 +194,14 @@ class Sender extends events.EventEmitter {
             this.emit('change');
 
             if (sp.line.length === 0) {
+              sp.lineFiltered = false;
               this.ack(); // ack empty line
               continue;
             }
 
             const line = sp.line + '\n';
             sp.line = '';
+            sp.lineFiltered = false;
             sp.dataLength += line.length;
             sp.queue.push(line.length);
             this.emit('data', line, this.state.context);
