@@ -536,6 +536,34 @@ describe('GrblController', () => {
       expect(controller.sender.state.hold).toBe(true);
     });
 
+    test.each([
+      ['error:20'],
+      ['error: Expected command letter'],
+    ])('pausing on %s writes feed hold so buffered lines do not keep running', (errorLine) => {
+      const { controller, writes } = setup();
+
+      controller.command('gcode:load', 'test.gcode', LONG_PROGRAM);
+      controller.command('gcode:start');
+      controller.runner.parse(errorLine);
+
+      expect(writes.map(write => write.data)).toEqual([...Array.from({ length: 17 }, () => 'G0 X10\n'), '!']);
+      expect(controller.workflow.state).toBe(WORKFLOW_STATE_PAUSED);
+      expect(controller.sender.state.hold).toBe(true);
+    });
+
+    test('an ignored error neither pauses nor writes feed hold', () => {
+      const { controller, writes } = setup({
+        'state.controller.exception.ignoreErrors': true,
+      });
+
+      controller.command('gcode:load', 'test.gcode', LONG_PROGRAM);
+      controller.command('gcode:start');
+      controller.runner.parse('error:20');
+
+      expect(writes.map(write => write.data)).not.toContain('!');
+      expect(controller.workflow.state).toBe(WORKFLOW_STATE_RUNNING);
+    });
+
     test('gcode:resume writes cycle start and streams the next line', () => {
       const { controller, writes } = setup();
 
