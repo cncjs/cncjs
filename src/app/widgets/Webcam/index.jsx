@@ -21,6 +21,29 @@ const normalizeMediaSource = (mediaSource) => {
   return MEDIA_SOURCE_LOCAL;
 };
 
+/**
+ * @brief Creates the render function for the webcam settings dialog that portal() shows.
+ * @param mediaSource - the current media source
+ * @param deviceId - the current device ID
+ * @param url - the current stream URL
+ * @param onSave - called with the new settings when the user saves
+ * @return a function that renders the dialog and receives onClose from portal()
+ */
+const renderSettingsModal = ({ mediaSource, deviceId, url }, onSave) => ({ onClose }) => (
+  <Settings
+    mediaSource={mediaSource}
+    deviceId={deviceId}
+    url={url}
+    onSave={(data) => {
+      onSave(data);
+      onClose();
+    }}
+    onCancel={() => {
+      onClose();
+    }}
+  />
+);
+
 class WebcamWidget extends PureComponent {
     static propTypes = {
       widgetId: PropTypes.string.isRequired,
@@ -188,21 +211,10 @@ class WebcamWidget extends PureComponent {
                 onClick={(event) => {
                   const { mediaSource, deviceId, url } = this.state;
 
-                  portal(({ onClose }) => (
-                    <Settings
-                      mediaSource={mediaSource}
-                      deviceId={deviceId}
-                      url={url}
-                      onSave={(data) => {
-                        const { mediaSource, deviceId, url } = data;
-                        this.setState({ mediaSource, deviceId, url });
-                        onClose();
-                      }}
-                      onCancel={() => {
-                        onClose();
-                      }}
-                    />
-                  ));
+                  portal(renderSettingsModal({ mediaSource, deviceId, url }, (data) => {
+                    const { mediaSource, deviceId, url } = data;
+                    this.setState({ mediaSource, deviceId, url });
+                  }));
                 }}
               >
                 <i aria-hidden="true" className="fa fa-cog" />
