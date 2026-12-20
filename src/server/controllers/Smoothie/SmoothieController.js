@@ -609,6 +609,10 @@ class SmoothieController {
               err: true,
               msg: res.raw,
             });
+            // Pausing only holds the sender; lines already streamed into
+            // Smoothie's buffer would keep executing. Suspend stops the
+            // machine where it is, and gcode:resume sends resume.
+            this.writeln('suspend');
           }
 
           this.sender.ack();

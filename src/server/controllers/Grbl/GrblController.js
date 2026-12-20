@@ -655,7 +655,7 @@ class GrblController {
           if (pauseError) {
             this.workflow.pause({
               err: true,
-              msg: msg,
+              msg,
             });
             // Pausing only holds the sender; lines already streamed into
             // Grbl's buffer would keep executing. Feed hold stops the

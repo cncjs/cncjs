@@ -299,6 +299,30 @@ describe('SmoothieController', () => {
       expect(written(writes)).toEqual(['G0 X1\n', 'G0 X2\n', 'G4 S0.5\n', 'suspend\n']);
     });
 
+    test('pausing on error suspends so buffered lines do not keep running', () => {
+      const { controller, writes } = create();
+
+      controller.command('gcode:load', 'gcode-test', 'G0 X1\nG0 X2');
+      controller.command('gcode:start');
+      controller.runner.parse('error: Expected command letter');
+
+      expect(written(writes)).toEqual(['G0 X1\n', 'G0 X2\n', 'G4 S0.5\n', 'suspend\n']);
+      expect(controller.workflow.state).toBe('paused');
+      expect(controller.sender.state.hold).toBe(true);
+    });
+
+    test('an ignored error neither pauses nor suspends', () => {
+      setConfig({ 'state.controller.exception.ignoreErrors': true });
+      const { controller, writes } = create();
+
+      controller.command('gcode:load', 'gcode-test', 'G0 X1\nG0 X2');
+      controller.command('gcode:start');
+      controller.runner.parse('error: Expected command letter');
+
+      expect(written(writes)).not.toContain('suspend\n');
+      expect(controller.workflow.state).toBe('running');
+    });
+
     test('gcode:resume resumes the machine after a pause', () => {
       const { controller, writes } = create();
 
