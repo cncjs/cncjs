@@ -593,6 +593,69 @@ describe('GrblController', () => {
       expect(writes.map(write => write.data)).toEqual(['\x18']);
     });
 
+    test('gcode:stop with force waits for a hold that completes after 500ms', async () => {
+      const { controller, writes } = setup();
+      const setStatus = (activeState, subState) => {
+        controller.state = { ...controller.state, status: { activeState, subState } };
+      };
+
+      setStatus('Run', 0);
+      controller.command('gcode:stop', { force: true });
+      await delay(600);
+      expect(writes.map(write => write.data)).toEqual(['!']);
+
+      setStatus('Hold', 1); // Hold in-progress. Reset will throw an alarm.
+      await delay(150);
+      expect(writes.map(write => write.data)).toEqual(['!']);
+
+      setStatus('Hold', 0); // Hold complete.
+      await delay(150);
+      expect(writes.map(write => write.data)).toEqual(['!', '\x18']);
+    });
+
+    test('gcode:stop with force does not reset a program started during the wait', async () => {
+      const { controller, writes } = setup();
+
+      controller.command('gcode:load', 'test.gcode', SHORT_PROGRAM);
+      controller.state = { ...controller.state, status: { activeState: 'Run', subState: 0 } };
+      controller.command('gcode:stop', { force: true });
+      await delay(600);
+      controller.command('gcode:start');
+      controller.state = { ...controller.state, status: { activeState: 'Hold', subState: 0 } };
+      await delay(150);
+
+      expect(writes.map(write => write.data)).not.toContain('\x18');
+    });
+
+    test('gcode:stop with force ends the wait when the controller is destroyed', async () => {
+      const { controller, writes } = setup();
+
+      controller.state = { ...controller.state, status: { activeState: 'Run', subState: 0 } };
+      controller.command('gcode:stop', { force: true });
+      await delay(600);
+      controller.destroy();
+      await delay(150);
+
+      expect(writes.map(write => write.data)).toEqual(['!']);
+    });
+
+    test('gcode:stop with force gives up when the machine does not hold', async () => {
+      jest.useFakeTimers();
+      try {
+        const { controller, writes } = setup();
+
+        controller.state = { ...controller.state, status: { activeState: 'Run', subState: 0 } };
+        controller.command('gcode:stop', { force: true });
+        await jest.advanceTimersByTimeAsync(6000);
+        controller.state = { ...controller.state, status: { activeState: 'Hold', subState: 0 } };
+        await jest.advanceTimersByTimeAsync(1000);
+
+        expect(writes.map(write => write.data)).toEqual(['!']);
+      } finally {
+        jest.useRealTimers();
+      }
+    });
+
     test('gcode:stop with force writes nothing when the machine is neither running nor on hold', async () => {
       const { controller, writes } = setup();
 

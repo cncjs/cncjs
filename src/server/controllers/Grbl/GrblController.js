@@ -1453,8 +1453,27 @@ class GrblController {
 
             await delay(500); // delay 500ms
 
+            // The hold may complete, or be reported, later than 500ms: the machine needs time to
+            // decelerate, and the state is up to two query intervals (250ms each) behind.
+            // * Hold:0 Hold complete. Ready to resume.
+            // * Hold:1 Hold in-progress. Reset will throw an alarm.
+            const isHoldPending = () => {
+              const { activeState, subState } = { ..._.get(this.state, 'status') };
+              return (activeState === GRBL_ACTIVE_STATE_RUN) || (activeState === GRBL_ACTIVE_STATE_HOLD && subState > 0);
+            };
+            const startTime = Date.now();
+            const toleranceTime = 5000; // 5 seconds
+            while (this.isOpen() && isHoldPending() && (Date.now() - startTime < toleranceTime)) {
+              await delay(50); // eslint-disable-line no-await-in-loop
+            }
+
+            // Do not reset a program started in the meantime
+            if (this.isClose() || this.workflow.state !== WORKFLOW_STATE_IDLE) {
+              return;
+            }
+
             activeState = _.get(this.state, 'status.activeState', '');
-            if (activeState === GRBL_ACTIVE_STATE_HOLD) {
+            if (activeState === GRBL_ACTIVE_STATE_HOLD && !isHoldPending()) {
               this.write('\x18'); // ^x
             }
           }
