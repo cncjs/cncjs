@@ -2,9 +2,10 @@
 "cncjs": patch
 ---
 
-fix(Grbl): feed hold when pausing on error
+fix(Grbl/Smoothie): feed hold when pausing on error
 
-When a running job hit a Grbl error, cncjs paused the workflow, which only
-holds the sender, so lines already buffered in Grbl kept executing. It now
-sends a feed hold (`!`) when pausing on an error; resume already sends
-cycle start (`~`).
+When a running job hit an error, cncjs paused the workflow, which only
+holds the sender, so lines already buffered in the controller kept
+executing. Grbl now gets a feed hold (`!`) and Smoothie a `suspend`
+when pausing on an error; resume already sends cycle start (`~`) /
+`resume`.
