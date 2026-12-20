@@ -78,13 +78,22 @@ class MarlinLineParserResultTemperature {
       redundant: {},
     };
 
-    const re = /(?:(?:(T\d+|T|B|C|L|P|M|S|R):([0-9\.\-]+)\s+\/([0-9\.\-]+)(?:\s+\((?:[0-9\.\-]+)\))?)|(?:(@|B@|C@|@\d+):([0-9\.\-]+))|(?:(W):(\?|[0-9]+)))/ig;
+    // The target is optional: Marlin prints probe (P), board (M) and
+    // SoC (S) temperatures without one, e.g. "P:24.5 M:30.1 S:41.2".
+    const re = /(?:(?:(T\d+|T|B|C|L|P|M|S|R):([0-9\.\-]+)(?:\s+\/([0-9\.\-]+)(?:\s+\((?:[0-9\.\-]+)\))?)?)|(?:(@|B@|C@|@\d+):([0-9\.\-]+))|(?:(W):(\?|[0-9]+)))/ig;
 
     while ((r = re.exec(line))) {
       // r[1] = T0, T1, T, B, C, L, P, M, S, R
       // r[4] = @, B@, C@, @0, @1
       // r[6] = W
       const key = r[1] || r[4] || r[6];
+
+      // Only probe, board and SoC readings come without a target.
+      // A targetless heater reading (e.g. "ok T:0") is not a
+      // temperature report and stays ignored.
+      if (r[1] && r[3] === undefined && !['P', 'M', 'S'].includes(key)) {
+        continue;
+      }
 
       { // Multi-Hotend (T0:293.0 /0.0)
         const found = ensureString(key).match(/^T(\d+)$/);
