@@ -14,6 +14,17 @@ class CommandInput extends PureComponent {
       value: ''
     };
 
+    /**
+     * @brief Sets enterkeyhint on the input, which labels the Enter key of a touch keyboard "Send". React 15 drops
+     * DOM attributes it does not know, so enterkeyhint as a JSX prop never reached the input.
+     * @param node - the input element, or null when it unmounts
+     */
+    setInputNode = (node) => {
+      if (node) {
+        node.setAttribute('enterkeyhint', 'send');
+      }
+    };
+
     handleChange = (event) => {
       this.setState({ value: event.target.value });
     };
@@ -34,6 +45,7 @@ class CommandInput extends PureComponent {
       return (
         <form className={styles.commandInput} onSubmit={this.handleSubmit}>
           <input
+            ref={this.setInputNode}
             type="text"
             className="form-control"
             value={value}
@@ -44,7 +56,6 @@ class CommandInput extends PureComponent {
             autoCorrect="off"
             autoCapitalize="off"
             spellCheck={false}
-            enterkeyhint="send"
           />
           <button
             type="submit"
