@@ -145,6 +145,11 @@ class Tool extends PureComponent {
   };
 
   componentWillReceiveProps(nextProps) {
+    if (this.state.isToolProbeCustomCommandsEditable) {
+      // Controller state updates arrive while the user is typing. Keep the unsaved text.
+      return;
+    }
+
     const toolProbeCustomCommands = get(nextProps.state.toolConfig, 'toolProbeCustomCommands');
     if (toolProbeCustomCommands !== this.state.toolProbeCustomCommands) {
       this.setState({ toolProbeCustomCommands });
