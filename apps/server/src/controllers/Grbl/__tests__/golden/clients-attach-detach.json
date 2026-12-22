@@ -1,0 +1,542 @@
+[
+  {
+    "step": "A attaches to an idle machine",
+    "sockets": {
+      "A": [
+        {
+          "name": "serialport:open",
+          "args": [
+            {
+              "port": "/dev/ttyFAKE",
+              "baudrate": 115200,
+              "controllerType": "Grbl",
+              "inuse": true,
+              "capabilities": [
+                "machine:state",
+                "jog:start"
+              ]
+            }
+          ]
+        },
+        {
+          "name": "controller:settings",
+          "args": [
+            "Grbl",
+            {
+              "version": "1.1h",
+              "parameters": {},
+              "settings": {
+                "$0": "10"
+              }
+            }
+          ]
+        },
+        {
+          "name": "Grbl:settings",
+          "args": "same payload as controller:settings"
+        },
+        {
+          "name": "controller:state",
+          "args": [
+            "Grbl",
+            {
+              "status": {
+                "activeState": "Idle",
+                "mpos": {
+                  "x": "0.000",
+                  "y": "0.000",
+                  "z": "0.000"
+                },
+                "wpos": {
+                  "x": "0.000",
+                  "y": "0.000",
+                  "z": "0.000"
+                },
+                "ov": [],
+                "subState": 0,
+                "feedrate": 0,
+                "spindle": 0,
+                "pinState": ""
+              },
+              "parserstate": {
+                "modal": {
+                  "motion": "G0",
+                  "wcs": "G54",
+                  "plane": "G17",
+                  "units": "G21",
+                  "distance": "G90",
+                  "feedrate": "G94",
+                  "program": "M0",
+                  "spindle": "M5",
+                  "coolant": "M9"
+                },
+                "tool": "",
+                "feedrate": "",
+                "spindle": ""
+              }
+            }
+          ]
+        },
+        {
+          "name": "Grbl:state",
+          "args": "same payload as controller:state"
+        },
+        {
+          "name": "feeder:status",
+          "args": [
+            {
+              "hold": false,
+              "holdReason": null,
+              "queue": 0,
+              "pending": false,
+              "changed": false
+            }
+          ]
+        },
+        {
+          "name": "sender:status",
+          "args": [
+            {
+              "sp": 1,
+              "hold": false,
+              "holdReason": null,
+              "name": "",
+              "context": {},
+              "size": 0,
+              "total": 0,
+              "sent": 0,
+              "received": 0,
+              "startTime": 0,
+              "finishTime": 0,
+              "elapsedTime": 0,
+              "remainingTime": 0
+            }
+          ]
+        },
+        {
+          "name": "workflow:state",
+          "args": [
+            "idle"
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "step": "job started (A only)",
+    "sockets": {
+      "A": [
+        {
+          "name": "gcode:load",
+          "args": [
+            "job.nc",
+            "G0 X1\nG0 X2\n%wait ; Wait for the planner to empty",
+            {}
+          ]
+        },
+        {
+          "name": "workflow:state",
+          "args": [
+            "running"
+          ]
+        },
+        {
+          "name": "feeder:status",
+          "args": [
+            {
+              "hold": false,
+              "holdReason": null,
+              "queue": 0,
+              "pending": false,
+              "changed": false
+            }
+          ]
+        },
+        {
+          "name": "sender:status",
+          "args": [
+            {
+              "sp": 1,
+              "hold": true,
+              "holdReason": {
+                "data": "%wait",
+                "msg": "%wait ; Wait for the planner to empty"
+              },
+              "name": "job.nc",
+              "context": {
+                "global": {},
+                "xmin": 0,
+                "xmax": 0,
+                "ymin": 0,
+                "ymax": 0,
+                "zmin": 0,
+                "zmax": 0,
+                "mposx": 0,
+                "mposy": 0,
+                "mposz": 0,
+                "mposa": 0,
+                "mposb": 0,
+                "mposc": 0,
+                "posx": 0,
+                "posy": 0,
+                "posz": 0,
+                "posa": 0,
+                "posb": 0,
+                "posc": 0,
+                "modal": {
+                  "motion": "G0",
+                  "wcs": "G54",
+                  "plane": "G17",
+                  "units": "G21",
+                  "distance": "G90",
+                  "feedrate": "G94",
+                  "program": "M0",
+                  "spindle": "M5",
+                  "coolant": "M9"
+                },
+                "tool": 0,
+                "params": {},
+                "Math": {},
+                "JSON": {}
+              },
+              "size": 49,
+              "total": 3,
+              "sent": 3,
+              "received": 1,
+              "startTime": 1700000000300,
+              "finishTime": 0,
+              "elapsedTime": 0,
+              "remainingTime": 0
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "step": "B attaches mid-job",
+    "sockets": {
+      "A": [],
+      "B": [
+        {
+          "name": "serialport:open",
+          "args": [
+            {
+              "port": "/dev/ttyFAKE",
+              "baudrate": 115200,
+              "controllerType": "Grbl",
+              "inuse": true,
+              "capabilities": [
+                "machine:state",
+                "jog:start"
+              ]
+            }
+          ]
+        },
+        {
+          "name": "controller:settings",
+          "args": [
+            "Grbl",
+            {
+              "version": "1.1h",
+              "parameters": {},
+              "settings": {
+                "$0": "10"
+              }
+            }
+          ]
+        },
+        {
+          "name": "Grbl:settings",
+          "args": "same payload as controller:settings"
+        },
+        {
+          "name": "controller:state",
+          "args": [
+            "Grbl",
+            {
+              "status": {
+                "activeState": "Idle",
+                "mpos": {
+                  "x": "0.000",
+                  "y": "0.000",
+                  "z": "0.000"
+                },
+                "wpos": {
+                  "x": "0.000",
+                  "y": "0.000",
+                  "z": "0.000"
+                },
+                "ov": [],
+                "subState": 0,
+                "feedrate": 0,
+                "spindle": 0,
+                "pinState": ""
+              },
+              "parserstate": {
+                "modal": {
+                  "motion": "G0",
+                  "wcs": "G54",
+                  "plane": "G17",
+                  "units": "G21",
+                  "distance": "G90",
+                  "feedrate": "G94",
+                  "program": "M0",
+                  "spindle": "M5",
+                  "coolant": "M9"
+                },
+                "tool": "",
+                "feedrate": "",
+                "spindle": ""
+              }
+            }
+          ]
+        },
+        {
+          "name": "Grbl:state",
+          "args": "same payload as controller:state"
+        },
+        {
+          "name": "feeder:status",
+          "args": [
+            {
+              "hold": false,
+              "holdReason": null,
+              "queue": 0,
+              "pending": false,
+              "changed": false
+            }
+          ]
+        },
+        {
+          "name": "sender:status",
+          "args": [
+            {
+              "sp": 1,
+              "hold": true,
+              "holdReason": {
+                "data": "%wait",
+                "msg": "%wait ; Wait for the planner to empty"
+              },
+              "name": "job.nc",
+              "context": {
+                "global": {},
+                "xmin": 0,
+                "xmax": 0,
+                "ymin": 0,
+                "ymax": 0,
+                "zmin": 0,
+                "zmax": 0,
+                "mposx": 0,
+                "mposy": 0,
+                "mposz": 0,
+                "mposa": 0,
+                "mposb": 0,
+                "mposc": 0,
+                "posx": 0,
+                "posy": 0,
+                "posz": 0,
+                "posa": 0,
+                "posb": 0,
+                "posc": 0,
+                "modal": {
+                  "motion": "G0",
+                  "wcs": "G54",
+                  "plane": "G17",
+                  "units": "G21",
+                  "distance": "G90",
+                  "feedrate": "G94",
+                  "program": "M0",
+                  "spindle": "M5",
+                  "coolant": "M9"
+                },
+                "tool": 0,
+                "params": {},
+                "Math": {},
+                "JSON": {}
+              },
+              "size": 49,
+              "total": 3,
+              "sent": 3,
+              "received": 1,
+              "startTime": 1700000000300,
+              "finishTime": 0,
+              "elapsedTime": 0,
+              "remainingTime": 0
+            }
+          ]
+        },
+        {
+          "name": "gcode:load",
+          "args": [
+            "job.nc",
+            "G0 X1\nG0 X2\n%wait ; Wait for the planner to empty",
+            {
+              "global": {},
+              "xmin": 0,
+              "xmax": 0,
+              "ymin": 0,
+              "ymax": 0,
+              "zmin": 0,
+              "zmax": 0,
+              "mposx": 0,
+              "mposy": 0,
+              "mposz": 0,
+              "mposa": 0,
+              "mposb": 0,
+              "mposc": 0,
+              "posx": 0,
+              "posy": 0,
+              "posz": 0,
+              "posa": 0,
+              "posb": 0,
+              "posc": 0,
+              "modal": {
+                "motion": "G0",
+                "wcs": "G54",
+                "plane": "G17",
+                "units": "G21",
+                "distance": "G90",
+                "feedrate": "G94",
+                "program": "M0",
+                "spindle": "M5",
+                "coolant": "M9"
+              },
+              "tool": 0,
+              "params": {},
+              "Math": {},
+              "JSON": {}
+            }
+          ]
+        },
+        {
+          "name": "workflow:state",
+          "args": [
+            "running"
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "step": "A detached, pause + resume",
+    "sockets": {
+      "A": [
+        {
+          "name": "workflow:state",
+          "args": [
+            "paused"
+          ]
+        },
+        {
+          "name": "serialport:write",
+          "args": [
+            "!",
+            {
+              "source": "client"
+            }
+          ]
+        }
+      ],
+      "B": [
+        {
+          "name": "workflow:state",
+          "args": [
+            "paused"
+          ]
+        },
+        {
+          "name": "serialport:write",
+          "args": [
+            "!",
+            {
+              "source": "client"
+            }
+          ]
+        },
+        {
+          "name": "serialport:write",
+          "args": [
+            "~",
+            {
+              "source": "client"
+            }
+          ]
+        },
+        {
+          "name": "workflow:state",
+          "args": [
+            "running"
+          ]
+        },
+        {
+          "name": "feeder:status",
+          "args": [
+            {
+              "hold": false,
+              "holdReason": null,
+              "queue": 0,
+              "pending": false,
+              "changed": false
+            }
+          ]
+        },
+        {
+          "name": "sender:status",
+          "args": [
+            {
+              "sp": 1,
+              "hold": false,
+              "holdReason": null,
+              "name": "job.nc",
+              "context": {
+                "global": {},
+                "xmin": 0,
+                "xmax": 0,
+                "ymin": 0,
+                "ymax": 0,
+                "zmin": 0,
+                "zmax": 0,
+                "mposx": 0,
+                "mposy": 0,
+                "mposz": 0,
+                "mposa": 0,
+                "mposb": 0,
+                "mposc": 0,
+                "posx": 0,
+                "posy": 0,
+                "posz": 0,
+                "posa": 0,
+                "posb": 0,
+                "posc": 0,
+                "modal": {
+                  "motion": "G0",
+                  "wcs": "G54",
+                  "plane": "G17",
+                  "units": "G21",
+                  "distance": "G90",
+                  "feedrate": "G94",
+                  "program": "M0",
+                  "spindle": "M5",
+                  "coolant": "M9"
+                },
+                "tool": 0,
+                "params": {},
+                "Math": {},
+                "JSON": {}
+              },
+              "size": 49,
+              "total": 3,
+              "sent": 3,
+              "received": 1,
+              "startTime": 1700000000300,
+              "finishTime": 0,
+              "elapsedTime": 250,
+              "remainingTime": 0
+            }
+          ]
+        }
+      ]
+    }
+  }
+]

@@ -1,0 +1,18 @@
+// Size tiers of the tablet UI. Import in a component's .styl: `@import '../../styles/breakpoints'` and use `@media $bp-short`.
+// Media queries only (the target is Chrome 101: no container queries, no dvh, no :has()). The same numbers are
+// repeated as plain CSS in tokens.styl (custom properties cannot be used inside a media query): change both together.
+//
+// Width tiers: XL >= 1200 | L 960..1199 (8" tablet landscape 962) | M 720..959 (portrait 800) | S < 720 (phones)
+// Height tiers: tall >= 760 | medium 620..759 | short < 620 (8" tablet landscape 578; phone landscape ~390)
+// The defaults in the components are the biggest tier (XL x tall); every query below only removes space.
+$bp-below-xl = '(max-width: 1199px)'
+$bp-below-l = '(max-width: 959px)'
+$bp-below-m = '(max-width: 719px)'
+$bp-below-tall = '(max-height: 759px)'
+$bp-short = '(max-height: 619px)'
+// Landscape (two columns) combined with a tier: the screens switch layout here, never in portrait.
+$bp-land-below-xl = '(orientation: landscape) and (max-width: 1199px)'
+$bp-land-below-l = '(orientation: landscape) and (max-width: 959px)'
+$bp-land-below-tall = '(orientation: landscape) and (max-height: 759px)'
+$bp-land-short = '(orientation: landscape) and (max-height: 619px)'
+$bp-port-below-m = '(orientation: portrait) and (max-width: 719px)'

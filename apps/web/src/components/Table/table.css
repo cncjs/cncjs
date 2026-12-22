@@ -1,0 +1,207 @@
+/*
+ * Local replacement for `@trendmicro/react-table` (v1.0.1-alpha.2): a semantic <table> with the library's look.
+ * The `table---<name>---x` class names (hashes replaced by `x`) are matched by `styles/theme-overrides.styl`.
+ * The fixed header is a sticky <thead> inside the scroll container instead of JS-measured, scroll-synced divs.
+ */
+.table---table-wrapper---x {
+  box-sizing: border-box;
+  line-height: 20px;
+  border: 1px solid #ddd;
+  position: relative;
+}
+.table---table-wrapper---x *,
+.table---table-wrapper---x *:before,
+.table---table-wrapper---x *:after {
+  box-sizing: inherit;
+}
+.table---table-area---x {
+  position: relative;
+}
+.table---table-scroll---x {
+  overflow-x: auto;
+}
+.table---table-fixed-header---x > .table---table-area---x > .table---table-scroll---x {
+  overflow-y: auto;
+}
+.table---table---x {
+  width: 100%;
+  max-width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  background-color: #fff;
+}
+.table---table-fixed-header---x > .table---table-area---x > .table---table-scroll---x > .table---table---x > .table---thead---x > .table---tr---x > .table---th---x {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background-color: #fff;
+}
+.table---table---x > .table---thead---x > .table---tr---x > .table---th---x,
+.table---table---x > .table---tbody---x > .table---tr---x > .table---td---x {
+  padding: 8px 12px;
+  vertical-align: top;
+  text-align: left;
+}
+.table---table---x > .table---thead---x > .table---tr---x > .table---th---x {
+  vertical-align: middle;
+}
+.table---table---x > .table---thead---x > .table---tr---x > .table---th---x {
+  color: #777;
+  font-weight: bold;
+}
+.table---table---x > .table---tbody---x > .table---tr---x > .table---td---x > .table---td-content---x {
+  white-space: normal;
+}
+.table---table-auto-fit---x .table---table---x > .table---thead---x > .table---tr---x,
+.table---table-auto-fit---x .table---table---x > .table---tbody---x > .table---tr---x {
+  white-space: nowrap;
+}
+.table---tr-expand---x > .table---td---x {
+  white-space: normal;
+}
+
+/* bordered */
+.table---table-bordered---x > .table---table-area---x > .table---table-scroll---x > .table---table---x > .table---thead---x > .table---tr---x > .table---th---x,
+.table---table-bordered---x > .table---table-area---x > .table---table-scroll---x > .table---table---x > .table---tbody---x > .table---tr---x > .table---td---x {
+  border: 1px solid #ddd;
+  border-width: 0 1px 1px 0;
+}
+.table---table-bordered---x > .table---table-area---x > .table---table-scroll---x > .table---table---x > .table---thead---x > .table---tr---x > .table---th---x:first-child,
+.table---table-bordered---x > .table---table-area---x > .table---table-scroll---x > .table---table---x > .table---tbody---x > .table---tr---x > .table---td---x:first-child {
+  border-left-width: 0;
+}
+.table---table-bordered---x > .table---table-area---x > .table---table-scroll---x > .table---table---x > .table---thead---x > .table---tr---x > .table---th---x:last-child,
+.table---table-bordered---x > .table---table-area---x > .table---table-scroll---x > .table---table---x > .table---tbody---x > .table---tr---x > .table---td---x:last-child {
+  border-right-width: 0;
+}
+.table---table-bordered---x > .table---table-area---x > .table---table-scroll---x > .table---table---x > .table---thead---x > .table---tr---x > .table---th---x {
+  background-color: #eee;
+  border-bottom-width: 2px;
+  border-bottom-color: #ccc;
+}
+.table---table-bordered---x > .table---table-area---x > .table---table-scroll---x > .table---table---x > .table---tbody---x > .table---tr---x:last-child > .table---td---x {
+  border-bottom-width: 0;
+}
+
+/* minimalism (bordered={false}) */
+.table---table-minimalism---x.table---table-wrapper---x {
+  border: 0;
+}
+.table---table-minimalism---x > .table---table-area---x > .table---table-scroll---x > .table---table---x > .table---thead---x > .table---tr---x > .table---th---x,
+.table---table-minimalism---x > .table---table-area---x > .table---table-scroll---x > .table---table---x > .table---tbody---x > .table---tr---x > .table---td---x {
+  border-bottom: 1px solid #ddd;
+}
+.table---table-minimalism---x > .table---table-area---x > .table---table-scroll---x > .table---table---x > .table---thead---x > .table---tr---x > .table---th---x {
+  border-bottom-width: 2px;
+  border-bottom-color: #ccc;
+}
+
+/* sortable header cells */
+.table---table---x > .table---thead---x > .table---tr---x > .table---th---x.table---sortable-highlight---x {
+  color: #222;
+}
+.table---table---x > .table---thead---x > .table---tr---x > .table---th---x.table---sortable---x {
+  cursor: pointer;
+}
+.table---table---x > .table---thead---x > .table---tr---x > .table---th---x.table---sortable---x:hover {
+  background-color: #f4f4f4;
+}
+.table---table---x > .table---thead---x > .table---tr---x > .table---th---x.table---sortable---x:focus-visible {
+  outline: 2px solid #66afe9;
+  outline-offset: -2px;
+}
+.table---table---x > .table---thead---x > .table---tr---x > .table---th---x.table---sortable---x .table---order-asc---x,
+.table---table---x > .table---thead---x > .table---tr---x > .table---th---x.table---sortable---x .table---order-desc---x {
+  vertical-align: top;
+  margin-top: 1px;
+  display: inline-block;
+  width: 16px;
+  height: 16px;
+}
+.table---table---x > .table---thead---x > .table---tr---x > .table---th---x.table---sortable---x .table---order-asc---x {
+  background-image: url(data:image/svg+xml;base64,PD94bWwgdmVyc2lvbj0iMS4wIiBlbmNvZGluZz0idXRmLTgiPz4NCjwhLS0gR2VuZXJhdG9yOiBBZG9iZSBJbGx1c3RyYXRvciAxNi4wLjAsIFNWRyBFeHBvcnQgUGx1Zy1JbiAuIFNWRyBWZXJzaW9uOiA2LjAwIEJ1aWxkIDApICAtLT4NCjwhRE9DVFlQRSBzdmcgUFVCTElDICItLy9XM0MvL0RURCBTVkcgMS4xLy9FTiIgImh0dHA6Ly93d3cudzMub3JnL0dyYXBoaWNzL1NWRy8xLjEvRFREL3N2ZzExLmR0ZCI+DQo8c3ZnIHZlcnNpb249IjEuMSIgaWQ9IkxheWVyXzEiIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyIgeG1sbnM6eGxpbms9Imh0dHA6Ly93d3cudzMub3JnLzE5OTkveGxpbmsiIHg9IjBweCIgeT0iMHB4Ig0KCSB3aWR0aD0iMTZweCIgaGVpZ2h0PSIxNnB4IiB2aWV3Qm94PSIwIDAgMTYgMTYiIGVuYWJsZS1iYWNrZ3JvdW5kPSJuZXcgMCAwIDE2IDE2IiB4bWw6c3BhY2U9InByZXNlcnZlIj4NCjxwYXRoIGlkPSJpY29uVGhTb3J0XzJfIiBmaWxsPSIjMjIyMjIyIiBkPSJNMTEuOSw3LjdsLTMtMi41bDAsMGwwLDBjMC0wLjEtMC4xMDMsMC0wLjEwMy0wLjFTOC43LDUsOC43LDVIOC42bDAsMGwwLDBIOC41bDAsMGwwLDANCglIOC40bDAsMEM4LjMsNS4xLDguMiw1LjEsOC4xLDUuMmwwLDBsLTMsMi41QzQuOSw3LjksNC44LDguMiw1LDguNHMwLjUsMC4yLDAuNywwLjFMOCw2LjZ2NS45QzgsMTIuOCw4LjIsMTMsOC41LDEzDQoJQzguNywxMyw5LDEyLjgsOSwxMi41VjYuNmwyLjIsMS45YzAuMiwwLjEsMC41LDAuMSwwLjctMC4xQzEyLjEsOC4yLDEyLDcuOSwxMS45LDcuN3oiLz4NCjwvc3ZnPg0K);
+}
+.table---table---x > .table---thead---x > .table---tr---x > .table---th---x.table---sortable---x .table---order-desc---x {
+  background-image: url(data:image/svg+xml;base64,PD94bWwgdmVyc2lvbj0iMS4wIiBlbmNvZGluZz0idXRmLTgiPz4NCjwhLS0gR2VuZXJhdG9yOiBBZG9iZSBJbGx1c3RyYXRvciAxNi4wLjAsIFNWRyBFeHBvcnQgUGx1Zy1JbiAuIFNWRyBWZXJzaW9uOiA2LjAwIEJ1aWxkIDApICAtLT4NCjwhRE9DVFlQRSBzdmcgUFVCTElDICItLy9XM0MvL0RURCBTVkcgMS4xLy9FTiIgImh0dHA6Ly93d3cudzMub3JnL0dyYXBoaWNzL1NWRy8xLjEvRFREL3N2ZzExLmR0ZCI+DQo8c3ZnIHZlcnNpb249IjEuMSIgaWQ9IkxheWVyXzEiIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyIgeG1sbnM6eGxpbms9Imh0dHA6Ly93d3cudzMub3JnLzE5OTkveGxpbmsiIHg9IjBweCIgeT0iMHB4Ig0KCSB3aWR0aD0iMTZweCIgaGVpZ2h0PSIxNnB4IiB2aWV3Qm94PSIwIDAgMTYgMTYiIGVuYWJsZS1iYWNrZ3JvdW5kPSJuZXcgMCAwIDE2IDE2IiB4bWw6c3BhY2U9InByZXNlcnZlIj4NCjxwYXRoIGlkPSJpY29uVGhTb3J0XzFfIiBmaWxsPSIjMjIyMjIyIiBkPSJNMTEuOSw5LjZDMTEuNyw5LjQsMTEuNCw5LjQsMTEuMiw5LjVMOSwxMS40VjUuNUM5LDUuMiw4LjcsNSw4LjUsNUM4LjIsNSw4LDUuMiw4LDUuNQ0KCXY1LjlMNS43LDkuNUM1LjUsOS40LDUuMiw5LjQsNSw5LjZjLTAuMiwwLjItMC4xLDAuNSwwLjEsMC43bDMsMi41bDAsMEM4LjIsMTIuOSw4LjMsMTIuOSw4LjQsMTNsMCwwaDAuMWwwLDBsMCwwaDAuMWwwLDBsMCwwSDguNw0KCWMwLDAsMC4xLDAsMC4xLTAuMUM4LjgsMTIuOCw4LjksMTIuOSw4LjksMTIuOGwwLDBsMCwwbDMtMi41QzEyLDEwLjEsMTIuMSw5LjgsMTEuOSw5LjZ6Ii8+DQo8L3N2Zz4NCg==);
+}
+
+/* hover and clickable rows */
+.table---table-hover---x > .table---table-area---x > .table---table-scroll---x > .table---table---x > .table---tbody---x > .table---tr---x:hover {
+  background-color: #e6f4fc;
+}
+.table---tr-clickable---x {
+  cursor: pointer;
+}
+.table---tr-clickable---x:focus-visible {
+  outline: 2px solid #66afe9;
+  outline-offset: -2px;
+}
+
+/* empty state */
+.table---table---x > .table---tbody---x > .table---tr---x > .table---table-placeholder---x {
+  text-align: center;
+  padding: 44px 12px;
+  color: #999;
+  border: 0;
+}
+.table---table-no-data-loader---x {
+  height: 108px;
+}
+
+/* loading overlay */
+.table---loader-overlay---x {
+  background-color: rgba(255, 255, 255, 0.8);
+  cursor: wait;
+  position: absolute;
+  top: 38px;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  z-index: 2;
+}
+.table---loader-overlay---x.table---no-header---x {
+  top: 0;
+}
+.table---loader-overlay---x .table---loader---x {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  margin-top: -16px;
+  margin-left: -16px;
+}
+.table---loader-overlay---x .table---loader---x.table---loader-large---x {
+  margin-top: -28px;
+  margin-left: -28px;
+}
+.table---loader-overlay---x .table---loader---x.table---loader-small---x {
+  margin-top: -8px;
+  margin-left: -8px;
+}
+.table---loader---x {
+  display: inline-block;
+  margin: 0 auto;
+  position: relative;
+  text-indent: -9999em;
+  vertical-align: top;
+  border: 2px solid rgba(0, 0, 0, 0.2);
+  border-left-color: rgba(0, 0, 0, 0.8);
+  border-radius: 50%;
+  transform: translateZ(0);
+  animation: table---spinner---x 1s infinite linear;
+}
+.table---loader-large---x {
+  width: 56px;
+  height: 56px;
+}
+.table---loader-small---x {
+  width: 16px;
+  height: 16px;
+}
+@keyframes table---spinner---x {
+  0% {
+    transform: rotate(0deg);
+  }
+  100% {
+    transform: rotate(360deg);
+  }
+}

@@ -6,35 +6,35 @@ layout, configuration, or lifecycle.
 
 ## Read first
 
-- Workspace shell: `src/app/containers/Workspace/Workspace.jsx`,
+- Workspace shell: `apps/web/src/containers/Workspace/Workspace.jsx`,
   `PrimaryWidgets.jsx`, `SecondaryWidgets.jsx`, `DefaultWidgets.jsx`,
   `Widget.jsx`, and `WidgetManager/`.
-- Widget shell: `src/app/components/Widget/` (`Widget.jsx`, `Header.jsx`,
+- Widget shell: `apps/web/src/components/Widget/` (`Widget.jsx`, `Header.jsx`,
   `Controls.jsx`, `DropdownButton.jsx`, `index.styl`).
-- Persistence: `src/app/store/index.js`, `src/app/store/defaultState.js`,
-  `src/app/lib/immutable-store.js`.
-- Widget config: `src/app/widgets/WidgetConfig.js`.
-- Cross-boundary client: `src/app/lib/controller/Controller.js`,
-  `src/app/lib/controller/index.js`, and the widget's `index.jsx`/state module.
-- Server when relevant: `src/server/services/cncengine/CNCEngine.js`, the
-  controller emit sites under `src/server/controllers/`, and
-  `src/server/api/index.js`.
+- Persistence: `apps/web/src/store/index.js`, `apps/web/src/store/defaultState.js`,
+  `apps/web/src/lib/immutable-store.js`.
+- Widget config: `apps/web/src/widgets/WidgetConfig.js`.
+- Cross-boundary client: `apps/web/src/lib/controller/Controller.js`,
+  `apps/web/src/lib/controller/index.js`, and the widget's `index.jsx`/state module.
+- Server when relevant: `apps/server/src/services/cncengine/CNCEngine.js`, the
+  controller emit sites under `apps/server/src/controllers/`, and
+  `apps/server/src/api/index.js`.
 - Tests: the widget's `__tests__` if one exists, the Webcam component test, and
-  the controller tests under `src/server/controllers/`.
+  the controller tests under `apps/server/src/controllers/`.
 
 ## Architecture contract
 
 - The widget registry is the explicit name-to-component map in
-  `src/app/containers/Workspace/Widget.jsx`. `widgetId` is either `name` or
+  `apps/web/src/containers/Workspace/Widget.jsx`. `widgetId` is either `name` or
   `name:<uuid>`; the registry lookup uses the part before the colon. When
   adding or removing a widget, keep that map, the `WidgetManager` list, and the
-  `widgets` keys in `src/app/store/defaultState.js` in sync.
+  `widgets` keys in `apps/web/src/store/defaultState.js` in sync.
 - `[data-widget-id="<id>"]` is the workspace host anchor on the wrapper div in
   `DefaultWidgets`, `PrimaryWidgets`, and `SecondaryWidgets`. Sortable uses
   `dataIdAttr: 'data-widget-id'`, `handle: '.sortable-handle'`, and
   `filter: '.sortable-filter'`.
 - Framed widgets render `role="region"` through
-  `src/app/components/Widget/Widget.jsx`, with labels such as `Grbl widget` and
+  `apps/web/src/components/Widget/Widget.jsx`, with labels such as `Grbl widget` and
   `3D Visualizer widget`. Visualizer sets `borderless`; there is no unframed
   registry flag.
 - Shell controls expose `aria-label="Collapse"`/`"Expand"`, `aria-expanded`,
@@ -64,7 +64,7 @@ layout, configuration, or lifecycle.
 - Workspace Settings import and restore persist the local config and reload
   the page. Export reads the local config and downloads it without reloading.
   Do not confuse this store with server machine-state, user, or record APIs.
-- Controller data arrives through the `src/app/lib/controller` singleton:
+- Controller data arrives through the `apps/web/src/lib/controller` singleton:
   `startup` provides `loadedControllers`, `baudrates`, and `ports`;
   `serialport:open` sets `port` and `type`; `serialport:close` clears them;
   `controller:settings` and `controller:state` arrive as `(type, payload)`;
@@ -108,6 +108,6 @@ layout, configuration, or lifecycle.
    iterating). Fix Webpack ESLint overlays at source.
 5. Run the narrow unit suite first, then the integration suite that crosses the
    changed boundary. Finish edits before the manual check; Webpack HMR rebuilds
-   the app and there is no e2e runner to coordinate with.
+   the app; `yarn e2e` runs its own stack and does not share this server.
 6. Review the actual running app at the sizes and states you changed. Report
    the boundary you exercised and the evidence kind, not just "it works".

@@ -16,7 +16,7 @@ Source paths in this skill and its references are repository-relative.
 
 - Read `AGENTS.md` for the stack, commands, and repository conventions; read
   `CONTRIBUTING.md` for contribution and localization guidance.
-- This checkout uses React 15.6 class components and Stylus. Reuse the owning
+- This checkout uses React 18 (many legacy class components, new code as function components with hooks) and Stylus. Reuse the owning
   component, store, API, service, or controller flow. Do not introduce a second
   component, state, or API architecture alongside the existing one.
 - Never claim unrun checks or treat mocks as execution evidence. Tests must not

@@ -1,0 +1,150 @@
+@import '../styles/breakpoints';
+
+.rail {
+    flex: none;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: var(--t-space-2);
+    padding: var(--t-space-5) 0 var(--t-space-4);
+    background: var(--t-surface-fade);
+    border-right: var(--t-border-w) solid var(--t-border);
+    -webkit-backdrop-filter: blur(10px);
+    backdrop-filter: blur(10px);
+}
+
+.landscape {
+    width: var(--t-rail-w);
+}
+
+.portrait {
+    width: 92px;
+}
+
+.logo {
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    margin-bottom: var(--t-space-4);
+    border-radius: var(--t-radius-sm);
+    background: linear-gradient(135deg, #3563e9, #8f6bff);
+    box-shadow: 0 8px 20px -8px var(--t-accent-glow);
+    color: #ffffff;
+    font-size: 15px;
+    font-weight: 800;
+    letter-spacing: .02em;
+}
+
+.tabs {
+    display: flex;
+    flex: 1 1 auto;
+    min-height: 0;
+    width: 100%;
+    flex-direction: column;
+    align-items: center;
+    gap: var(--t-space-2);
+}
+
+.tab {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    width: calc(100% - var(--t-space-3));
+    height: var(--t-tab-h);
+    margin: 0;
+    padding: 0 var(--t-space-1);
+    border: 0;
+    border-radius: var(--t-radius);
+    background: transparent;
+    color: var(--t-text-muted);
+    font: inherit;
+    font-size: 13px;
+    font-weight: 700;
+    letter-spacing: .01em;
+    cursor: pointer;
+    transition: background-color var(--t-ease), color var(--t-ease);
+
+    &:active {
+        background: var(--t-surface-pressed);
+    }
+}
+
+// Pinned to the bottom of the rail (Settings), above the portrait Feed Hold / Reset keys.
+.end {
+    margin-top: auto;
+}
+
+// Selected: a filled accent-tinted tile, full-contrast text, accent icon and a pip on the rail edge: not color alone.
+.selected {
+    background: var(--t-accent-soft);
+    box-shadow: inset 0 0 0 var(--t-border-w) var(--t-accent-edge);
+    color: var(--t-text);
+    font-weight: 850;
+
+    svg {
+        color: var(--t-accent);
+    }
+
+    &::before {
+        content: "";
+        position: absolute;
+        left: calc(-1 * var(--t-space-1) - 2px);
+        top: 22px;
+        bottom: 22px;
+        width: 4px;
+        border-radius: 0 4px 4px 0;
+        background: var(--t-accent);
+        box-shadow: 0 0 12px var(--t-accent-glow);
+    }
+}
+
+.label {
+    max-width: 100%;
+    line-height: 1.1;
+    white-space: nowrap;
+}
+
+// Long labels (German "Einstellungen") shrink to fit the 76-88 px key.
+.long {
+    font-size: 11px;
+    letter-spacing: -.01em;
+}
+
+.footer {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: var(--t-space-2);
+    margin-top: auto;
+    padding: 0 var(--t-space-2);
+    width: 100%;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .tab {
+        transition: none;
+    }
+}
+
+// Short screens (8" tablet landscape 578 px high, phone landscape): a smaller logo and tighter rail so five tabs always fit.
+@media $bp-short {
+    .rail {
+        gap: var(--t-space-1);
+        padding: var(--t-space-3) 0 var(--t-space-2);
+    }
+
+    .logo {
+        width: 36px;
+        height: 36px;
+        margin-bottom: var(--t-space-2);
+        font-size: 13px;
+    }
+
+    .tab {
+        gap: 2px;
+    }
+}

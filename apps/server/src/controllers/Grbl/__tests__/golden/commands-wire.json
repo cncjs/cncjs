@@ -1,0 +1,294 @@
+[
+  {
+    "command": [
+      "gcode",
+      "G0 X1"
+    ],
+    "wire": [
+      "G0 X1\\n"
+    ],
+    "triggers": [],
+    "events": [
+      "serialport:write",
+      "serialport:read"
+    ]
+  },
+  {
+    "command": [
+      "gcode",
+      [
+        "G91",
+        "G0 Y2",
+        "G90"
+      ]
+    ],
+    "wire": [
+      "G91\\n",
+      "G0 Y2\\n",
+      "G90\\n"
+    ],
+    "triggers": [],
+    "events": [
+      "serialport:write",
+      "serialport:read",
+      "serialport:write",
+      "serialport:read",
+      "serialport:write",
+      "serialport:read"
+    ]
+  },
+  {
+    "command": [
+      "feedhold"
+    ],
+    "wire": [
+      "!"
+    ],
+    "triggers": [
+      "feedhold"
+    ],
+    "events": [
+      "serialport:write"
+    ]
+  },
+  {
+    "command": [
+      "cyclestart"
+    ],
+    "wire": [
+      "~"
+    ],
+    "triggers": [
+      "cyclestart"
+    ],
+    "events": [
+      "serialport:write"
+    ]
+  },
+  {
+    "command": [
+      "statusreport"
+    ],
+    "wire": [
+      "?"
+    ],
+    "triggers": [],
+    "events": [
+      "serialport:write"
+    ]
+  },
+  {
+    "command": [
+      "homing"
+    ],
+    "wire": [
+      "$H\\n"
+    ],
+    "triggers": [
+      "homing"
+    ],
+    "events": [
+      "serialport:write"
+    ]
+  },
+  {
+    "command": [
+      "unlock"
+    ],
+    "wire": [
+      "$X\\n"
+    ],
+    "triggers": [],
+    "events": [
+      "serialport:write"
+    ]
+  },
+  {
+    "command": [
+      "sleep"
+    ],
+    "wire": [
+      "$SLP\\n"
+    ],
+    "triggers": [
+      "sleep"
+    ],
+    "events": [
+      "serialport:write"
+    ]
+  },
+  {
+    "command": [
+      "reset"
+    ],
+    "wire": [
+      "\\x18"
+    ],
+    "triggers": [],
+    "events": [
+      "serialport:write"
+    ]
+  },
+  {
+    "command": [
+      "jogCancel"
+    ],
+    "wire": [
+      "\\x85",
+      "G4P0\\n"
+    ],
+    "triggers": [],
+    "events": [
+      "serialport:write"
+    ]
+  },
+  {
+    "command": [
+      "feedOverride",
+      10
+    ],
+    "wire": [
+      "\\x91"
+    ],
+    "triggers": [],
+    "events": [
+      "serialport:write"
+    ]
+  },
+  {
+    "command": [
+      "spindleOverride",
+      -10
+    ],
+    "wire": [
+      "\\x9b"
+    ],
+    "triggers": [],
+    "events": [
+      "serialport:write"
+    ]
+  },
+  {
+    "command": [
+      "rapidOverride",
+      50
+    ],
+    "wire": [
+      "\\x96"
+    ],
+    "triggers": [],
+    "events": [
+      "serialport:write"
+    ]
+  },
+  {
+    "command": [
+      "lasertest:on",
+      25,
+      500,
+      255
+    ],
+    "wire": [
+      "G1F1\\n",
+      "M3S64\\n",
+      "G4P0.5\\n",
+      "M5S0\\n"
+    ],
+    "triggers": [],
+    "events": [
+      "serialport:write",
+      "serialport:read",
+      "serialport:write",
+      "serialport:read",
+      "serialport:write",
+      "serialport:read",
+      "serialport:write",
+      "serialport:read"
+    ]
+  },
+  {
+    "command": [
+      "lasertest:off"
+    ],
+    "wire": [
+      "M5S0\\n"
+    ],
+    "triggers": [],
+    "events": [
+      "serialport:write",
+      "serialport:read"
+    ]
+  },
+  {
+    "command": [
+      "feeder:stop"
+    ],
+    "wire": [],
+    "triggers": [],
+    "events": []
+  },
+  {
+    "command": [
+      "tool:change"
+    ],
+    "wire": [
+      "G4 P0.5\\n",
+      "M5\\n",
+      "G90\\n",
+      "G53 G0 Z0.000\\n",
+      "G53 G0 X0.000 Y0.000\\n",
+      "G4 P0.5\\n",
+      "M0\\n"
+    ],
+    "triggers": [],
+    "events": [
+      "serialport:write",
+      "serialport:read",
+      "serialport:write",
+      "serialport:read",
+      "serialport:write",
+      "serialport:read",
+      "serialport:write",
+      "serialport:read",
+      "serialport:write",
+      "serialport:read",
+      "serialport:write",
+      "serialport:read",
+      "serialport:write",
+      "serialport:read",
+      "serialport:read",
+      "serialport:read",
+      "serialport:read",
+      "serialport:read",
+      "serialport:read",
+      "serialport:read",
+      "serialport:read",
+      "serialport:read",
+      "serialport:read",
+      "serialport:read",
+      "serialport:read",
+      "serialport:read",
+      "serialport:read",
+      "serialport:read",
+      "serialport:read",
+      "serialport:read",
+      "serialport:read",
+      "serialport:read",
+      "serialport:read",
+      "serialport:read",
+      "serialport:read",
+      "serialport:read",
+      "serialport:read",
+      "serialport:read",
+      "serialport:read",
+      "serialport:read",
+      "serialport:read",
+      "serialport:read",
+      "serialport:read",
+      "serialport:read",
+      "serialport:read",
+      "serialport:read",
+      "serialport:read"
+    ]
+  }
+]

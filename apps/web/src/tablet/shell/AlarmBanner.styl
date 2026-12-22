@@ -1,0 +1,58 @@
+// Alarm / door: a tinted state card with a glowing edge, inset under the status bar.
+.banner {
+    position: relative;
+    flex: none;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--t-space-4);
+    margin: var(--t-space-3) var(--t-space-5) 0;
+    padding: var(--t-space-3) var(--t-space-4) var(--t-space-3) var(--t-space-5);
+    border-radius: var(--t-radius-lg);
+
+    // Edge and glow from the text color, like the state pill.
+    &::before {
+        content: "";
+        position: absolute;
+        top: 0;
+        right: 0;
+        bottom: 0;
+        left: 0;
+        border: var(--t-border-w) solid currentColor;
+        border-radius: var(--t-radius-lg);
+        opacity: .45;
+        pointer-events: none;
+    }
+}
+
+.alarm {
+    background: var(--t-state-alarm-bg);
+    color: var(--t-state-alarm-fg);
+    box-shadow: 0 14px 36px -18px var(--t-state-alarm-fg);
+}
+
+.door {
+    background: var(--t-state-door-bg);
+    color: var(--t-state-door-fg);
+    box-shadow: 0 14px 36px -18px var(--t-state-door-fg);
+}
+
+.text {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    gap: var(--t-space-1);
+    font-size: var(--t-fs-md);
+}
+
+.title {
+    font-size: var(--t-fs-xl);
+    font-weight: 850;
+    line-height: 1.1;
+}
+
+.actions {
+    flex: none;
+    display: flex;
+    gap: var(--t-space-3);
+}

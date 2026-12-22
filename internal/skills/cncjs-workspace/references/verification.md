@@ -9,16 +9,16 @@ simulator/physical execution evidence.
 
 | Check | How | Proves |
 | --- | --- | --- |
-| App component pattern | `yarn jest src/app/components/Webcam/__tests__/Webcam.test.js` | direct component logic in the Node test environment |
-| Server controller/state contract | `yarn jest src/server/controllers` | controller write payloads, runner state, emitted socket payloads; not encoded serial bytes |
-| In-process simulator | `yarn jest grbl-simulator` | simulator parsing, planner, status, alarm behavior |
+| App component pattern | `yarn jest apps/web/src/components/Webcam/__tests__/Webcam.test.js` | direct component logic in the Node test environment |
+| Server controller/state contract | `yarn jest apps/server/src/controllers` | controller write payloads, runner state, emitted socket payloads; not encoded serial bytes |
+| In-process simulator | `yarn jest tools/grbl-simulator` | simulator parsing, planner, status, alarm behavior |
 | Full source lint | `yarn lint` | ESLint, Stylus, and i18n JSON validity |
 | ESLint only | `yarn eslint` | JavaScript/JSX lint, not Stylus or i18n JSON |
 | Manual app review | `yarn build-dev`, an isolated backend and browser, and a task-owned simulator bridge | developer smoke check only |
 
-This checkout has no widget test suite, React Testing Library, Enzyme, jsdom
-setup, Playwright configuration, `test/e2e` directory, or `test:e2e` script.
-Do not claim these exist. The root Jest config runs in the Node environment,
+This checkout has no React Testing Library, Enzyme, or jsdom setup. Browser
+behavior is covered by the Playwright suite (`yarn e2e`, `e2e/specs`, run
+against the Grbl simulator); do not claim more than a spec actually asserts. The root Jest config runs in the Node environment,
 with a 10 second timeout, and includes app, server, and simulator tests.
 
 ## Component tests
@@ -26,7 +26,7 @@ with a 10 second timeout, and includes app, server, and simulator tests.
 The Webcam test is the only app test:
 
 ```sh
-yarn jest src/app/components/Webcam/__tests__/Webcam.test.js
+yarn jest apps/web/src/components/Webcam/__tests__/Webcam.test.js
 ```
 
 It constructs the component directly, stubs `setState`, mocks `app/lib/log`,
@@ -40,20 +40,20 @@ For a command, controller-state, or connection change, select tests for the
 affected controller. For example, a Marlin change starts with its own tests:
 
 ```sh
-yarn jest src/server/controllers/Marlin/__tests__/MarlinController.test.js
+yarn jest apps/server/src/controllers/Marlin/__tests__/MarlinController.test.js
 ```
 
 For a relevant Grbl change, its unit tests and in-process probe simulator are:
 
 ```sh
-yarn jest src/server/controllers/Grbl/__tests__/GrblController.test.js
-yarn jest src/server/controllers/Grbl/__tests__/GrblController.autolevelSimulator.test.js
+yarn jest apps/server/src/controllers/Grbl/__tests__/GrblController.test.js
+yarn jest apps/server/src/controllers/Grbl/__tests__/GrblController.autolevelSimulator.test.js
 ```
 
 The Grbl simulator does not exercise Marlin, Smoothie, or TinyG protocol
 behavior. Use the relevant controller's tests and a suitable integration
 scenario if available; otherwise report that boundary as unverified.
-`src/server/controllers/__tests__/helpers/createController.js` supplies a fake
+`apps/server/src/controllers/__tests__/helpers/createController.js` supplies a fake
 connection; tests add a socket stub to capture `serialport:write` and other
 emitted events. There is no existing `CNCEngine` test, so a change to the
 missing/closed-port guard needs a new narrow test or must be reported as
@@ -66,9 +66,8 @@ origin, and repository simulator. Do not use a plain `yarn dev` server,
 `~/.cncrc`, or the shared `/tmp/ttyGRBL` path. This connection procedure
 exercises Grbl, not another controller protocol.
 
-1. Before `yarn build-dev`, inspect `output/`, `src/package.json`, and locale
-   files. The build removes `output/*`, `package-sync` rewrites
-   `src/package.json`, and the localization scanners write locale files.
+1. Before `yarn build-dev`, inspect `output/` and the locale files. The build
+   removes `output/*` and the localization scanners write locale files.
    Use a task-owned isolated checkout when needed; obtain permission before
    deleting pre-existing generated, untracked, or unrelated data, and do not
    overwrite unrelated edits. Run the build only when its effects are safe.
@@ -78,11 +77,11 @@ exercises Grbl, not another controller protocol.
    `{ "ports": [{ "path": "<task-dir>/ttyGRBL", "manufacturer": "Grbl Simulator" }] }`.
    This list supplements serial discovery; it does not block physical ports.
 3. The simulator TCP server listens on all interfaces. Only on a
-   network-isolated host, start `node grbl-simulator/grbl-server.js <sim-port>`
+   network-isolated host, start `node tools/grbl-simulator/grbl-server.js <sim-port>`
    using a free task-owned port. Otherwise stop and report the connection as
    unverified. Confirm it started; do not connect to an existing service.
 4. Bridge the task-owned simulator port to the task-owned path:
-   `node grbl-simulator/serial-bridge.js <sim-port> "<task-dir>/ttyGRBL"`.
+   `node tools/grbl-simulator/serial-bridge.js <sim-port> "<task-dir>/ttyGRBL"`.
    This requires an already-installed `socat` and is a manual convenience only.
 5. Start the backend on a free port bound to loopback:
    `HOME="<task-dir>/home" NODE_ENV=development ./bin/cncjs -H 127.0.0.1 -c "<task-dir>/cncrc.json" -w "<task-dir>/watch" -p <backend-port> --controller Grbl`.

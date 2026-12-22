@@ -1,0 +1,32 @@
+.card {
+    min-width: 0;
+    border-radius: var(--t-radius-lg);
+    color: var(--t-text);
+}
+
+.raised {
+    background: linear-gradient(180deg, var(--t-surface), var(--t-surface-fade));
+    box-shadow: var(--t-shadow-card);
+}
+
+.sunk {
+    background: var(--t-surface-sunk);
+    box-shadow: inset 0 0 0 var(--t-border-w) var(--t-border);
+}
+
+.flat {
+    background: var(--t-surface);
+    box-shadow: inset 0 0 0 var(--t-border-w) var(--t-border);
+}
+
+.pad-md {
+    padding: var(--t-pad-card);
+}
+
+.pad-sm {
+    padding: var(--t-pad-card-sm);
+}
+
+.pad-none {
+    padding: 0;
+}

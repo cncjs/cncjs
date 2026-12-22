@@ -1,0 +1,355 @@
+// @stylint off
+//
+// Tablet design tokens. They are scoped to [data-tablet-root] and layered on the global color mode
+// (`data-color-mode` on <html>, see styles/theme.styl and lib/theme.js).
+//
+// Naming: --t-<role>. State tones: --t-state-<tone>-bg / -fg (solid plate + its text color).
+// Every text/background pair is contrast-tested (>= 4.5:1) in lib/__tests__/tokens.test.ts, which parses
+// this file: keep the light block first and the dark block (`[data-color-mode="dark"] [data-tablet-root] {`) second.
+//
+// Visual design "Cockpit" (docs/tablet-ui.md): deep navy surfaces with a faint radial glow, hairline borders, one blue
+// action accent, glowing state colors and axis colors (X red, Y green, Z blue, A purple). Dark is the default theme;
+// the light theme has the same structure for bright workshops. State "plates" are tinted (-bg) with the bright state
+// color as text (-fg); there is no solid-color plate.
+
+@css {
+  [data-tablet-root] {
+    /* type scale (px) */
+    --t-fs-xs: 14px;
+    --t-fs-sm: 16px;
+    --t-fs-md: 18px;
+    --t-fs-lg: 22px;
+    --t-fs-xl: 30px;
+    --t-fs-2xl: 44px;
+    --t-fs-3xl: 64px;
+    /* Manrope (UI) and JetBrains Mono (numbers) are bundled (@fontsource-variable, imported in tablet/index.tsx): no runtime fetch. */
+    --t-font: "Manrope Variable", "Manrope", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    --t-font-num: "JetBrains Mono Variable", "JetBrains Mono", ui-monospace, "SF Mono", "Roboto Mono", Menlo, Consolas, "Liberation Mono", monospace;
+
+    /* spacing, 4 px grid */
+    --t-space-1: 4px;
+    --t-space-2: 8px;
+    --t-space-3: 12px;
+    --t-space-4: 16px;
+    --t-space-5: 24px;
+    --t-space-6: 32px;
+
+    /* hit areas: never below 48 px; primary controls 56+ */
+    --t-hit-min: 48px;
+    --t-hit: 56px;
+    --t-hit-lg: 72px;
+    --t-tab-h: 72px;
+    --t-rail-w: 100px;
+    --t-top-h: 76px;
+    --t-dock-key: 64px;
+
+    /* size tiers (see styles/breakpoints.styl): the values below are the biggest tier, the queries at the end of the file shrink them */
+    --t-gutter: 24px;       /* screen side padding */
+    --t-gap: 12px;          /* gap between a screen's blocks */
+    --t-pad-card: 24px;     /* Card padding md */
+    --t-pad-card-sm: 16px;  /* Card padding sm */
+    --t-seg: 48px;          /* segmented control segment height */
+    --t-ctl: 52px;          /* chip / segmented control height */
+    --t-key: 72px;          /* big keys: quick commands, input, job keys */
+    --t-dro-fs: 60px;       /* DRO numerals */
+    --t-dro-row: calc(var(--t-dro-fs) + 36px); /* min height of a Jog DRO row: numerals + machine value + padding */
+    --t-dro-key: 60px;      /* the zero / go-to-zero keys of a DRO row */
+    --t-option-label: 88px; /* label column of the Jog step / feed rows */
+    --t-pad-gap: 24px;      /* gap between the jog dial and the Z rocker */
+    --t-rocker-w: 96px;     /* Z rocker width */
+
+    /* radii: chips 12, keys 16, cards 22 (one scale, used everywhere) */
+    --t-radius-sm: 12px;
+    --t-radius: 16px;
+    --t-radius-lg: 22px;
+    --t-radius-xl: 48px;
+    --t-border-w: 1px;
+    --t-focus-w: 3px;
+    --t-ease: 160ms cubic-bezier(.2, .7, .2, 1);
+  }
+
+  [data-tablet-root] {
+    --t-bg: #eef1f8;
+    --t-glow: rgba(91, 140, 255, .20);
+    --t-surface: #ffffff;
+    --t-surface-fade: rgba(255, 255, 255, .72);
+    --t-surface-2: #f3f5fb;
+    --t-surface-sunk: #e4e9f4;
+    --t-surface-pressed: #dce3f3;
+    --t-disabled-bg: #e8ecf4;
+    --t-disabled-fg: #7b84a0;
+    --t-disabled-border: rgba(32, 52, 110, .16);
+    --t-border: rgba(32, 52, 110, .14);
+    --t-border-strong: rgba(32, 52, 110, .30);
+    --t-text: #0e1530;
+    --t-text-muted: #55607f;
+    --t-scrim: rgba(14, 21, 48, .50);
+    --t-focus: #2449c4;
+    --t-accent: #2f5bd3;
+    --t-accent-glow: rgba(47, 91, 211, .45);
+    --t-accent-soft: rgba(47, 91, 211, .12);
+    --t-accent-edge: rgba(47, 91, 211, .45);
+    --t-shadow: 0 24px 60px -20px rgba(14, 21, 48, .45);
+    --t-shadow-card: 0 1px 2px rgba(20, 30, 70, .06), 0 16px 34px -22px rgba(20, 30, 70, .30);
+    --t-shadow-key: 0 1px 0 rgba(255, 255, 255, .9) inset, 0 2px 6px -2px rgba(20, 30, 70, .22);
+    --t-shadow-dial: inset 0 0 0 1px rgba(32, 52, 110, .12), 0 24px 44px -24px rgba(20, 30, 70, .40);
+
+    --t-primary-bg: #2f5bd3;
+    --t-primary-fg: #ffffff;
+    --t-primary-pressed: #2347ad;
+    --t-danger-bg: #c8283b;
+    --t-danger-fg: #ffffff;
+    --t-danger-pressed: #a31d2e;
+    --t-warn-bg: #fff0d4;
+    --t-warn-fg: #7a4600;
+    --t-warn-pressed: #fbe2b3;
+    --t-warn-edge: rgba(138, 82, 0, .45);
+    --t-danger-glow: rgba(200, 40, 59, .40);
+    --t-ok-text: #0a7650;
+    --t-warn-text: #8a5200;
+    --t-danger-text: #b81d31;
+    --t-info-text: #2449c4;
+
+    --t-axis-x: #b51f30;
+    --t-axis-y: #07694a;
+    --t-axis-z: #2449c4;
+    --t-axis-a: #6535c0;
+    --t-axis-x-soft: rgba(181, 31, 48, .08);
+    --t-axis-y-soft: rgba(7, 105, 74, .08);
+    --t-axis-z-soft: rgba(36, 73, 196, .08);
+    --t-axis-a-soft: rgba(101, 53, 192, .08);
+
+    --t-state-idle-bg: #e2efea;
+    --t-state-idle-fg: #0a7650;
+    --t-state-run-bg: #e4eaf9;
+    --t-state-run-fg: #1f4fd0;
+    --t-state-hold-bg: #f1eae0;
+    --t-state-hold-fg: #8a5200;
+    --t-state-jog-bg: #f4e9e0;
+    --t-state-jog-fg: #a04600;
+    --t-state-alarm-bg: #f8e3e6;
+    --t-state-alarm-fg: #c2162d;
+    --t-state-door-bg: #f4e4ef;
+    --t-state-door-fg: #a0207a;
+    --t-state-home-bg: #ebe8f6;
+    --t-state-home-fg: #5b3fb5;
+    --t-state-check-bg: #edebe0;
+    --t-state-check-fg: #6b5b00;
+    --t-state-sleep-bg: #e9eaee;
+    --t-state-sleep-fg: #46526f;
+    --t-state-offline-bg: #e4e8f2;
+    --t-state-offline-fg: #3b4566;
+    --t-state-unsupported-bg: #e4e8f2;
+    --t-state-unsupported-fg: #3b4566;
+  }
+
+  [data-color-mode="dark"] [data-tablet-root] {
+    --t-bg: #0a0f1c;
+    --t-glow: #1b2758;
+    --t-surface: #111833;
+    --t-surface-fade: rgba(17, 24, 51, .60);
+    --t-surface-2: #18213f;
+    --t-surface-sunk: #0c1226;
+    --t-surface-pressed: #232f58;
+    --t-disabled-bg: #141b35;
+    --t-disabled-fg: #6a7498;
+    --t-disabled-border: rgba(160, 180, 255, .14);
+    --t-border: rgba(160, 180, 255, .12);
+    --t-border-strong: rgba(160, 180, 255, .26);
+    --t-text: #e7ebf7;
+    --t-text-muted: #8b95b6;
+    --t-scrim: rgba(3, 6, 14, .66);
+    --t-focus: #8fb3ff;
+    --t-accent: #5b8cff;
+    --t-accent-glow: rgba(91, 140, 255, .55);
+    --t-accent-soft: rgba(91, 140, 255, .16);
+    --t-accent-edge: rgba(91, 140, 255, .50);
+    --t-shadow: 0 30px 70px -20px rgba(0, 0, 0, .85);
+    --t-shadow-card: inset 0 0 0 1px rgba(160, 180, 255, .10), 0 20px 40px -26px rgba(0, 0, 0, .85);
+    --t-shadow-key: 0 1px 0 rgba(255, 255, 255, .06) inset, 0 4px 10px -4px rgba(0, 0, 0, .6);
+    --t-shadow-dial: inset 0 0 0 1px rgba(160, 180, 255, .10), 0 24px 50px -20px #000;
+
+    --t-primary-bg: #3563e9;
+    --t-primary-fg: #ffffff;
+    --t-primary-pressed: #2b52c7;
+    --t-danger-bg: #d62a3e;
+    --t-danger-fg: #ffffff;
+    --t-danger-pressed: #b61f31;
+    --t-warn-bg: #2f2822;
+    --t-warn-fg: #ffb547;
+    --t-warn-pressed: #3d3326;
+    --t-warn-edge: rgba(255, 181, 71, .42);
+    --t-danger-glow: rgba(255, 93, 108, .50);
+    --t-ok-text: #2fe0a4;
+    --t-warn-text: #ffb547;
+    --t-danger-text: #ff8791;
+    --t-info-text: #8fb3ff;
+
+    --t-axis-x: #ff7b7b;
+    --t-axis-y: #2fe0a4;
+    --t-axis-z: #7aa2ff;
+    --t-axis-a: #c4a2ff;
+    --t-axis-x-soft: rgba(255, 107, 107, .12);
+    --t-axis-y-soft: rgba(47, 224, 164, .10);
+    --t-axis-z-soft: rgba(91, 140, 255, .14);
+    --t-axis-a-soft: rgba(168, 130, 255, .14);
+
+    --t-state-idle-bg: #102e30;
+    --t-state-idle-fg: #2fe0a4;
+    --t-state-run-bg: #1b263e;
+    --t-state-run-fg: #7ea6ff;
+    --t-state-hold-bg: #2f2822;
+    --t-state-hold-fg: #ffb547;
+    --t-state-jog-bg: #2f2522;
+    --t-state-jog-fg: #ff9f43;
+    --t-state-alarm-bg: #2f1e2b;
+    --t-state-alarm-fg: #ff7380;
+    --t-state-door-bg: #2d2137;
+    --t-state-door-fg: #f58ad0;
+    --t-state-home-bg: #24253e;
+    --t-state-home-fg: #b8a2ff;
+    --t-state-check-bg: #2b2c26;
+    --t-state-check-fg: #e3d35c;
+    --t-state-sleep-bg: #202636;
+    --t-state-sleep-fg: #9ba7c9;
+    --t-state-offline-bg: #1a2240;
+    --t-state-offline-fg: #aab4d4;
+    --t-state-unsupported-bg: #1a2240;
+    --t-state-unsupported-fg: #aab4d4;
+  }
+
+  /* The tablet UI owns the whole viewport. The desktop body rules (min-width, scrollbars) must not leak in. */
+  html[data-ui="tablet"],
+  html[data-ui="tablet"] body {
+    margin: 0;
+    min-width: 0;
+    height: 100%;
+    overflow: hidden;
+    overscroll-behavior: none;
+  }
+
+  [data-tablet-root] {
+    position: fixed;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    /* No explicit height: top/bottom 0 on a fixed box follows the visible viewport in every Chrome. 100vh on Android
+       Chrome is the viewport with the URL bar collapsed, so the control bar slid below the screen while the bar was
+       shown (found on a Galaxy Tab Active2, Chrome 101, which has no dvh). */
+    box-sizing: border-box;
+    padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    background: radial-gradient(1200px 600px at 70% -10%, var(--t-glow) 0%, transparent 60%), var(--t-bg);
+    color: var(--t-text);
+    font-family: var(--t-font);
+    font-variant-numeric: tabular-nums;
+    font-size: var(--t-fs-md);
+    line-height: 1.3;
+    -webkit-text-size-adjust: 100%;
+    -webkit-tap-highlight-color: transparent;
+    -webkit-touch-callout: none;
+    touch-action: manipulation;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+
+  [data-tablet-root] *,
+  [data-tablet-root] *::before,
+  [data-tablet-root] *::after {
+    box-sizing: border-box;
+  }
+
+  /* Text people may want to copy (console output, file names) opts in with data-selectable. */
+  [data-tablet-root] [data-selectable],
+  [data-tablet-root] input,
+  [data-tablet-root] textarea {
+    user-select: text;
+    -webkit-user-select: text;
+  }
+
+  [data-tablet-root] button,
+  [data-tablet-root] [role="button"],
+  [data-tablet-root] a,
+  [data-tablet-root] input,
+  [data-tablet-root] select,
+  [data-tablet-root] textarea {
+    touch-action: manipulation;
+  }
+
+  [data-tablet-root] :focus {
+    outline: none;
+  }
+
+  [data-tablet-root] :focus-visible {
+    outline: var(--t-focus-w) solid var(--t-focus);
+    outline-offset: 2px;
+  }
+
+  [data-tablet-root] [hidden] {
+    display: none !important;
+  }
+
+  /* ---- size tiers (keep in sync with styles/breakpoints.styl) ---- */
+  @media (max-width: 1199px) {
+    [data-tablet-root] {
+      --t-rail-w: 88px;
+      --t-gutter: 16px;
+      --t-pad-card: 20px;
+    }
+  }
+
+  @media (max-width: 959px) {
+    [data-tablet-root] {
+      --t-rail-w: 76px;
+      --t-gutter: 12px;
+      --t-pad-card: 16px;
+      --t-pad-card-sm: 12px;
+    }
+  }
+
+  @media (max-width: 719px) {
+    [data-tablet-root] {
+      --t-fs-3xl: 48px;
+      --t-fs-2xl: 36px;
+      --t-rocker-w: 76px;
+      --t-pad-gap: 12px;
+      --t-dro-fs: 44px;
+    }
+  }
+
+  @media (max-height: 759px) {
+    [data-tablet-root] {
+      --t-top-h: 68px;
+      --t-tab-h: 64px;
+      --t-hit: 52px;
+      --t-dock-key: 56px;
+      --t-gap: 8px;
+      --t-ctl: 48px;
+      --t-key: 64px;
+      --t-dro-fs: 54px;
+    }
+  }
+
+  @media (max-height: 619px) {
+    [data-tablet-root] {
+      --t-top-h: 60px;
+      --t-tab-h: 56px;
+      --t-hit: 48px;
+      --t-dock-key: 48px;
+      --t-gap: 6px;
+      --t-pad-card: 12px;
+      --t-pad-card-sm: 10px;
+      --t-ctl: 48px;
+      --t-key: 56px;
+      --t-dro-fs: 44px;
+      --t-dro-key: 48px;
+      --t-option-label: 64px;
+      --t-pad-gap: 12px;
+      --t-rocker-w: 76px;
+      --t-fs-2xl: 36px;
+    }
+  }
+}

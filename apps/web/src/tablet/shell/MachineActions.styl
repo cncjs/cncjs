@@ -1,0 +1,37 @@
+@import '../styles/breakpoints';
+
+// Machine action row: three equal keys, icon above the label so "Referenzfahrt" fits at 1024 px.
+.row {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: var(--t-space-2);
+}
+
+.key {
+    min-height: var(--t-key);
+    padding: var(--t-space-2);
+    font-size: var(--t-fs-sm);
+}
+
+// Desktop colour meaning on the Cockpit tokens: homing = info, sleep = ok, unlock = warn.
+.home svg {
+    color: var(--t-info-text);
+}
+
+.sleep svg {
+    color: var(--t-ok-text);
+}
+
+.unlock svg {
+    color: var(--t-warn-text);
+}
+
+// Short screens: a 48 px key, icon above a 13 px label.
+@media $bp-short {
+    .row .key {
+        min-height: var(--t-hit);
+        gap: 2px;
+        padding: 2px;
+        font-size: 13px;
+    }
+}

@@ -1,0 +1,53 @@
+// Numerals: JetBrains Mono, tabular and slashed zero, semibold.
+.number {
+    display: inline-flex;
+    align-items: baseline;
+    gap: .35em;
+    font-family: var(--t-font-num);
+    font-variant-numeric: tabular-nums;
+    font-feature-settings: "tnum" 1, "zero" 1;
+    font-weight: 600;
+    letter-spacing: -.02em;
+    white-space: nowrap;
+}
+
+.value {
+    display: inline-flex;
+    align-items: baseline;
+}
+
+.sign {
+    display: inline-block;
+    width: .7em;
+    text-align: right;
+}
+
+.unit {
+    font-family: var(--t-font);
+    font-size: .45em;
+    font-weight: 600;
+    letter-spacing: 0;
+    color: var(--t-text-muted);
+}
+
+.sm {
+    font-size: var(--t-fs-md);
+}
+
+.md {
+    font-size: var(--t-fs-xl);
+}
+
+.lg {
+    font-size: var(--t-fs-2xl);
+}
+
+// DRO size: 54 px, the big position readout of the Jog card.
+.dro {
+    font-size: var(--t-dro-fs);
+    line-height: 1;
+}
+
+.xl {
+    font-size: var(--t-fs-3xl);
+}

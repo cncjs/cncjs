@@ -1,0 +1,18 @@
+{
+  "name": "CNCjs",
+  "short_name": "CNCjs",
+  "description": "Web-based interface for CNC controllers running Grbl, Marlin, Smoothieware, or TinyG",
+  "id": "./",
+  "start_url": "./?ui=tablet",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#e6eaed",
+  "theme_color": "#e6eaed",
+  "icons": [
+    { "src": "images/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "images/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "images/icon-maskable-192.png", "sizes": "192x192", "type": "image/png", "purpose": "maskable" },
+    { "src": "images/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

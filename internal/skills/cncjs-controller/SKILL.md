@@ -26,8 +26,8 @@ Source paths are repository-relative; reference links are skill-relative.
   config, watch directory, simulator path, browser profile, and app origin.
   Server startup deletes the session directory under that home; never clear an
   existing browser profile's storage. Follow the verification reference.
-- Before `yarn build-dev`, account for its deletion of `output/*` and writes to
-  `src/package.json` and locale files. Never delete or overwrite unrelated data
+- Before `yarn build-dev`, account for its deletion of `output/*` and its writes
+  to locale files. Never delete or overwrite unrelated data
   without authorization; use an isolated checkout when needed.
 - Do not bypass the controller `write`/`writeln` closed-connection guard
   (`isClose()`), or `CNCEngine`'s missing/closed-port guard, and do not weaken

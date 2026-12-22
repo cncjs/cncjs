@@ -1,0 +1,204 @@
+@import '../styles/breakpoints';
+
+// Top bar: connection chip with a glowing dot, the large state pill, compact meta, menu. Portrait wraps the meta to a second row.
+.bar {
+    flex: none;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    grid-template-areas: "conn pill menu" "read read read";
+    align-items: center;
+    gap: var(--t-space-2) var(--t-space-3);
+    padding: var(--t-gap) var(--t-gutter);
+    border-bottom: var(--t-border-w) solid var(--t-border);
+}
+
+.landscape {
+    grid-template-columns: minmax(200px, 300px) auto minmax(0, 1fr) auto;
+    grid-template-areas: "conn pill read menu";
+    min-height: var(--t-top-h);
+}
+
+.connection {
+    grid-area: conn;
+    display: flex;
+    align-items: center;
+    gap: var(--t-space-3);
+    min-width: 0;
+    min-height: var(--t-hit);
+    padding: 0 var(--t-space-4);
+    border: 0;
+    border-radius: var(--t-radius);
+    background: var(--t-surface);
+    box-shadow: inset 0 0 0 var(--t-border-w) var(--t-border);
+    color: var(--t-text);
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+
+    &:active {
+        background: var(--t-surface-pressed);
+    }
+}
+
+// The dot is the connection state next to the words; connected = glowing green.
+.dot {
+    flex: none;
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: var(--t-state-offline-fg);
+    opacity: .6;
+
+    .connection[data-connected="true"] & {
+        background: var(--t-state-idle-fg);
+        box-shadow: 0 0 12px var(--t-state-idle-fg);
+        opacity: 1;
+    }
+}
+
+.connectionText {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+}
+
+.connectionTitle {
+    overflow: hidden;
+    font-size: var(--t-fs-sm);
+    font-weight: 700;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.connectionHint {
+    font-size: var(--t-fs-xs);
+    color: var(--t-text-muted);
+}
+
+.pill {
+    grid-area: pill;
+    min-width: 168px;
+}
+
+.readouts {
+    grid-area: read;
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: var(--t-space-2);
+}
+
+.landscape .readouts {
+    justify-content: end;
+    grid-template-columns: repeat(4, auto);
+    gap: var(--t-space-5);
+}
+
+.withKeypad {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+
+.landscape .withKeypad {
+    grid-template-columns: repeat(5, auto);
+}
+
+.keypadValue {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--t-space-1);
+}
+
+.readout {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+}
+
+// Tappable readout (spindle, WCS): a button that looks like the others, with a >= 44 px touch area and a faint plate.
+.readoutKey {
+    min-height: 44px;
+    // The plate hangs over the cell by its padding, so the readouts keep their width.
+    margin: -4px -8px;
+    padding: 4px 8px;
+    border: 0;
+    border-radius: var(--t-radius);
+    background: var(--t-surface);
+    box-shadow: inset 0 0 0 var(--t-border-w) var(--t-border);
+    color: var(--t-text);
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+
+    &:active {
+        background: var(--t-surface-pressed);
+    }
+}
+
+// Label: the one small muted label style (13 px, tracked). Value: mono, units small on the same baseline.
+.readoutLabel {
+    font-size: 13px;
+    font-weight: 650;
+    letter-spacing: .02em;
+    line-height: 1.2;
+    color: var(--t-text-muted);
+}
+
+.readoutValue {
+    display: flex;
+    align-items: baseline;
+    min-height: 24px;
+    font-family: var(--t-font-num);
+    font-size: var(--t-fs-md);
+    font-weight: 600;
+    line-height: 1.3;
+    white-space: nowrap;
+}
+
+.menu {
+    grid-area: menu;
+}
+
+// Below 1200 px wide (8" tablet landscape): narrower chip and pill, tighter readouts so "Continuous" never reaches the menu key.
+@media $bp-land-below-xl {
+    .landscape {
+        grid-template-columns: minmax(150px, 210px) auto minmax(0, 1fr) auto;
+        gap: var(--t-space-2) var(--t-space-3);
+    }
+
+    .landscape .connection {
+        padding: 0 var(--t-space-3);
+        gap: var(--t-space-2);
+    }
+
+    .landscape .pill {
+        min-width: 112px;
+        padding-right: var(--t-space-3);
+        padding-left: var(--t-space-3);
+    }
+
+    .landscape .readouts {
+        gap: var(--t-space-3);
+    }
+
+    .landscape .menu {
+        min-width: var(--t-hit-min);
+        padding: 0;
+    }
+}
+
+@media $bp-short {
+    .connection {
+        min-height: var(--t-hit);
+    }
+
+    .readoutValue {
+        min-height: 22px;
+    }
+}
+
+// Narrow phones: the readouts wrap onto the second row in portrait; the pill shrinks.
+@media $bp-below-m {
+    .pill {
+        min-width: 96px;
+    }
+}

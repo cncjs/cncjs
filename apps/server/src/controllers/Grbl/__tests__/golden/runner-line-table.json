@@ -1,0 +1,458 @@
+[
+  {
+    "line": "<Idle|MPos:10.000,20.000,30.000|FS:0,0|WCO:1.000,2.000,3.000>",
+    "immediate": [],
+    "wire": [
+      "?",
+      "$G\\n"
+    ],
+    "afterTick": [
+      {
+        "name": "controller:settings",
+        "args": [
+          "Grbl",
+          {
+            "version": "1.1h",
+            "parameters": {},
+            "settings": {}
+          }
+        ]
+      },
+      {
+        "name": "Grbl:settings",
+        "args": "same payload as controller:settings"
+      },
+      {
+        "name": "controller:state",
+        "status": {
+          "activeState": "Idle",
+          "mpos": {
+            "x": "10.000",
+            "y": "20.000",
+            "z": "30.000"
+          },
+          "wpos": {
+            "x": "9.000",
+            "y": "18.000",
+            "z": "27.000"
+          },
+          "ov": [],
+          "subState": 0,
+          "wco": {
+            "x": "1.000",
+            "y": "2.000",
+            "z": "3.000"
+          },
+          "feedrate": 0,
+          "spindle": 0,
+          "pinState": ""
+        },
+        "parserstate": {
+          "modal": {
+            "motion": "G0",
+            "wcs": "G54",
+            "plane": "G17",
+            "units": "G21",
+            "distance": "G90",
+            "feedrate": "G94",
+            "program": "M0",
+            "spindle": "M5",
+            "coolant": "M9"
+          },
+          "tool": "",
+          "feedrate": "",
+          "spindle": ""
+        }
+      }
+    ]
+  },
+  {
+    "line": "<Idle|MPos:11.000,20.000,30.000|FS:0,0>",
+    "immediate": [],
+    "wire": [
+      "?"
+    ],
+    "afterTick": [
+      {
+        "name": "controller:state",
+        "status": {
+          "activeState": "Idle",
+          "mpos": {
+            "x": "11.000",
+            "y": "20.000",
+            "z": "30.000"
+          },
+          "wpos": {
+            "x": "10.000",
+            "y": "18.000",
+            "z": "27.000"
+          },
+          "ov": [],
+          "subState": 0,
+          "wco": {
+            "x": "1.000",
+            "y": "2.000",
+            "z": "3.000"
+          },
+          "feedrate": 0,
+          "spindle": 0,
+          "pinState": ""
+        },
+        "parserstate": {
+          "modal": {
+            "motion": "G0",
+            "wcs": "G54",
+            "plane": "G17",
+            "units": "G21",
+            "distance": "G90",
+            "feedrate": "G94",
+            "program": "M0",
+            "spindle": "M5",
+            "coolant": "M9"
+          },
+          "tool": "",
+          "feedrate": "",
+          "spindle": ""
+        }
+      }
+    ]
+  },
+  {
+    "line": "<Run|MPos:12.000,20.000,30.000|Bf:14,120|FS:500,0|Ov:100,100,100>",
+    "immediate": [],
+    "wire": [
+      "?"
+    ],
+    "afterTick": [
+      {
+        "name": "controller:state",
+        "status": {
+          "activeState": "Run",
+          "mpos": {
+            "x": "12.000",
+            "y": "20.000",
+            "z": "30.000"
+          },
+          "wpos": {
+            "x": "11.000",
+            "y": "18.000",
+            "z": "27.000"
+          },
+          "ov": [
+            100,
+            100,
+            100
+          ],
+          "subState": 0,
+          "wco": {
+            "x": "1.000",
+            "y": "2.000",
+            "z": "3.000"
+          },
+          "feedrate": 500,
+          "spindle": 0,
+          "pinState": "",
+          "buf": {
+            "planner": 14,
+            "rx": 120
+          },
+          "accessoryState": ""
+        },
+        "parserstate": {
+          "modal": {
+            "motion": "G0",
+            "wcs": "G54",
+            "plane": "G17",
+            "units": "G21",
+            "distance": "G90",
+            "feedrate": "G94",
+            "program": "M0",
+            "spindle": "M5",
+            "coolant": "M9"
+          },
+          "tool": "",
+          "feedrate": "",
+          "spindle": ""
+        }
+      }
+    ]
+  },
+  {
+    "line": "<Hold:0|MPos:12.000,20.000,30.000|FS:0,0|Pn:P>",
+    "immediate": [],
+    "wire": [
+      "?"
+    ],
+    "afterTick": [
+      {
+        "name": "controller:state",
+        "status": {
+          "activeState": "Hold",
+          "mpos": {
+            "x": "12.000",
+            "y": "20.000",
+            "z": "30.000"
+          },
+          "wpos": {
+            "x": "11.000",
+            "y": "18.000",
+            "z": "27.000"
+          },
+          "ov": [
+            100,
+            100,
+            100
+          ],
+          "subState": 0,
+          "wco": {
+            "x": "1.000",
+            "y": "2.000",
+            "z": "3.000"
+          },
+          "feedrate": 0,
+          "spindle": 0,
+          "pinState": "P",
+          "buf": {
+            "planner": 14,
+            "rx": 120
+          },
+          "accessoryState": ""
+        },
+        "parserstate": {
+          "modal": {
+            "motion": "G0",
+            "wcs": "G54",
+            "plane": "G17",
+            "units": "G21",
+            "distance": "G90",
+            "feedrate": "G94",
+            "program": "M0",
+            "spindle": "M5",
+            "coolant": "M9"
+          },
+          "tool": "",
+          "feedrate": "",
+          "spindle": ""
+        }
+      }
+    ]
+  },
+  {
+    "line": "ok",
+    "immediate": [
+      {
+        "name": "serialport:read",
+        "args": [
+          "ok"
+        ]
+      }
+    ],
+    "wire": [],
+    "afterTick": []
+  },
+  {
+    "line": "error:20",
+    "immediate": [
+      {
+        "name": "serialport:read",
+        "args": [
+          "error:20 (Unsupported command)"
+        ]
+      }
+    ],
+    "wire": [],
+    "afterTick": []
+  },
+  {
+    "line": "ALARM:2",
+    "immediate": [
+      {
+        "name": "serialport:read",
+        "args": [
+          "ALARM:2 (Soft limit)"
+        ]
+      }
+    ],
+    "wire": [],
+    "afterTick": [
+      {
+        "name": "controller:state",
+        "status": {
+          "activeState": "Alarm",
+          "mpos": {
+            "x": "12.000",
+            "y": "20.000",
+            "z": "30.000"
+          },
+          "wpos": {
+            "x": "11.000",
+            "y": "18.000",
+            "z": "27.000"
+          },
+          "ov": [
+            100,
+            100,
+            100
+          ],
+          "subState": 0,
+          "wco": {
+            "x": "1.000",
+            "y": "2.000",
+            "z": "3.000"
+          },
+          "feedrate": 0,
+          "spindle": 0,
+          "pinState": "P",
+          "buf": {
+            "planner": 14,
+            "rx": 120
+          },
+          "accessoryState": ""
+        },
+        "parserstate": {
+          "modal": {
+            "motion": "G0",
+            "wcs": "G54",
+            "plane": "G17",
+            "units": "G21",
+            "distance": "G90",
+            "feedrate": "G94",
+            "program": "M0",
+            "spindle": "M5",
+            "coolant": "M9"
+          },
+          "tool": "",
+          "feedrate": "",
+          "spindle": ""
+        }
+      }
+    ]
+  },
+  {
+    "line": "[GC:G0 G54 G17 G21 G90 G94 M5 M9 T0 F0 S0]",
+    "immediate": [],
+    "wire": [],
+    "afterTick": [
+      {
+        "name": "controller:state",
+        "status": {
+          "activeState": "Alarm",
+          "mpos": {
+            "x": "12.000",
+            "y": "20.000",
+            "z": "30.000"
+          },
+          "wpos": {
+            "x": "11.000",
+            "y": "18.000",
+            "z": "27.000"
+          },
+          "ov": [
+            100,
+            100,
+            100
+          ],
+          "subState": 0,
+          "wco": {
+            "x": "1.000",
+            "y": "2.000",
+            "z": "3.000"
+          },
+          "feedrate": 0,
+          "spindle": 0,
+          "pinState": "P",
+          "buf": {
+            "planner": 14,
+            "rx": 120
+          },
+          "accessoryState": ""
+        },
+        "parserstate": {
+          "modal": {
+            "motion": "G0",
+            "wcs": "G54",
+            "plane": "G17",
+            "units": "G21",
+            "distance": "G90",
+            "feedrate": "G94",
+            "spindle": "M5",
+            "coolant": "M9"
+          },
+          "tool": "0",
+          "feedrate": "0",
+          "spindle": "0"
+        }
+      }
+    ]
+  },
+  {
+    "line": "$100=250.000",
+    "immediate": [
+      {
+        "name": "serialport:read",
+        "args": [
+          "$100=250.000 (X-axis travel resolution, step/mm)"
+        ]
+      }
+    ],
+    "wire": [],
+    "afterTick": [
+      {
+        "name": "controller:settings",
+        "args": [
+          "Grbl",
+          {
+            "version": "1.1h",
+            "parameters": {},
+            "settings": {
+              "$100": "250.000"
+            }
+          }
+        ]
+      },
+      {
+        "name": "Grbl:settings",
+        "args": "same payload as controller:settings"
+      }
+    ]
+  },
+  {
+    "line": "[MSG:Pgm End]",
+    "immediate": [
+      {
+        "name": "serialport:read",
+        "args": [
+          "[MSG:Pgm End]"
+        ]
+      }
+    ],
+    "wire": [],
+    "afterTick": []
+  },
+  {
+    "line": "Grbl 1.1h ['$' for help]",
+    "immediate": [
+      {
+        "name": "serialport:read",
+        "args": [
+          "Grbl 1.1h ['$' for help]"
+        ]
+      },
+      {
+        "name": "serialport:write",
+        "args": [
+          "$$\n",
+          {
+            "source": "client"
+          }
+        ]
+      }
+    ],
+    "wire": [
+      "$$\\n",
+      "$G\\n",
+      "?"
+    ],
+    "afterTick": []
+  }
+]

@@ -12,13 +12,13 @@ Paths and commands here are relative to the repository root.
 - Frontend: follow the existing `i18n._('English text', { ... })` pattern.
   The custom transform also recognizes `i18n.__` and treats string keys
   literally, without namespace or key separators. Pass `{ ns: 'gcode' }` for
-  G-code labels, as in `src/app/lib/gcode-text.js`. Use explicit keys such as
+  G-code labels, as in `apps/web/src/lib/gcode-text.js`. Use explicit keys such as
   `i18n.t('controller:Grbl.activeState.idle')` for the manual namespace.
-- Server: follow `i18n.t` or `t`, as in `t('loading')` in `src/server/app.js`.
+- Server: follow `i18n.t` or `t`, as in `t('loading')` in `apps/server/src/app.js`.
   The custom transform also recognizes `i18n._` and `i18n.__` and treats their
   keys literally, without namespace or key separators.
-- Maintain `src/app/i18n/<language>/controller.json` and
-  `src/server/i18n/<language>/config.json` manually. Check usages before
+- Maintain `apps/web/src/i18n/<language>/controller.json` and
+  `apps/server/src/i18n/<language>/config.json` manually. Check usages before
   deleting any key. Do not scan solely for a manual-namespace edit.
 
 ## Run only the relevant scanner
@@ -32,8 +32,8 @@ files: both scanners remove unused `resource` keys, so a partial scan can
 remove keys still in use elsewhere. The app scanner retains unused `gcode` keys.
 
 ```sh
-yarn i18next-scanner --config i18next-scanner.app.config.js 'src/app/**/*.{html,js,jsx}' '!src/app/i18n/**' '!**/node_modules/**'
-yarn i18next-scanner --config i18next-scanner.server.config.js 'src/server/**/*.{html,js,jsx}' '!src/server/i18n/**' '!**/node_modules/**'
+yarn i18next-scanner --config apps/web/i18next-scanner.config.js 'apps/web/src/**/*.{html,js,jsx,ts,tsx}' '!apps/web/src/i18n/**' '!**/node_modules/**'
+yarn i18next-scanner --config apps/server/i18next-scanner.config.js 'apps/server/src/**/*.{html,js,jsx}' '!apps/server/src/i18n/**' '!**/node_modules/**'
 ```
 
 Review the full generated diff for unrelated deletions or rewrites. For new
@@ -45,10 +45,10 @@ overwrite valid translations.
 
 ## Build side effects
 
-The build scripts run both scanners and synchronize `src/package.json`.
+The build scripts run both scanners.
 `yarn dev` starts with `build-dev`, which clears `output/*`; `yarn build`
 invokes `build-prod`, which clears `dist/*`. `yarn build-latest` also clears
-`dist/*` and stamps a commit-suffixed version into `src/package.json`.
+`dist/*` and stamps a commit-suffixed version into the generated manifest.
 `yarn win-dev` removes and recreates `output`. Inspect affected paths and
 preserve existing data and edits. Ask before deleting generated or untracked
 user data unless the exact deletion was authorized. Do not use builds merely

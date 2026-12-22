@@ -1,0 +1,165 @@
+.modal---modal-overlay---x {
+  position: fixed;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  background-color: rgba(51,51,51,0.55);
+  z-index: 1050;
+  white-space: nowrap;
+  overflow-x: auto;
+}
+.modal---modal-overlay---x.modal---centered---x {
+  text-align: center;
+}
+.modal---modal-overlay---x.modal---centered---x:before {
+  content: '';
+  display: inline-block;
+  height: 100%;
+  vertical-align: middle;
+  margin-right: -0.25em;
+}
+.modal---modal-overlay---x.modal---centered---x .modal---modal-content---x {
+  display: inline-block;
+  vertical-align: middle;
+  text-align: left;
+}
+.modal---modal-content---x {
+  -webkit-box-sizing: border-box;
+  -moz-box-sizing: border-box;
+  box-sizing: border-box;
+  line-height: 20px;
+  position: relative;
+  display: inline-block;
+  background-color: #fff;
+  border: 1px solid #ccc;
+  -webkit-box-shadow: 0 4px 16px rgba(0,0,0,0.5);
+  box-shadow: 0 4px 16px rgba(0,0,0,0.5);
+  min-width: 400px;
+  white-space: normal;
+}
+.modal---modal-content---x *,
+.modal---modal-content---x *:before,
+.modal---modal-content---x *:after {
+  -webkit-box-sizing: inherit;
+  -moz-box-sizing: inherit;
+  box-sizing: inherit;
+}
+.modal---modal-content---x.modal---xs---x {
+  width: 400px;
+}
+.modal---modal-content---x.modal---xs---x .modal---modal-body---x {
+  min-height: 184px;
+}
+.modal---modal-content---x.modal---xs---x .modal---modal-header---x + .modal---modal-body---x {
+  min-height: 130px;
+}
+.modal---modal-content---x.modal---sm---x {
+  width: 544px;
+}
+.modal---modal-content---x.modal---sm---x .modal---modal-body---x {
+  min-height: 246px;
+}
+.modal---modal-content---x.modal---sm---x .modal---modal-header---x + .modal---modal-body---x {
+  min-height: 192px;
+}
+.modal---modal-content---x.modal---md---x {
+  width: 688px;
+}
+.modal---modal-content---x.modal---md---x .modal---modal-body---x {
+  min-height: 246px;
+}
+.modal---modal-content---x.modal---md---x .modal---modal-header---x + .modal---modal-body---x {
+  min-height: 192px;
+}
+.modal---modal-content---x.modal---lg---x {
+  width: 928px;
+}
+.modal---modal-content---x.modal---lg---x .modal---modal-body---x {
+  min-height: 246px;
+}
+.modal---modal-content---x.modal---lg---x .modal---modal-header---x + .modal---modal-body---x {
+  min-height: 192px;
+}
+.modal---modal-content---x.modal---close-button---x .modal---modal-header---x.modal---padding---x {
+  padding: 16px 56px 16px 24px;
+}
+.modal---modal-content---x .modal---close---x {
+  position: absolute;
+  top: 16px;
+  right: 24px;
+  padding: 0;
+  margin: 0;
+  line-height: 20px;
+  cursor: pointer;
+  background: transparent url(data:image/svg+xml;base64,PCEtLSBHZW5lcmF0ZWQgYnkgVHJlbmQgTWljcm8gU3R5bGUgUG9ydGFsIC0tPg0KPHN2ZyB2ZXJzaW9uPSIxLjEiIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyIgd2lkdGg9IjE2IiBoZWlnaHQ9IjE2IiB2aWV3Qm94PSIwIDAgMTYgMTYiPg0KICA8dGl0bGU+Y2xvc2U8L3RpdGxlPg0KICA8cGF0aCBmaWxsPSJyZ2IoMzQsMzQsMzQpIiBkPSJNMTUgMmwtMS0xLTYgNi02LTYtMC45OSAwLjk5IDUuOTkgNi4wMTAtNiA2IDEgMSA2LTYgNiA2IDEtMS02LTYgNi02eiI+PC9wYXRoPg0KPC9zdmc+);
+  border: 0;
+  -webkit-appearance: none;
+  text-shadow: none;
+  opacity: 1;
+  -ms-filter: none;
+  filter: none;
+  outline: none;
+  width: 16px;
+  height: 16px;
+  opacity: 0.5;
+  -ms-filter: "progid:DXImageTransform.Microsoft.Alpha(Opacity=50)";
+  filter: alpha(opacity=50);
+}
+.modal---modal-content---x .modal---close---x:hover,
+.modal---modal-content---x .modal---close---x:focus {
+  opacity: 1;
+  -ms-filter: none;
+  filter: none;
+}
+.modal---modal-content---x .modal---modal-header---x {
+  min-height: 54px;
+  background-color: #fff;
+  border-bottom: 1px solid #ccc;
+  padding: 0;
+}
+.modal---modal-content---x .modal---modal-header---x.modal---padding---x {
+  padding: 16px 24px;
+}
+.modal---modal-content---x .modal---modal-title---x {
+  font-weight: 200;
+  color: #222;
+  letter-spacing: -0.02em;
+  font-size: 18px;
+}
+.modal---modal-content---x .modal---modal-title---x.modal---ellipsis---x {
+  overflow: hidden;
+  -o-text-overflow: ellipsis;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.modal---modal-content---x .modal---modal-body---x {
+  position: relative;
+  padding: 0;
+}
+.modal---modal-content---x .modal---modal-body---x.modal---padding---x {
+  padding: 54px 24px 16px 24px;
+}
+.modal---modal-content---x .modal---modal-header---x + .modal---modal-body---x.modal---padding---x {
+  padding: 16px 24px;
+}
+.modal---modal-content---x .modal---modal-footer---x {
+  min-height: 56px;
+  margin-top: 0;
+  text-align: right;
+  background-color: #eee;
+  padding: 0;
+}
+.modal---modal-content---x .modal---modal-footer---x.modal---padding---x {
+  padding: 12px 24px;
+}
+.modal---modal-content---x .modal---modal-footer---x button {
+  min-width: 80px;
+}
+.modal---modal-content---x .modal---modal-footer---x button + button {
+  margin-left: 8px;
+}
+
+.modal---modal-content---x:focus {
+  outline: 0;
+}

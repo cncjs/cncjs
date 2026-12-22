@@ -1,0 +1,77 @@
+.row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+}
+
+.heading {
+    margin: var(--t-space-4) 0 var(--t-space-2);
+    font-size: var(--t-fs-md);
+    font-weight: 800;
+}
+
+.row .heading {
+    margin-top: 0;
+}
+
+.ports {
+    display: flex;
+    flex-direction: column;
+    gap: var(--t-space-2);
+}
+
+.port {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    justify-content: center;
+    width: 100%;
+    margin: 0;
+    gap: var(--t-space-1);
+    min-height: var(--t-hit);
+    padding: var(--t-space-2) var(--t-space-4);
+    border: var(--t-border-w) solid var(--t-border);
+    border-radius: var(--t-radius);
+    background: var(--t-surface-sunk);
+    color: var(--t-text);
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+
+    &:active {
+        background: var(--t-surface-pressed);
+    }
+
+}
+
+// Selected: thick outline and a check-style left edge, not only a tint.
+.selected {
+    border-color: var(--t-accent);
+    background: var(--t-surface-2);
+    box-shadow: inset 6px 0 0 var(--t-accent), 0 0 18px -6px var(--t-accent-glow);
+    padding-left: calc(var(--t-space-4) + 6px);
+    font-weight: 800;
+}
+
+.portName {
+    font-family: var(--t-font-num);
+    font-size: var(--t-fs-md);
+    overflow-wrap: anywhere;
+    text-align: left;
+}
+
+.portMeta {
+    font-size: var(--t-fs-xs);
+    color: var(--t-text-muted);
+}
+
+.controller {
+    display: flex;
+    align-items: baseline;
+    gap: var(--t-space-3);
+    margin: var(--t-space-4) 0;
+}
+
+.controllerLabel {
+    color: var(--t-text-muted);
+}

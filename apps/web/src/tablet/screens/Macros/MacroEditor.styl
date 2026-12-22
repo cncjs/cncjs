@@ -1,0 +1,124 @@
+// Macro editor: a full-height sheet, so the textarea takes what the on-screen keyboard leaves.
+.form {
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    gap: var(--t-space-3);
+    min-height: 0;
+}
+
+.label {
+    display: block;
+    margin-bottom: var(--t-space-1);
+    color: var(--t-text-muted);
+    font-size: var(--t-fs-sm);
+    font-weight: 700;
+}
+
+.field {
+    box-sizing: border-box;
+    width: 100%;
+    border: var(--t-border-w) solid var(--t-border-strong);
+    border-radius: var(--t-radius);
+    background: var(--t-surface-sunk);
+    color: var(--t-text);
+
+    &:focus {
+        border-color: var(--t-accent);
+        outline: var(--t-focus-w) solid var(--t-focus);
+        outline-offset: 0;
+        box-shadow: 0 0 0 5px var(--t-accent-glow);
+    }
+}
+
+.name {
+    min-height: var(--t-hit);
+    padding: 0 var(--t-space-4);
+    font-size: var(--t-fs-lg);
+    font-weight: 800;
+}
+
+.codeHead {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: var(--t-space-3);
+}
+
+.codeHead .label {
+    margin: 0;
+}
+
+.codeBox {
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    min-height: 0;
+}
+
+.content {
+    flex: 1 1 auto;
+    min-height: 96px;
+    padding: var(--t-space-3) var(--t-space-4);
+    font-family: var(--t-font-num);
+    font-size: var(--t-fs-md);
+    line-height: 1.45;
+    resize: none;
+}
+
+.invalid {
+    border-color: var(--t-danger-text);
+    border-style: dashed;
+}
+
+.fieldError {
+    margin: var(--t-space-1) 0 0;
+    color: var(--t-danger-text);
+    font-size: var(--t-fs-xs);
+    font-weight: 700;
+}
+
+.delete {
+    margin-right: auto;
+}
+
+// ---- variables picker ----
+.picker {
+    display: flex;
+    flex-direction: column;
+    gap: var(--t-space-2);
+}
+
+.group {
+    margin: var(--t-space-3) 0 0;
+    color: var(--t-text-muted);
+    font-size: var(--t-fs-sm);
+    font-weight: 800;
+
+    &:first-child {
+        margin-top: 0;
+    }
+}
+
+.variable {
+    display: block;
+    box-sizing: border-box;
+    width: 100%;
+    min-height: var(--t-ctl);
+    padding: var(--t-space-2) var(--t-space-4);
+    border: var(--t-border-w) solid var(--t-border);
+    border-radius: var(--t-radius);
+    background: var(--t-surface-sunk);
+    color: var(--t-text);
+    font-family: var(--t-font-num);
+    font-size: var(--t-fs-md);
+    text-align: left;
+    overflow-wrap: anywhere;
+    cursor: pointer;
+    touch-action: manipulation;
+
+    &:active {
+        background: var(--t-surface-pressed);
+        border-color: var(--t-accent);
+    }
+}

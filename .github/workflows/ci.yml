@@ -46,7 +46,6 @@ jobs:
       run: npm install -g yarn
     - name: Install necessary dependencies and perform initial checks
       run: |
-        yarn up
         yarn install
         yarn lint
         yarn test
@@ -105,8 +104,8 @@ jobs:
       run: |
         GIT_COMMIT_LOG=`git log -1 --format='%ci %H %s'`
         PRODUCT_NAME=CNCjs
-        PACKAGE_NAME=`node -e "console.log(require('./src/package.json').name)"`
-        PACKAGE_VERSION=`node -e "console.log(require('./src/package.json').version)"`
+        PACKAGE_NAME=`node -e "console.log(require('./dist/cncjs/package.json').name)"`
+        PACKAGE_VERSION=`node -e "console.log(require('./dist/cncjs/package.json').version)"`
         mkdir -p releases/linux
         cp -af "output/${PACKAGE_NAME}-${PACKAGE_VERSION}.x86_64.rpm" "releases/linux/${PACKAGE_NAME}-${PACKAGE_VERSION}-linux.x86_64.rpm"
         cp -af "output/${PRODUCT_NAME}-${PACKAGE_VERSION}.AppImage" "releases/linux/${PACKAGE_NAME}-${PACKAGE_VERSION}-linux-x86_64.AppImage"
@@ -183,7 +182,6 @@ jobs:
       run: npm install -g yarn
     - name: Install necessary dependencies and perform initial checks
       run: |
-        yarn up
         yarn install
         yarn lint
         yarn test
@@ -200,8 +198,8 @@ jobs:
       run: |
         GIT_COMMIT_LOG=`git log -1 --format='%ci %H %s'`
         PRODUCT_NAME=CNCjs
-        PACKAGE_NAME=`node -e "console.log(require('./src/package.json').name)"`
-        PACKAGE_VERSION=`node -e "console.log(require('./src/package.json').version)"`
+        PACKAGE_NAME=`node -e "console.log(require('./dist/cncjs/package.json').name)"`
+        PACKAGE_VERSION=`node -e "console.log(require('./dist/cncjs/package.json').version)"`
         mkdir -p releases/macos
         cp -af "output/${PRODUCT_NAME}-${PACKAGE_VERSION}.dmg" "releases/macos/${PACKAGE_NAME}-${PACKAGE_VERSION}-macos-x64.dmg"
         ls -al output releases/macos
@@ -265,7 +263,6 @@ jobs:
       run: npm install -g yarn
     - name: Install necessary dependencies and perform initial checks
       run: |
-        yarn up
         yarn install
         yarn lint
         yarn test
@@ -282,8 +279,8 @@ jobs:
       run: |
         GIT_COMMIT_LOG=`git log -1 --format='%ci %H %s'`
         PRODUCT_NAME=CNCjs
-        PACKAGE_NAME=`node -e "console.log(require('./src/package.json').name)"`
-        PACKAGE_VERSION=`node -e "console.log(require('./src/package.json').version)"`
+        PACKAGE_NAME=`node -e "console.log(require('./dist/cncjs/package.json').name)"`
+        PACKAGE_VERSION=`node -e "console.log(require('./dist/cncjs/package.json').version)"`
         mkdir -p releases/macos
         cp -af "output/${PRODUCT_NAME}-${PACKAGE_VERSION}-arm64.dmg" "releases/macos/${PACKAGE_NAME}-${PACKAGE_VERSION}-macos-arm64.dmg"
         ls -al output releases/macos
@@ -349,7 +346,6 @@ jobs:
       run: npm install -g yarn
     - name: Install necessary dependencies and perform initial checks
       run: |
-        yarn up
         yarn install
         yarn lint
         yarn test
@@ -366,8 +362,8 @@ jobs:
       run: |
         GIT_COMMIT_LOG=`git log -1 --format='%ci %H %s'`
         PRODUCT_NAME=CNCjs
-        PACKAGE_NAME=`node -e "console.log(require('./src/package.json').name)"`
-        PACKAGE_VERSION=`node -e "console.log(require('./src/package.json').version)"`
+        PACKAGE_NAME=`node -e "console.log(require('./dist/cncjs/package.json').name)"`
+        PACKAGE_VERSION=`node -e "console.log(require('./dist/cncjs/package.json').version)"`
         mkdir -p releases/windows
         cp -af "output/${PRODUCT_NAME} Setup ${PACKAGE_VERSION}.exe" "releases/windows/${PACKAGE_NAME}-${PACKAGE_VERSION}-windows-x64.exe"
         ls -al output releases/windows

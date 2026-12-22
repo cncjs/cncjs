@@ -1,0 +1,21 @@
+{
+  "name": "@cncjs-next/desktop",
+  "version": "2.0.0",
+  "private": true,
+  "description": "CNCjs Electron shell",
+  "homepage": "https://github.com/cncjs/cncjs",
+  "author": "Cheton Wu <cheton@gmail.com>",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git@github.com:cncjs/cncjs.git"
+  },
+  "main": "src/main.js",
+  "dependencies": {
+    "@cncjs-next/server": "workspace:*",
+    "chalk": "~4.1.1",
+    "debug": "~4.1.1",
+    "electron-store": "~8.1.0",
+    "lodash": "~4.17.11"
+  }
+}

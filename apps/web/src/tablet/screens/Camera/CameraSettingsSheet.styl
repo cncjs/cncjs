@@ -1,0 +1,45 @@
+.form {
+    display: flex;
+    flex-direction: column;
+    gap: var(--t-space-3);
+}
+
+.field {
+    display: flex;
+    flex-direction: column;
+    gap: var(--t-space-2);
+}
+
+.label {
+    color: var(--t-text-muted);
+    font-size: var(--t-fs-sm);
+    font-weight: 700;
+}
+
+.note {
+    margin: 0;
+    color: var(--t-text-muted);
+    font-size: var(--t-fs-sm);
+    line-height: 1.4;
+    word-break: break-all;
+}
+
+.input {
+    box-sizing: border-box;
+    width: 100%;
+    min-height: var(--t-hit);
+    padding: 0 var(--t-space-4);
+    border: var(--t-border-w) solid var(--t-border-strong);
+    border-radius: var(--t-radius);
+    background: var(--t-surface-sunk);
+    color: var(--t-text);
+    font-family: var(--t-font-num);
+    font-size: var(--t-fs-md);
+
+    &:focus {
+        border-color: var(--t-accent);
+        outline: var(--t-focus-w) solid var(--t-focus);
+        outline-offset: 0;
+        box-shadow: 0 0 0 5px var(--t-accent-glow);
+    }
+}

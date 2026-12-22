@@ -1,0 +1,26 @@
+{
+  "name": "@cncjs-next/shared",
+  "version": "2.0.0",
+  "private": true,
+  "description": "CNCjs shared code: machine-state model, normalizers and (later) the socket protocol",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git@github.com:cncjs/cncjs.git"
+  },
+  "exports": {
+    "./machine": {
+      "types": "./src/machine/index.ts",
+      "default": "./dist/machine/index.js"
+    },
+    "./protocol": {
+      "types": "./src/protocol/index.ts",
+      "default": "./dist/protocol/index.js"
+    },
+    "./keypad": {
+      "types": "./src/keypad/index.ts",
+      "default": "./dist/keypad/index.js"
+    },
+    "./package.json": "./package.json"
+  }
+}

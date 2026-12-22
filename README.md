@@ -7,6 +7,42 @@ CNCjs is a full-featured web-based interface for CNC controllers running [Grbl](
 
 For a more complete introduction, see the [Introduction](https://github.com/cncjs/cncjs/wiki/Introduction) section of the wiki page.
 
+## About cncjs-next
+
+cncjs-next is a modernized fork of CNCjs 1.14.1. It keeps the desktop workspace and adds:
+
+* A **tablet UI** ("Cockpit" design, light and dark) for touch screens, with a jog dial, hold-to-jog with a server-side dead-man switch, a Run screen, a Console and Macros. Open it with `http://<host>:8000/?ui=tablet` (or `#/tablet`); `?ui=desktop` switches back. The choice is stored per device. It can be installed as an app (PWA, see below). Android tablet notes and a test checklist: [docs/tablet-test-checklist.md](docs/tablet-test-checklist.md), design: [docs/tablet-ui.md](docs/tablet-ui.md).
+* A **G-code simulation** in the desktop Visualizer and on the tablet Run screen: a visual dry run of the loaded program with play/pause, line stepping, a scrubber, speeds from 1x to 100x and a time estimate. It never sends a command to the machine ([docs/desktop-simulation.md](docs/desktop-simulation.md)).
+* A **server file library**: uploads are saved on the server and can be loaded again from the "Server files" picker. The folder is the watch directory (`watchDirectory` in `.cncrc` or `--watch-directory`); without one, uploads are loaded but not stored.
+* A shared **machine state** that the server normalizes for Grbl and sends as `machine:state` ([docs/machine-state.md](docs/machine-state.md)), and a typed socket protocol ([docs/protocol.md](docs/protocol.md)).
+* A current stack: Node 24, React 18, React Router 6, Express 5, Socket.IO 4, three.js 0.187, Electron 45, TypeScript for new code. Marlin, Smoothie and TinyG keep working as before; new features target Grbl first.
+
+### Quick start (from source)
+
+Requirements: Node.js 24.22.1 or higher, Yarn 4 (`corepack enable`), and for the simulator `socat`.
+
+```
+yarn install
+yarn build-prod                  # writes dist/cncjs
+scripts/e2e/start-stack.sh       # Grbl simulator + cncjs on http://127.0.0.1:8100 (throwaway config)
+```
+
+Open the page, choose the port `/tmp/ttyGRBL-e2e` with controller type Grbl and click Open. To run against real hardware use `NODE_ENV=production ./bin/cncjs` (or `yarn start-prod`) and open `http://<host>:8000/`. More commands (tests, e2e, typecheck, ports): [docs/dev-setup.md](docs/dev-setup.md).
+
+### Cross-origin pendants (`~/.cncrc`)
+
+```json
+{
+  "allowedOrigins": []
+}
+```
+
+* `allowedOrigins`: by default the REST API and the socket accept browsers from their own origin only. A pendant that is served from another origin (for example `["http://192.168.1.50:3000"]`) must be listed, as exact `scheme://host[:port]` origins; wildcards are not accepted. The list is logged at start-up. Pendants that run in Node.js do not need it.
+
+### HTTPS and PWA
+
+Browsers install the tablet UI as an app (and allow its service worker) only over HTTPS or on `localhost`. See "Install as an App" below; terminate TLS in a reverse proxy.
+
 ![cncjs](https://cloud.githubusercontent.com/assets/447801/24392019/aa2d725e-13c4-11e7-9538-fd5f746a2130.png)
 
 ## Features
@@ -75,7 +111,7 @@ Use the [plugin marketplace](plugins/README.md) to install and update AI skills 
 
 Use the [contributor skills](internal/skills/README.md) when contributing to this repository.
 
-## Tablet UI
+## Other tablet UIs
 
 * [cncjs-pendant-tinyweb](https://github.com/cncjs/cncjs-pendant-tinyweb) - A tiny web console for small 320x240 LCD display.<br>
     ![cncjs-pendant-tinyweb](https://raw.githubusercontent.com/cncjs/cncjs/master/media/tinyweb-axes.png)
@@ -116,10 +152,10 @@ receive that fix.
 | Version | Supported Level |
 | :------ |:--------------- |
 | < 24    | Not supported   |
-| 24.22.1 or higher | Recommended   |
-| 26.12.1 or higher | Supported     |
+| 24.22.1 or higher (24.x) | Supported (`engines.node` is `^24.22.1`) |
+| 26 and later | Not tested     |
 
-Only the 24 and 26 lines are supported, and CI builds and tests the 24 line.
+Only the 24 line is supported, and CI builds and tests it.
 20 reached end-of-life before the fix was published; 22 is no longer a supported
 line. Each supported line keeps receiving fixes in patch releases, so
 `24.22.1 or higher` includes `24.22.2` and every later `24.x`. Install the newest
@@ -229,7 +265,8 @@ Instead of passing command line options for `--watch-directory`, `--access-token
     "watchDirectory": "/path/to/dir",
     "accessTokenLifetime": "30d",
     "allowRemoteAccess": false,
-    "controller": ""
+    "controller": "",
+    "allowedOrigins": []
 }
 ```
 
@@ -277,6 +314,7 @@ See https://github.com/cncjs/cncjs/issues/242#issuecomment-352294549 for a detai
   "accessTokenLifetime": "30d",
   "allowRemoteAccess": false,
   "controller": "",
+  "allowedOrigins": [],
   "state": {
     "checkForUpdates": true,
     "controller": {

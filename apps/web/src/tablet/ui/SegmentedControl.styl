@@ -1,0 +1,88 @@
+// Segmented: a sunken track with a raised selected plate (mockup A). Chips: separate pills, the selected one is the glowing accent.
+.group {
+    display: inline-flex;
+    padding: 4px;
+    gap: 4px;
+    border: var(--t-border-w) solid var(--t-border);
+    border-radius: var(--t-radius);
+    background: var(--t-surface-sunk);
+}
+
+.fill {
+    display: flex;
+}
+
+.segment {
+    flex: 1 1 0;
+    min-width: var(--t-hit-min);
+    min-height: var(--t-seg);
+    margin: 0;
+    padding: 0 var(--t-space-4);
+    border: 0;
+    border-radius: var(--t-radius-sm);
+    background: transparent;
+    color: var(--t-text-muted);
+    font: inherit;
+    font-size: var(--t-fs-sm);
+    font-weight: 700;
+    cursor: pointer;
+    touch-action: manipulation;
+    user-select: none;
+    -webkit-user-select: none;
+    transition: background-color var(--t-ease), color var(--t-ease);
+
+    &:active {
+        background: var(--t-surface-pressed);
+    }
+
+    &[aria-disabled="true"] {
+        cursor: default;
+        color: var(--t-disabled-fg);
+    }
+}
+
+.selected,
+.selected:active {
+    background: var(--t-surface-2);
+    box-shadow: inset 0 0 0 var(--t-border-w) var(--t-border-strong), var(--t-shadow-key);
+    color: var(--t-text);
+    font-weight: 850;
+}
+
+// ---- chips ----
+.chips {
+    gap: 8px;
+    padding: 0;
+    border: 0;
+    background: transparent;
+
+    .segment {
+        min-height: var(--t-ctl);
+        padding: 0;
+        white-space: nowrap;
+        border-radius: var(--t-radius-sm);
+        background: var(--t-surface);
+        box-shadow: inset 0 0 0 var(--t-border-w) var(--t-border);
+        color: var(--t-text);
+        font-family: var(--t-font-num);
+        font-weight: 600;
+
+        &:active {
+            background: var(--t-surface-pressed);
+        }
+    }
+
+    .selected,
+    .selected:active {
+        background: linear-gradient(180deg, rgba(255, 255, 255, .16), rgba(255, 255, 255, 0)), var(--t-primary-bg);
+        box-shadow: 0 8px 20px -8px var(--t-accent-glow);
+        color: var(--t-primary-fg);
+        font-weight: 800;
+    }
+}
+
+.mono {
+    .segment {
+        font-family: var(--t-font-num);
+    }
+}

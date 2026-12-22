@@ -1,0 +1,73 @@
+/**
+ * Container
+ */
+.grid-system---floats-container---x {
+  zoom: 1;
+  position: relative;
+  margin-right: auto;
+  margin-left: auto;
+}
+.grid-system---floats-container---x:before,
+.grid-system---floats-container---x:after {
+  content: "";
+  display: table;
+}
+.grid-system---floats-container---x:after {
+  clear: both;
+}
+.grid-system---flexbox-container---x {
+  position: relative;
+  margin-left: auto;
+  margin-right: auto;
+}
+/**
+ * Row
+ */
+.grid-system---floats-row---x {
+  zoom: 1;
+}
+.grid-system---floats-row---x:before,
+.grid-system---floats-row---x:after {
+  content: "";
+  display: table;
+}
+.grid-system---floats-row---x:after {
+  clear: both;
+}
+.grid-system---flexbox-row---x {
+  display: -webkit-box;
+  display: -moz-box;
+  display: -webkit-flex;
+  display: -ms-flexbox;
+  display: box;
+  display: flex;
+  -webkit-box-lines: multiple;
+  -moz-box-lines: multiple;
+  -o-box-lines: multiple;
+  -webkit-flex-wrap: wrap;
+  -ms-flex-wrap: wrap;
+  flex-wrap: wrap;
+}
+/**
+ * Col
+ */
+.grid-system---floats-col---x {
+  zoom: 1;
+  float: left;
+  position: relative;
+  width: 100%;
+  min-height: 1px;
+}
+.grid-system---floats-col---x:before,
+.grid-system---floats-col---x:after {
+  content: "";
+  display: table;
+}
+.grid-system---floats-col---x:after {
+  clear: both;
+}
+.grid-system---flexbox-col---x {
+  position: relative;
+  width: 100%;
+  min-height: 1px;
+}

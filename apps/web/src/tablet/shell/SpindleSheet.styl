@@ -1,0 +1,107 @@
+.body {
+    display: flex;
+    flex-direction: column;
+    gap: var(--t-space-3);
+}
+
+.state {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: var(--t-space-3);
+    padding: var(--t-space-3) var(--t-space-4);
+    border: var(--t-border-w) solid var(--t-border);
+    border-radius: var(--t-radius);
+    background: var(--t-surface-sunk);
+}
+
+.stateItem {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+}
+
+.stateLabel {
+    font-size: 13px;
+    font-weight: 650;
+    letter-spacing: .02em;
+    color: var(--t-text-muted);
+}
+
+.stateValue {
+    font-family: var(--t-font-num);
+    font-size: var(--t-fs-md);
+    font-weight: 700;
+    overflow-wrap: anywhere;
+}
+
+.speed {
+    display: flex;
+    align-items: center;
+    gap: var(--t-space-3);
+}
+
+.speedLabel {
+    flex: none;
+    font-size: var(--t-fs-sm);
+    font-weight: 700;
+}
+
+.unit {
+    flex: none;
+    color: var(--t-text-muted);
+    font-family: var(--t-font-num);
+    font-size: var(--t-fs-sm);
+}
+
+.input {
+    box-sizing: border-box;
+    flex: 1;
+    min-width: 0;
+    min-height: var(--t-hit);
+    padding: 0 var(--t-space-4);
+    border: var(--t-border-w) solid var(--t-border-strong);
+    border-radius: var(--t-radius);
+    background: var(--t-surface-sunk);
+    color: var(--t-text);
+    font-family: var(--t-font-num);
+    font-size: var(--t-fs-lg);
+    font-weight: 800;
+
+    &:focus {
+        border-color: var(--t-accent);
+        outline: var(--t-focus-w) solid var(--t-focus);
+        outline-offset: 0;
+        box-shadow: 0 0 0 5px var(--t-accent-glow);
+    }
+}
+
+.invalid {
+    border-color: var(--t-danger-text);
+    border-style: dashed;
+}
+
+.fieldError,
+.range {
+    margin: 0;
+    font-size: var(--t-fs-xs);
+    font-weight: 700;
+}
+
+.fieldError {
+    color: var(--t-danger-text);
+}
+
+.range {
+    color: var(--t-text-muted);
+}
+
+.group {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: var(--t-space-3);
+}
+
+.key {
+    min-width: 0;
+}

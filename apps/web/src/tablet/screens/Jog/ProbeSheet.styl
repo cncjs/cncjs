@@ -1,0 +1,110 @@
+@import '../../styles/breakpoints';
+
+// Probe sheet: fields left, G-code and probe input right; one column on narrow screens.
+.layout {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: var(--t-space-4);
+    margin-bottom: var(--t-space-3);
+}
+
+.form,
+.side {
+    display: flex;
+    flex-direction: column;
+    gap: var(--t-space-3);
+    min-width: 0;
+}
+
+.fields {
+    display: grid;
+    align-items: end;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: var(--t-space-3);
+}
+
+.field {
+    display: flex;
+    flex-direction: column;
+    gap: var(--t-space-1);
+    min-width: 0;
+}
+
+.label {
+    color: var(--t-text-muted);
+    font-size: var(--t-fs-xs);
+    font-weight: 700;
+    letter-spacing: .02em;
+}
+
+.hint {
+    margin: 0;
+    color: var(--t-text-muted);
+    font-size: var(--t-fs-sm);
+    line-height: 1.35;
+}
+
+.input {
+    box-sizing: border-box;
+    width: 100%;
+    min-height: var(--t-hit-min);
+    padding: 0 var(--t-space-3);
+    border: var(--t-border-w) solid var(--t-border-strong);
+    border-radius: var(--t-radius);
+    background: var(--t-surface-sunk);
+    color: var(--t-text);
+    font-family: var(--t-font-num);
+    font-size: var(--t-fs-lg);
+    font-weight: 800;
+
+    &:focus {
+        border-color: var(--t-accent);
+        outline: var(--t-focus-w) solid var(--t-focus);
+        outline-offset: 0;
+        box-shadow: 0 0 0 5px var(--t-accent-glow);
+    }
+}
+
+.invalid {
+    border-color: var(--t-danger-text);
+    border-style: dashed;
+}
+
+.fieldError {
+    color: var(--t-danger-text);
+    font-size: var(--t-fs-xs);
+    font-weight: 700;
+}
+
+.code {
+    margin: 0;
+    font-size: var(--t-fs-sm);
+}
+
+.pin {
+    display: flex;
+    align-items: center;
+    gap: var(--t-space-2);
+    font-size: var(--t-fs-sm);
+    font-weight: 700;
+}
+
+.pinDot {
+    flex: none;
+    width: 14px;
+    height: 14px;
+    border-radius: 50%;
+    border: var(--t-border-w) solid var(--t-border-strong);
+    background: var(--t-surface-sunk);
+}
+
+.pin[data-triggered="true"] .pinDot {
+    border-color: var(--t-ok-text);
+    background: var(--t-ok-text);
+}
+
+@media $bp-below-m {
+    .layout {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}

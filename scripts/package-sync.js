@@ -1,45 +1,28 @@
 #!/usr/bin/env node
-
-/* eslint max-len: 0 */
+/* eslint-disable no-console */
+// Copies the version and package metadata of the root `package.json` to the workspace manifests
+// (`apps/*`, `packages/*`, `e2e`; tools keep their own version). Run after `changeset version` (see `ci-version`).
+// Dependencies are NOT synced: every workspace owns its own `dependencies`.
 const fs = require('fs');
 const path = require('path');
-const _pick = require('lodash/pick');
-const _uniq = require('lodash/uniq');
-const findImports = require('find-imports');
 
-// Copy necessary properties from 'package.json' to 'src/package.json'
-const pkg = require('../package.json');
-const pkgApp = require('../src/package.json');
+const root = path.resolve(__dirname, '..');
+const rootPkg = require('../package.json');
 
-const files = [
-  'src/*.js',
-  'src/server/**/*.{js,jsx}'
-];
+const workspaceDirs = ['apps', 'packages'].flatMap((group) => {
+  const dir = path.join(root, group);
+  return fs.readdirSync(dir, { withFileTypes: true })
+    .filter((entry) => entry.isDirectory())
+    .map((entry) => path.join(dir, entry.name));
+}).concat(path.join(root, 'e2e'));
 
-const resolvedImports = findImports(files, {
-  flatten: true,
+workspaceDirs.forEach((dir) => {
+  const file = path.join(dir, 'package.json');
+  if (!fs.existsSync(file)) {
+    return;
+  }
+  const pkg = JSON.parse(fs.readFileSync(file, 'utf8'));
+  pkg.version = rootPkg.version;
+  fs.writeFileSync(file, JSON.stringify(pkg, null, 2) + '\n', 'utf8');
 });
-
-const deps = _uniq([
-  '@serialport/parser-readline',
-  'core-js', // to polyfill ECMAScript features
-  'regenerator-runtime', // needed to use transpiled generator functions
-  'debug', // 'debug' is required for electron app
-
-  // e.g. 'lodash/get' → 'lodash'
-  ...resolvedImports.map(x => x.split('/')[0]),
-]).sort();
-
-//pkgApp.name = pkg.name; // Exclude the name field
-pkgApp.version = pkg.version;
-pkgApp.homepage = pkg.homepage;
-pkgApp.author = pkg.author;
-pkgApp.license = pkg.license;
-pkgApp.repository = pkg.repository;
-
-// Copy only Node.js dependencies to application package.json
-pkgApp.dependencies = _pick(pkg.dependencies, deps);
-
-const target = path.resolve(__dirname, '../src/package.json');
-const content = JSON.stringify(pkgApp, null, 2);
-fs.writeFileSync(target, content + '\n', 'utf8');
+console.log(`synced workspace versions to ${rootPkg.version}`);

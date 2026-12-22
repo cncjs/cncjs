@@ -1,0 +1,132 @@
+// State pill (Cockpit): a tinted plate, the bright state color as text, a 35 % edge and a soft glow, both drawn from currentColor.
+.pill {
+    position: relative;
+    isolation: isolate;
+    display: inline-flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    min-width: 120px;
+    min-height: var(--t-hit);
+    padding: 4px var(--t-space-5);
+    border-radius: var(--t-radius);
+    font-weight: 850;
+    line-height: 1.05;
+    text-align: center;
+    transition: background-color var(--t-ease), color var(--t-ease);
+
+    &::before {
+        content: "";
+        position: absolute;
+        top: 0;
+        right: 0;
+        bottom: 0;
+        left: 0;
+        border: var(--t-border-w) solid currentColor;
+        border-radius: var(--t-radius);
+        opacity: .4;
+        pointer-events: none;
+    }
+
+    &::after {
+        content: "";
+        position: absolute;
+        top: 6px;
+        right: 12px;
+        bottom: 6px;
+        left: 12px;
+        z-index: -1;
+        border-radius: var(--t-radius);
+        background: currentColor;
+        filter: blur(16px);
+        opacity: .22;
+        pointer-events: none;
+    }
+}
+
+.label {
+    font-size: var(--t-fs-lg);
+    letter-spacing: .06em;
+    text-transform: uppercase;
+}
+
+.detail {
+    margin-top: 2px;
+    font-size: var(--t-fs-xs);
+    font-weight: 650;
+    letter-spacing: .02em;
+}
+
+.lg {
+    min-height: var(--t-key);
+
+    .label {
+        font-size: var(--t-fs-xl);
+    }
+}
+
+.idle {
+    background: var(--t-state-idle-bg);
+    color: var(--t-state-idle-fg);
+}
+
+.run {
+    background: var(--t-state-run-bg);
+    color: var(--t-state-run-fg);
+}
+
+.hold {
+    background: var(--t-state-hold-bg);
+    color: var(--t-state-hold-fg);
+}
+
+.jog {
+    background: var(--t-state-jog-bg);
+    color: var(--t-state-jog-fg);
+}
+
+.alarm {
+    background: var(--t-state-alarm-bg);
+    color: var(--t-state-alarm-fg);
+}
+
+.door {
+    background: var(--t-state-door-bg);
+    color: var(--t-state-door-fg);
+}
+
+.home {
+    background: var(--t-state-home-bg);
+    color: var(--t-state-home-fg);
+}
+
+.check {
+    background: var(--t-state-check-bg);
+    color: var(--t-state-check-fg);
+}
+
+.sleep {
+    background: var(--t-state-sleep-bg);
+    color: var(--t-state-sleep-fg);
+}
+
+// Offline plates carry no glow: they read as "inactive", not as a state of the machine.
+.offline,
+.unsupported {
+    background: var(--t-state-offline-bg);
+    color: var(--t-state-offline-fg);
+
+    &::before {
+        opacity: .25;
+    }
+
+    &::after {
+        display: none;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .pill {
+        transition: none;
+    }
+}

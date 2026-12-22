@@ -1,0 +1,89 @@
+.badge {
+    display: inline-block;
+    font-size: var(--t-fs-xl);
+    font-weight: 800;
+    line-height: 1;
+}
+
+.x {
+    color: var(--t-axis-x);
+
+    .bar {
+        background: var(--t-axis-x);
+        box-shadow: 0 0 10px var(--t-axis-x);
+    }
+}
+
+.y {
+    color: var(--t-axis-y);
+
+    .bar {
+        background: var(--t-axis-y);
+        box-shadow: 0 0 10px var(--t-axis-y);
+    }
+}
+
+.z {
+    color: var(--t-axis-z);
+
+    .bar {
+        background: var(--t-axis-z);
+        box-shadow: 0 0 10px var(--t-axis-z);
+    }
+}
+
+.a {
+    color: var(--t-axis-a);
+
+    .bar {
+        background: var(--t-axis-a);
+        box-shadow: 0 0 10px var(--t-axis-a);
+    }
+}
+
+.bar {
+    display: block;
+    width: 26px;
+    height: 4px;
+    margin-top: 5px;
+    border-radius: 4px;
+}
+
+.chip {
+    display: inline-grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    border-radius: var(--t-radius-sm);
+    background: var(--t-surface-sunk);
+    box-shadow: inset 0 0 0 var(--t-border-w) var(--t-border);
+}
+
+// Compact tag: 28 px, tinted by the axis color with an axis-colored hairline.
+.chip.sm {
+    width: 28px;
+    height: 28px;
+    font-family: var(--t-font-num);
+    font-size: var(--t-fs-xs);
+    font-weight: 800;
+
+    &.x {
+        background: var(--t-axis-x-soft);
+        box-shadow: inset 0 0 0 var(--t-border-w) var(--t-axis-x);
+    }
+
+    &.y {
+        background: var(--t-axis-y-soft);
+        box-shadow: inset 0 0 0 var(--t-border-w) var(--t-axis-y);
+    }
+
+    &.z {
+        background: var(--t-axis-z-soft);
+        box-shadow: inset 0 0 0 var(--t-border-w) var(--t-axis-z);
+    }
+
+    &.a {
+        background: var(--t-axis-a-soft);
+        box-shadow: inset 0 0 0 var(--t-border-w) var(--t-axis-a);
+    }
+}

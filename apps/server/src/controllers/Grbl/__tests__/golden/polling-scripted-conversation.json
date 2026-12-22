@@ -1,0 +1,382 @@
+[
+  {
+    "at": "idle before banner"
+  },
+  {
+    "at": "t=250 not ready",
+    "events": [
+      {
+        "name": "controller:settings",
+        "args": [
+          "Grbl",
+          {
+            "version": "",
+            "parameters": {},
+            "settings": {}
+          }
+        ]
+      },
+      {
+        "name": "Grbl:settings",
+        "args": "same payload as controller:settings"
+      },
+      {
+        "name": "controller:state",
+        "args": [
+          "Grbl",
+          {
+            "status": {
+              "activeState": "",
+              "mpos": {
+                "x": "0.000",
+                "y": "0.000",
+                "z": "0.000"
+              },
+              "wpos": {
+                "x": "0.000",
+                "y": "0.000",
+                "z": "0.000"
+              },
+              "ov": []
+            },
+            "parserstate": {
+              "modal": {
+                "motion": "G0",
+                "wcs": "G54",
+                "plane": "G17",
+                "units": "G21",
+                "distance": "G90",
+                "feedrate": "G94",
+                "program": "M0",
+                "spindle": "M5",
+                "coolant": "M9"
+              },
+              "tool": "",
+              "feedrate": "",
+              "spindle": ""
+            }
+          }
+        ]
+      },
+      {
+        "name": "Grbl:state",
+        "args": "same payload as controller:state"
+      }
+    ],
+    "wire": []
+  },
+  {
+    "at": "banner",
+    "events": [
+      {
+        "name": "serialport:read",
+        "args": [
+          "Grbl 1.1h ['$' for help]"
+        ]
+      },
+      {
+        "name": "serialport:write",
+        "args": [
+          "$$\n",
+          {
+            "source": "client"
+          }
+        ]
+      }
+    ],
+    "wire": [
+      "$$\\n"
+    ]
+  },
+  {
+    "at": "+50ms controller:ready",
+    "events": [],
+    "wire": []
+  },
+  {
+    "at": "settings + tick",
+    "events": [
+      {
+        "name": "serialport:read",
+        "args": [
+          "$0=10 (Step pulse time, microseconds)"
+        ]
+      },
+      {
+        "name": "serialport:read",
+        "args": [
+          "$1=25 (Step idle delay, milliseconds)"
+        ]
+      },
+      {
+        "name": "serialport:read",
+        "args": [
+          "$13=0 (Report in inches, boolean)"
+        ]
+      },
+      {
+        "name": "serialport:read",
+        "args": [
+          "ok"
+        ]
+      },
+      {
+        "name": "controller:settings",
+        "args": [
+          "Grbl",
+          {
+            "version": "1.1h",
+            "parameters": {},
+            "settings": {
+              "$0": "10",
+              "$1": "25",
+              "$13": "0"
+            }
+          }
+        ]
+      },
+      {
+        "name": "Grbl:settings",
+        "args": "same payload as controller:settings"
+      }
+    ],
+    "wire": [
+      "?",
+      "$G\\n"
+    ]
+  },
+  {
+    "at": "first status with WCO",
+    "events": [
+      {
+        "name": "controller:state",
+        "args": [
+          "Grbl",
+          {
+            "status": {
+              "activeState": "Idle",
+              "mpos": {
+                "x": "0.000",
+                "y": "0.000",
+                "z": "0.000"
+              },
+              "wpos": {
+                "x": "-5.000",
+                "y": "-5.000",
+                "z": "0.000"
+              },
+              "ov": [],
+              "subState": 0,
+              "wco": {
+                "x": "5.000",
+                "y": "5.000",
+                "z": "0.000"
+              },
+              "feedrate": 0,
+              "spindle": 0,
+              "pinState": ""
+            },
+            "parserstate": {
+              "modal": {
+                "motion": "G0",
+                "wcs": "G54",
+                "plane": "G17",
+                "units": "G21",
+                "distance": "G90",
+                "feedrate": "G94",
+                "program": "M0",
+                "spindle": "M5",
+                "coolant": "M9"
+              },
+              "tool": "",
+              "feedrate": "",
+              "spindle": ""
+            }
+          }
+        ]
+      },
+      {
+        "name": "Grbl:state",
+        "args": "same payload as controller:state"
+      }
+    ],
+    "wire": [
+      "?"
+    ]
+  },
+  {
+    "at": "parser state reply",
+    "events": [
+      {
+        "name": "controller:state",
+        "args": [
+          "Grbl",
+          {
+            "status": {
+              "activeState": "Idle",
+              "mpos": {
+                "x": "0.000",
+                "y": "0.000",
+                "z": "0.000"
+              },
+              "wpos": {
+                "x": "-5.000",
+                "y": "-5.000",
+                "z": "0.000"
+              },
+              "ov": [],
+              "subState": 0,
+              "wco": {
+                "x": "5.000",
+                "y": "5.000",
+                "z": "0.000"
+              },
+              "feedrate": 0,
+              "spindle": 0,
+              "pinState": ""
+            },
+            "parserstate": {
+              "modal": {
+                "motion": "G0",
+                "wcs": "G54",
+                "plane": "G17",
+                "units": "G21",
+                "distance": "G90",
+                "feedrate": "G94",
+                "spindle": "M5",
+                "coolant": "M9"
+              },
+              "tool": "0",
+              "feedrate": "0",
+              "spindle": "0"
+            }
+          }
+        ]
+      },
+      {
+        "name": "Grbl:state",
+        "args": "same payload as controller:state"
+      }
+    ],
+    "wire": [
+      "$G\\n",
+      "?"
+    ]
+  },
+  {
+    "at": "two coalesced reports",
+    "events": [
+      {
+        "name": "controller:state",
+        "args": [
+          "Grbl",
+          {
+            "status": {
+              "activeState": "Jog",
+              "mpos": {
+                "x": "2.000",
+                "y": "0.000",
+                "z": "0.000"
+              },
+              "wpos": {
+                "x": "-3.000",
+                "y": "-5.000",
+                "z": "0.000"
+              },
+              "ov": [],
+              "subState": 0,
+              "wco": {
+                "x": "5.000",
+                "y": "5.000",
+                "z": "0.000"
+              },
+              "feedrate": 500,
+              "spindle": 0,
+              "pinState": ""
+            },
+            "parserstate": {
+              "modal": {
+                "motion": "G0",
+                "wcs": "G54",
+                "plane": "G17",
+                "units": "G21",
+                "distance": "G90",
+                "feedrate": "G94",
+                "spindle": "M5",
+                "coolant": "M9"
+              },
+              "tool": "0",
+              "feedrate": "0",
+              "spindle": "0"
+            }
+          }
+        ]
+      },
+      {
+        "name": "Grbl:state",
+        "args": "same payload as controller:state"
+      }
+    ],
+    "wire": [
+      "?"
+    ]
+  },
+  {
+    "at": "back to idle",
+    "events": [
+      {
+        "name": "controller:state",
+        "args": [
+          "Grbl",
+          {
+            "status": {
+              "activeState": "Idle",
+              "mpos": {
+                "x": "2.000",
+                "y": "0.000",
+                "z": "0.000"
+              },
+              "wpos": {
+                "x": "-3.000",
+                "y": "-5.000",
+                "z": "0.000"
+              },
+              "ov": [],
+              "subState": 0,
+              "wco": {
+                "x": "5.000",
+                "y": "5.000",
+                "z": "0.000"
+              },
+              "feedrate": 0,
+              "spindle": 0,
+              "pinState": ""
+            },
+            "parserstate": {
+              "modal": {
+                "motion": "G0",
+                "wcs": "G54",
+                "plane": "G17",
+                "units": "G21",
+                "distance": "G90",
+                "feedrate": "G94",
+                "spindle": "M5",
+                "coolant": "M9"
+              },
+              "tool": "0",
+              "feedrate": "0",
+              "spindle": "0"
+            }
+          }
+        ]
+      },
+      {
+        "name": "Grbl:state",
+        "args": "same payload as controller:state"
+      }
+    ],
+    "wire": [
+      "?"
+    ]
+  }
+]

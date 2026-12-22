@@ -1,0 +1,95 @@
+.toggle-switch---switch---x {
+  -webkit-box-sizing: border-box;
+  -moz-box-sizing: border-box;
+  box-sizing: border-box;
+  line-height: 20px;
+  position: relative;
+  display: inline-block;
+  width: 48px;
+  height: 24px;
+  margin: 0 8px 0 0;
+  vertical-align: middle;
+}
+.toggle-switch---switch---x *,
+.toggle-switch---switch---x *:before,
+.toggle-switch---switch---x *:after {
+  -webkit-box-sizing: inherit;
+  -moz-box-sizing: inherit;
+  box-sizing: inherit;
+}
+.toggle-switch---switch-sm---x {
+  width: 32px;
+  height: 16px;
+}
+.toggle-switch---switch---x input {
+  display: none;
+}
+.toggle-switch---toggle---x.toggle-switch---disabled---x {
+  opacity: 0.4;
+  -ms-filter: "progid:DXImageTransform.Microsoft.Alpha(Opacity=40)";
+  filter: alpha(opacity=40);
+  cursor: not-allowed;
+}
+.toggle-switch---switch---x.toggle-switch---checked---x .toggle-switch---toggle---x {
+  border-color: #0096cc;
+  background-color: #0096cc;
+}
+.toggle-switch---switch---x.toggle-switch---checked---x .toggle-switch---toggle---x:before {
+  -webkit-transform: translateX(24px);
+  -moz-transform: translateX(24px);
+  -o-transform: translateX(24px);
+  -ms-transform: translateX(24px);
+  transform: translateX(24px);
+}
+.toggle-switch---switch---x.toggle-switch---checked---x .toggle-switch---toggle-sm---x:before {
+  -webkit-transform: translateX(16px);
+  -moz-transform: translateX(16px);
+  -o-transform: translateX(16px);
+  -ms-transform: translateX(16px);
+  transform: translateX(16px);
+}
+.toggle-switch---toggle---x {
+  position: absolute;
+  cursor: pointer;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  border-color: #bbb;
+  background-color: #bbb;
+  -webkit-transition: all 0.4s ease;
+  -moz-transition: all 0.4s ease;
+  -o-transition: all 0.4s ease;
+  -ms-transition: all 0.4s ease;
+  transition: all 0.4s ease;
+}
+.toggle-switch---toggle---x:hover {
+  background-color: #ccc;
+}
+.toggle-switch---toggle---x:before {
+  position: absolute;
+  content: "";
+  height: 22px;
+  width: 22px;
+  left: 1px;
+  bottom: 1px;
+  background-color: #fff;
+  -webkit-transition: all 0.24s ease;
+  -moz-transition: all 0.24s ease;
+  -o-transition: all 0.24s ease;
+  -ms-transition: all 0.24s ease;
+  transition: all 0.24s ease;
+  -webkit-box-shadow: 0 1px 4px rgba(0,0,0,0.3);
+  box-shadow: 0 1px 4px rgba(0,0,0,0.3);
+  border-radius: 50%;
+}
+.toggle-switch---toggle-sm---x:before {
+  height: 14px;
+  width: 14px;
+}
+.toggle-switch---toggle---x.toggle-switch---round---x {
+  border-radius: 24px;
+}
+.toggle-switch---toggle-sm---x.toggle-switch---round---x {
+  border-radius: 16px;
+}

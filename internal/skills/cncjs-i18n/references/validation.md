@@ -7,12 +7,12 @@ running scanners, or building.
 ## Determine scope from the checkout
 
 - Read `build.config.js` for scanner and frontend build languages,
-  `src/app/constants/i18n.js` for the Settings selector, and
-  `src/server/config/settings.base.js` for the server language whitelist.
+  `apps/web/src/constants/i18n.js` for the Settings selector, and
+  `apps/server/src/config/settings.base.js` for the server language whitelist.
   Check all three when adding or removing a language.
-- Read `src/app/config/settings.js` and `src/server/config/settings.base.js`
+- Read `apps/web/src/config/settings.js` and `apps/server/src/config/settings.base.js`
   for the respective namespace settings. Inspect the actual files in
-  `src/app/i18n/<language>/` and `src/server/i18n/<language>/`; do not assume
+  `apps/web/src/i18n/<language>/` and `apps/server/src/i18n/<language>/`; do not assume
   a configured namespace file exists for every language.
 
 ## Recommended translation workflow

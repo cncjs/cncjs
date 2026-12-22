@@ -1,0 +1,198 @@
+// The preview card with the playback bar of the G-code simulation below it.
+.root {
+    display: flex;
+    flex-direction: column;
+    gap: var(--t-space-2);
+    height: 100%;
+    min-height: 0;
+}
+
+// Enlarged: covers the whole screen area (the nearest positioned ancestor is the shell's screen box), so the status
+// bar and the control bar with Stop/Pause stay visible. Nothing remounts: the same canvas just gets a bigger box.
+.expanded {
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    z-index: 5;
+    height: auto;
+    padding: var(--t-gap) var(--t-gutter);
+    background: var(--t-bg);
+}
+
+.preview {
+    flex: 1 1 0;
+    min-height: 180px;
+}
+
+.bar {
+    flex: none;
+    display: flex;
+    flex-direction: column;
+    gap: var(--t-space-1);
+    box-shadow: inset 0 0 0 2px var(--t-axis-a-soft), inset 0 0 0 var(--t-border-w) var(--t-border);
+}
+
+.lineRow {
+    display: flex;
+    align-items: baseline;
+    gap: var(--t-space-3);
+    min-width: 0;
+    font-family: var(--t-font-num);
+    font-size: var(--t-fs-xs);
+}
+
+.lineNo {
+    flex: none;
+    color: var(--t-axis-a);
+    font-weight: 800;
+    font-variant-numeric: tabular-nums;
+}
+
+.lineText {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: var(--t-text);
+    font: inherit;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.scrubRow {
+    display: flex;
+    align-items: center;
+    gap: var(--t-space-3);
+}
+
+.time {
+    flex: none;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    max-width: 45%;
+    line-height: 1.15;
+}
+
+.timeValue {
+    font-family: var(--t-font-num);
+    font-size: var(--t-fs-sm);
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+
+.estimate {
+    max-width: 100%;
+    overflow: hidden;
+    color: var(--t-text-muted);
+    font-size: var(--t-fs-xs);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+// 48 px tall touch target; the track and the thumb are drawn here, the input stays a native range (keyboard, a11y).
+.scrub {
+    flex: 1 1 0;
+    min-width: 0;
+    height: 48px;
+    margin: 0;
+    background: transparent;
+    cursor: pointer;
+    touch-action: none;
+    -webkit-appearance: none;
+    appearance: none;
+
+    &::-webkit-slider-runnable-track {
+        height: 10px;
+        border-radius: 5px;
+        background: var(--t-surface-sunk);
+        box-shadow: inset 0 0 0 var(--t-border-w) var(--t-border);
+    }
+
+    &::-moz-range-track {
+        height: 10px;
+        border-radius: 5px;
+        background: var(--t-surface-sunk);
+        box-shadow: inset 0 0 0 var(--t-border-w) var(--t-border);
+    }
+
+    &::-webkit-slider-thumb {
+        -webkit-appearance: none;
+        width: 32px;
+        height: 32px;
+        margin-top: -11px;
+        border: 3px solid var(--t-surface-2);
+        border-radius: 50%;
+        background: var(--t-axis-a);
+        box-shadow: var(--t-shadow-key);
+    }
+
+    &::-moz-range-thumb {
+        width: 26px;
+        height: 26px;
+        border: 3px solid var(--t-surface-2);
+        border-radius: 50%;
+        background: var(--t-axis-a);
+        box-shadow: var(--t-shadow-key);
+    }
+
+    &:focus-visible {
+        outline: 2px solid var(--t-accent);
+        outline-offset: 2px;
+    }
+}
+
+.controls {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--t-space-2);
+}
+
+.transport {
+    display: flex;
+    gap: var(--t-space-2);
+
+    button {
+        padding: 0 var(--t-space-3);
+        gap: var(--t-space-2);
+    }
+}
+
+.speedBox {
+    position: relative;
+
+    button {
+        min-width: 72px;
+        font-family: var(--t-font-num);
+        font-weight: 800;
+    }
+}
+
+// Opens above the toggle, over the preview; wraps so seven chips fit a narrow bar.
+.speeds {
+    position: absolute;
+    right: 0;
+    bottom: calc(100% + var(--t-space-2));
+    z-index: 5;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    width: max-content;
+    max-width: 260px;
+    background: var(--t-surface-2);
+    box-shadow: var(--t-shadow-card);
+
+    button {
+        flex: 0 0 auto;
+        min-width: 48px;
+        padding: 0 var(--t-space-3);
+        font-family: var(--t-font-num);
+        white-space: nowrap;
+    }
+}

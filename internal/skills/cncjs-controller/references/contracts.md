@@ -7,16 +7,16 @@ contract, the code is authoritative.
 
 | Area | Files |
 | --- | --- |
-| Server controllers | `src/server/controllers/{Grbl,Marlin,Smoothie,TinyG}/<Type>Controller.js` |
+| Server controllers | `apps/server/src/controllers/{Grbl,Marlin,Smoothie,TinyG}/<Type>Controller.js` |
 | Parsers and runners | `<Type>LineParser.js`, `<Type>LineParserResult*.js`, `<Type>Runner.js` |
-| Shared builtin/write-source constants | `src/server/controllers/constants.js` |
-| Grbl wire constants, realtime list, alarms, settings | `src/server/controllers/Grbl/constants.js` |
-| Socket.IO boundary | `src/server/services/cncengine/CNCEngine.js` |
-| App socket client | `src/app/lib/controller/Controller.js`, `src/app/lib/controller/index.js` |
-| App connection UI and config | `src/app/widgets/Connection/index.jsx` |
-| App unit normalization | `src/app/widgets/{Axes,Visualizer,Tool}/index.jsx` |
-| Controller widgets | `src/app/widgets/{Grbl,Marlin,Smoothie,TinyG}/` |
-| Simulator | `grbl-simulator/grbl-simulator.js`, `grbl-server.js`, `test-client/` |
+| Shared builtin/write-source constants | `apps/server/src/controllers/constants.js` |
+| Grbl wire constants, realtime list, alarms, settings | `apps/server/src/controllers/Grbl/constants.js` |
+| Socket.IO boundary | `apps/server/src/services/cncengine/CNCEngine.js` |
+| App socket client | `apps/web/src/lib/controller/Controller.js`, `apps/web/src/lib/controller/index.js` |
+| App connection UI and config | `apps/web/src/widgets/Connection/index.jsx` |
+| App unit normalization | `apps/web/src/widgets/{Axes,Visualizer,Tool}/index.jsx` |
+| Controller widgets | `apps/web/src/widgets/{Grbl,Marlin,Smoothie,TinyG}/` |
+| Simulator | `tools/grbl-simulator/grbl-simulator.js`, `grbl-server.js`, `test-client/` |
 
 ## Data flow
 
@@ -51,7 +51,7 @@ are console/terminal text, not state. Multiple widgets attach direct
 
 ## Connection identity
 
-`src/server/services/cncengine/CNCEngine.js` keys controllers by the serial
+`apps/server/src/services/cncengine/CNCEngine.js` keys controllers by the serial
 port path in the server store:
 
 - `open` reuses `store.get('controllers["<port>"]')` and calls
@@ -67,7 +67,7 @@ port path in the server store:
   and workflow snapshots, so a late client does not need a refresh command.
   `Grbl:settings`/`Grbl:state` remain as backward-compatible emits.
 
-On the app side, `src/app/lib/controller/Controller.js` is the connection
+On the app side, `apps/web/src/lib/controller/Controller.js` is the connection
 authority. `serialport:open` sets `port` and `type`; `serialport:close` clears
 port, type, state, settings, and workflow state. Its `command`, `write`, and
 `writeln` are no-ops until `port` is set. Do not reimplement this gating in a
@@ -90,7 +90,7 @@ owned by `cncjs-workspace`. Examples from the current widgets:
 
 There is no widget test suite in this checkout, so widget code proves intent
 only, not protocol delivery. The server tests in
-`src/server/controllers/Grbl/__tests__/GrblController.test.js` assert the
+`apps/server/src/controllers/Grbl/__tests__/GrblController.test.js` assert the
 override character values and feeder/sender channels through a fake connection,
 not the encoded bytes delivered by a serial transport.
 

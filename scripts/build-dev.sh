@@ -1,29 +1,32 @@
 #!/bin/bash
-
-yarn run package-sync
+set -e  # stop on the first failing step (a failed webpack build used to end with exit 0 and an empty dist/cncjs/app)
+# Development build into output/cncjs (used by `yarn dev`: NODE_ENV=development ./bin/cncjs)
 
 mkdir -p output
 rm -rf output/*
 
-pushd src
-mkdir -p ../output/cncjs/
-cp -af package.json ../output/cncjs/
-cross-env NODE_ENV=development babel "*.js" \
-    --config-file ../babel.config.js \
-    --out-dir ../output/cncjs
-cross-env NODE_ENV=development babel "electron-app/**/*.js" \
-    --config-file ../babel.config.js \
-    --out-dir ../output/cncjs/electron-app
-popd
+# packages/shared: TypeScript -> CommonJS (used by the compiled server through `@cncjs-next/shared`)
+rm -rf packages/shared/dist
+cross-env NODE_ENV=production babel packages/shared/src --extensions ".ts" --ignore "packages/shared/src/**/__tests__" -d packages/shared/dist
 
-babel -d output/cncjs/server src/server
-i18next-scanner --config i18next-scanner.server.config.js \"src/server/**/*.{html,js,jsx}\" \"!src/server/i18n/**\" \"!**/node_modules/**\"
+# entry points: server-cli.js and main.js sit next to each other in the output
+mkdir -p output/cncjs/
+cross-env NODE_ENV=development babel apps/server/src/server-cli.js --out-file output/cncjs/server-cli.js
+cross-env NODE_ENV=development babel apps/desktop/src/main.js --out-file output/cncjs/main.js
+cross-env NODE_ENV=development babel apps/desktop/src/preload.js --out-file output/cncjs/preload.js
+cross-env NODE_ENV=development babel "apps/desktop/src/electron-app" --out-dir output/cncjs/electron-app
 
-cross-env NODE_ENV=development webpack-cli --config webpack.config.development.js
-i18next-scanner --config i18next-scanner.app.config.js \"src/app/**/*.{html,js,jsx}\" \"!src/app/i18n/**\" \"!**/node_modules/**\"
+babel --extensions ".js,.jsx,.ts,.tsx" --ignore "apps/server/src/server-cli.js" -d output/cncjs/server apps/server/src
+i18next-scanner --config apps/server/i18next-scanner.config.js \"apps/server/src/**/*.{html,js,jsx}\" \"!apps/server/src/i18n/**\" \"!**/node_modules/**\"
+
+cross-env NODE_ENV=development webpack-cli --config apps/web/webpack.config.development.js
+i18next-scanner --config apps/web/i18next-scanner.config.js \"apps/web/src/**/*.{html,js,jsx,ts,tsx}\" \"!apps/web/src/i18n/**\" \"!**/node_modules/**\"
 
 mkdir -p output/cncjs/app
 mkdir -p output/cncjs/server
 
-cp -af src/app/{favicon.ico,i18n,images,assets} output/cncjs/app/
-cp -af src/server/{i18n,views} output/cncjs/server/
+cp -af apps/web/src/{favicon.ico,i18n,images,assets} output/cncjs/app/
+cp -af apps/server/src/{i18n,views} output/cncjs/server/
+
+# runtime manifest (package.json) and the compiled shared package (shared/)
+node scripts/assemble-dist.js output/cncjs

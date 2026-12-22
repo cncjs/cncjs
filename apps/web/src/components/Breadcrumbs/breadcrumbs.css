@@ -1,0 +1,43 @@
+.breadcrumbs---breadcrumbs---x {
+  -webkit-box-sizing: border-box;
+  -moz-box-sizing: border-box;
+  box-sizing: border-box;
+  line-height: 20px;
+  padding: 12px 0;
+  margin-bottom: 0;
+  list-style: none;
+  background-color: transparent;
+}
+.breadcrumbs---breadcrumbs---x *,
+.breadcrumbs---breadcrumbs---x *:before,
+.breadcrumbs---breadcrumbs---x *:after {
+  -webkit-box-sizing: inherit;
+  -moz-box-sizing: inherit;
+  box-sizing: inherit;
+}
+.breadcrumbs---breadcrumbs---x.breadcrumbs---line-separator---x {
+  margin-bottom: 16px;
+  border-bottom: 1px #e6e6e6 solid;
+}
+.breadcrumbs---breadcrumbs---x > li {
+  display: inline-block;
+  font-size: 16px;
+  line-height: 24px;
+  color: #888;
+}
+.breadcrumbs---breadcrumbs---x > li.breadcrumbs---active---x {
+  color: #222;
+}
+.breadcrumbs---breadcrumbs---x > li > a {
+  color: #888;
+  text-decoration: none;
+}
+.breadcrumbs---breadcrumbs---x > li > a:hover,
+.breadcrumbs---breadcrumbs---x > li > a:focus {
+  color: #0096cc;
+}
+.breadcrumbs---breadcrumbs---x > li + li:before {
+  padding: 0 5px;
+  color: #888;
+  content: "\203A";
+}

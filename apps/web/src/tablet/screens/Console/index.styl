@@ -1,0 +1,462 @@
+@import '../../styles/breakpoints';
+
+// Console screen (Cockpit). Landscape: sunk terminal card left (~60%), quick keys + input right. Portrait: log on top,
+// quick keys + input at the bottom (moved up by the keyboard shift).
+
+.root {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    min-height: 0;
+    padding: var(--t-gap) var(--t-gutter);
+    gap: var(--t-gap);
+}
+
+.landscape {
+    flex-direction: row;
+    gap: var(--t-gutter);
+}
+
+// ---- Output: a sunk terminal ----
+.logPane {
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 0;
+    min-height: 0;
+    min-width: 0;
+    overflow: hidden;
+}
+
+.landscape .logPane {
+    flex: 1.5 1 0;
+}
+
+.logTools {
+    flex: none;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: var(--t-space-1) var(--t-space-2) var(--t-space-1) var(--t-space-5);
+    border-bottom: var(--t-border-w) solid var(--t-border);
+    background: var(--t-surface);
+}
+
+.logTitle {
+    font-size: var(--t-fs-md);
+    font-weight: 800;
+    color: var(--t-text);
+}
+
+.logWrap {
+    position: relative;
+    flex: 1 1 0;
+    min-height: 0;
+}
+
+.log {
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    overflow-y: auto;
+    overflow-x: hidden;
+    -webkit-overflow-scrolling: touch;
+    padding: var(--t-space-3) var(--t-space-3) var(--t-space-6);
+    font-family: var(--t-font-num);
+    font-size: var(--t-fs-sm);
+    line-height: 1.5;
+}
+
+.line {
+    position: relative;
+    margin: 1px 0;
+    padding: 2px var(--t-space-2) 2px var(--t-space-4);
+    border-radius: var(--t-radius-sm);
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    color: var(--t-text);
+}
+
+.prefix {
+    font-weight: 800;
+}
+
+// Sent lines: an accent pip plus the leading ">" so the difference is not color alone.
+.kind-sent {
+    color: var(--t-text);
+    font-weight: 650;
+
+    &::before {
+        content: '';
+        position: absolute;
+        left: 4px;
+        top: 50%;
+        width: 6px;
+        height: 6px;
+        margin-top: -3px;
+        border-radius: 50%;
+        background: var(--t-accent);
+        box-shadow: 0 0 8px var(--t-accent-glow);
+    }
+}
+
+.kind-sent .prefix {
+    color: var(--t-accent);
+}
+
+.kind-ok {
+    color: var(--t-ok-text);
+}
+
+.kind-recv {
+    color: var(--t-text);
+}
+
+.kind-info {
+    color: var(--t-text-muted);
+    font-style: italic;
+}
+
+.kind-system {
+    color: var(--t-text-muted);
+}
+
+// Error and ALARM: tinted plate with a glowing left edge, bold.
+.kind-error,
+.kind-alarm {
+    background: var(--t-state-alarm-bg);
+    color: var(--t-state-alarm-fg);
+    font-weight: 700;
+
+    &::before {
+        content: '';
+        position: absolute;
+        left: 0;
+        top: 3px;
+        bottom: 3px;
+        width: 4px;
+        border-radius: 2px;
+        background: currentColor;
+        box-shadow: 0 0 10px currentColor;
+    }
+}
+
+.kind-alarm {
+    text-decoration: underline;
+}
+
+.empty {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    height: 100%;
+    color: var(--t-text-muted);
+    font-family: var(--t-font);
+    font-size: var(--t-fs-md);
+    font-weight: 600;
+    text-align: center;
+}
+
+// The "jump to latest" pill floats at the bottom centre of the terminal.
+.jump {
+    position: absolute;
+    left: 50%;
+    bottom: var(--t-space-3);
+    transform: translateX(-50%);
+    white-space: nowrap;
+    box-shadow: var(--t-shadow), 0 8px 22px -8px var(--t-accent-glow);
+}
+
+// ---- Panel: quick keys + composer ----
+.panel {
+    flex: none;
+    display: flex;
+    flex-direction: column;
+    gap: var(--t-space-3);
+    min-width: 0;
+}
+
+.portrait .panel {
+    max-height: 62%;
+}
+
+.landscape .panel {
+    flex: 1 1 0;
+    min-height: 0;
+}
+
+.chips {
+    display: flex;
+    flex-direction: column;
+    gap: var(--t-space-3);
+    min-height: 0;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+}
+
+.landscape .chips {
+    flex: 1 1 auto;
+}
+
+.landscape .chips > .grid {
+    flex: 1 1 auto;
+}
+
+.grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-auto-rows: minmax(var(--t-key), 112px);
+    gap: var(--t-space-2);
+}
+
+.landscape .grid {
+    flex: 1 1 auto;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+// A quick key: mono command on top, small label below.
+.chip {
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+    min-height: var(--t-key);
+    padding: var(--t-space-2);
+}
+
+.chipWarn {
+    background: var(--t-warn-bg);
+    border-color: var(--t-warn-edge);
+    box-shadow: none;
+    color: var(--t-warn-fg);
+}
+
+.chipWarn .chipHint {
+    color: var(--t-warn-fg);
+}
+
+// Commands that ask first carry a small ring in the corner.
+.chipConfirm {
+    grid-column: span 2;
+}
+
+.landscape .chipConfirm {
+    grid-column: span 3;
+}
+
+.chipConfirm::after {
+    content: '';
+    position: absolute;
+    top: 8px;
+    right: 8px;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    box-shadow: inset 0 0 0 2px var(--t-warn-text);
+}
+
+.chipCommand {
+    display: block;
+    font-family: var(--t-font-num);
+    font-size: var(--t-fs-lg);
+    font-weight: 800;
+    overflow-wrap: anywhere;
+}
+
+.chipHint {
+    display: block;
+    max-width: 100%;
+    font-size: var(--t-fs-xs);
+    font-weight: 600;
+    color: var(--t-text-muted);
+    overflow-wrap: anywhere;
+}
+
+// ---- Favourites: removable chips ----
+.favourites {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--t-space-2);
+    padding-top: var(--t-space-3);
+    border-top: var(--t-border-w) solid var(--t-border);
+}
+
+.favourite {
+    display: inline-flex;
+    align-items: center;
+    min-width: 0;
+    border-radius: 999px;
+    background: var(--t-surface-sunk);
+    box-shadow: inset 0 0 0 var(--t-border-w) var(--t-border-strong);
+}
+
+.favouriteEditing {
+    box-shadow: inset 0 0 0 var(--t-border-w) var(--t-danger-text);
+}
+
+.favouriteKey {
+    min-width: var(--t-hit);
+    border-radius: 999px;
+    padding: 0 var(--t-space-4);
+}
+
+.favouriteEditing .favouriteKey {
+    padding-right: var(--t-space-2);
+}
+
+.remove {
+    flex: none;
+    width: var(--t-hit-min);
+    height: var(--t-hit-min);
+    margin: 0 2px 0 0;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: transparent;
+    color: var(--t-danger-text);
+    font-size: 28px;
+    font-weight: 800;
+    line-height: 1;
+    cursor: pointer;
+}
+
+.editKey {
+    margin-left: auto;
+}
+
+// ---- Composer ----
+.composer {
+    flex: none;
+    display: flex;
+    flex-direction: column;
+    gap: var(--t-space-2);
+    transition: transform 120ms ease-out;
+}
+
+.form {
+    display: flex;
+    flex-direction: column;
+    gap: var(--t-space-3);
+    margin: 0;
+}
+
+.inputRow {
+    display: flex;
+    gap: var(--t-space-3);
+}
+
+// Large dark field with a glowing focus ring.
+.input {
+    flex: 1 1 auto;
+    min-width: 0;
+    min-height: var(--t-key);
+    padding: 0 var(--t-space-4);
+    border: var(--t-border-w) solid var(--t-border-strong);
+    border-radius: var(--t-radius);
+    background: var(--t-surface-sunk);
+    color: var(--t-text);
+    font-family: var(--t-font-num);
+    font-size: var(--t-fs-lg);
+    transition: box-shadow var(--t-ease), border-color var(--t-ease);
+
+    &::placeholder {
+        color: var(--t-text-muted);
+    }
+
+    &:focus {
+        border-color: var(--t-accent);
+        outline: var(--t-focus-w) solid var(--t-focus);
+        outline-offset: 0;
+        box-shadow: 0 0 0 5px var(--t-accent-glow);
+    }
+
+    &:disabled {
+        border: var(--t-border-w) dashed var(--t-disabled-border);
+        background: var(--t-disabled-bg);
+        color: var(--t-disabled-fg);
+
+        &::placeholder {
+            color: var(--t-disabled-fg);
+        }
+    }
+}
+
+.actions {
+    display: grid;
+    grid-template-columns: 1fr 1fr 2fr 1fr;
+    gap: var(--t-space-2);
+}
+
+.send {
+    flex: none;
+    min-width: 120px;
+}
+
+.historyList {
+    list-style: none;
+    margin: 0;
+    padding: var(--t-space-3);
+    display: flex;
+    flex-direction: column;
+    gap: var(--t-space-2);
+}
+
+.historyItem {
+    justify-content: flex-start;
+    text-align: left;
+}
+
+// ---- size tiers ----
+// Landscape below 1200 px wide: the panel (quick keys, input) gets more of the width, a narrower Send key and a
+// smaller input font so the placeholder fits.
+@media $bp-land-below-xl {
+    .landscape .logPane {
+        flex-grow: 1.2;
+    }
+
+    .send {
+        min-width: 88px;
+    }
+
+    .input {
+        font-size: var(--t-fs-md);
+    }
+}
+
+// Short screens: smaller quick keys, so all of them and the input fit without scrolling.
+@media $bp-short {
+    .panel,
+    .composer,
+    .form,
+    .chips {
+        gap: var(--t-gap);
+    }
+
+    // Fixed key rows: the grid is as high as its keys, so the input below never loses room to stretched keys.
+    .landscape .chips > .grid {
+        flex: none;
+        grid-auto-rows: var(--t-key);
+    }
+
+    .chip {
+        padding: var(--t-space-1);
+    }
+
+    .chipCommand {
+        font-size: var(--t-fs-md);
+    }
+
+    .chipHint {
+        line-height: 1.1;
+    }
+
+    .actions button {
+        min-height: var(--t-hit);
+    }
+
+    .logTools {
+        padding-top: 0;
+        padding-bottom: 0;
+    }
+}

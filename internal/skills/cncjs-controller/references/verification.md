@@ -7,7 +7,7 @@ or fixture as simulator or hardware evidence.
 | Level | What runs | Proves | Does not prove |
 | --- | --- | --- | --- |
 | L0 Unit with fake connection | `createController` replaces `controller.connection` with `{ isOpen, write }`; logger is mocked | controller write payloads, feeder/sender sequencing, state updates, socket event payloads | encoded serial bytes, serial transport, simulator behavior, browser wiring |
-| L1 In-process Grbl simulator | `yarn jest grbl-simulator` and `GrblController.autolevelSimulator.test.js` | Grbl simulator parsing, planner, status, alarm, soft-reset logic; Grbl controller-to-simulator probe integration | other controller protocols, TCP/serial transport, app UI |
+| L1 In-process Grbl simulator | `yarn jest tools/grbl-simulator` and `GrblController.autolevelSimulator.test.js` | Grbl simulator parsing, planner, status, alarm, soft-reset logic; Grbl controller-to-simulator probe integration | other controller protocols, TCP/serial transport, app UI |
 | L2 TCP Grbl simulator | `grbl-server.js` plus `test-client/main.js` | real socket transport and Grbl wire exchange | other controller protocols, app UI, backend controller, Socket.IO |
 | L3 Isolated manual Grbl app | `yarn build-dev`, an isolated backend and browser, and a task-owned simulator bridge | developer smoke check of app, Socket.IO, engine, and Grbl controller | other controller protocols, automated evidence, physical machine behavior |
 | L4 Hardware | not used | — | — |
@@ -17,12 +17,12 @@ or fixture as simulator or hardware evidence.
 Choose the affected controller's tests; these are Grbl examples:
 
 ```sh
-yarn jest src/server/controllers/Grbl/__tests__/GrblController.test.js
-yarn jest src/server/controllers/Grbl/__tests__/GrblRunner.test.js
-yarn jest src/server/controllers
+yarn jest apps/server/src/controllers/Grbl/__tests__/GrblController.test.js
+yarn jest apps/server/src/controllers/Grbl/__tests__/GrblRunner.test.js
+yarn jest apps/server/src/controllers
 ```
 
-`src/server/controllers/__tests__/helpers/createController.js` installs the
+`apps/server/src/controllers/__tests__/helpers/createController.js` installs the
 fake connection. Tests add a socket stub (`controller.sockets.test`) so
 `serialport:write` and other emitted events are recorded. Assert exact writes
 and both channels where relevant: `writes` records the fake connection, while
@@ -40,7 +40,7 @@ port guard needs a new narrow test or must be reported as unverified.
 The only app test in this checkout is the Webcam component test:
 
 ```sh
-yarn jest src/app/components/Webcam/__tests__/Webcam.test.js
+yarn jest apps/web/src/components/Webcam/__tests__/Webcam.test.js
 ```
 
 It runs under the root Jest config in the Node environment, constructs the
@@ -53,12 +53,12 @@ behavior.
 ## L1: in-process Grbl simulator
 
 ```sh
-yarn jest grbl-simulator
-yarn jest src/server/controllers/Grbl/__tests__/GrblController.autolevelSimulator.test.js
+yarn jest tools/grbl-simulator
+yarn jest apps/server/src/controllers/Grbl/__tests__/GrblController.autolevelSimulator.test.js
 ```
 
 The first command runs the simulator's Jest tests. Do not run
-`node grbl-simulator/__tests__/*.test.js` or the simulator package's `test`
+`node tools/grbl-simulator/__tests__/*.test.js` or the simulator package's `test`
 script: both invoke Node directly, but the tests require Jest globals.
 
 `GrblController.autolevelSimulator.test.js` wires
@@ -78,10 +78,10 @@ unverified.
 
 ```sh
 # terminal 1
-cd grbl-simulator && node grbl-server.js "$SIM_PORT"
+cd tools/grbl-simulator && node grbl-server.js "$SIM_PORT"
 
 # terminal 2
-cd grbl-simulator && node test-client/main.js "$SIM_PORT" motion
+cd tools/grbl-simulator && node test-client/main.js "$SIM_PORT" motion
 ```
 
 The server's code default port is 5000 even though the README says 3000; trust
@@ -99,17 +99,16 @@ Useful simulator surfaces for targeted probes: `processRealtimeCommand(char)`,
 
 ## L3: isolated manual app check
 
-This checkout has no Playwright configuration, no `test/e2e` directory, and no
-`test:e2e` script. Do not describe or add a browser test runner as existing
-infrastructure, and do not run a plain `yarn dev` server or reuse
+Automated browser checks exist: `yarn e2e` runs Playwright specs (`e2e/specs`)
+against the Grbl simulator on a throwaway config (see `docs/dev-setup.md`). For
+a manual check, do not run a plain `yarn dev` server or reuse
 `~/.cncrc`/`/tmp/ttyGRBL` for validation.
 
 This is a Grbl-only manual check. It requires a task-owned backend home, config
 and watch directory, simulator path, browser profile, and loopback app origin:
 
-1. Before `yarn build-dev`, inspect `output/`, `src/package.json`, and locale
-   files. The build removes `output/*`, `package-sync` rewrites
-   `src/package.json`, and the localization scanners write locale files.
+1. Before `yarn build-dev`, inspect `output/` and the locale files. The build
+   removes `output/*` and the localization scanners write locale files.
    Use a task-owned isolated checkout when needed; obtain permission before
    deleting pre-existing generated, untracked, or unrelated data, and do not
    overwrite unrelated edits. Run the build only when its effects are safe.
@@ -119,11 +118,11 @@ and watch directory, simulator path, browser profile, and loopback app origin:
    `{ "ports": [{ "path": "<task-dir>/ttyGRBL", "manufacturer": "Grbl Simulator" }] }`.
    This list supplements serial discovery; it does not block physical ports.
 3. The simulator TCP server listens on all interfaces. Only on a
-   network-isolated host, start `node grbl-simulator/grbl-server.js <sim-port>`
+   network-isolated host, start `node tools/grbl-simulator/grbl-server.js <sim-port>`
    using a free task-owned port. Otherwise stop and report the connection as
    unverified. Confirm it started; do not connect to an existing service.
 4. Bridge the task-owned simulator port to the task-owned path:
-   `node grbl-simulator/serial-bridge.js <sim-port> "<task-dir>/ttyGRBL"`.
+   `node tools/grbl-simulator/serial-bridge.js <sim-port> "<task-dir>/ttyGRBL"`.
    This requires an already-installed `socat` and is a manual convenience only.
 5. Start the backend on a free port bound to loopback:
    `HOME="<task-dir>/home" NODE_ENV=development ./bin/cncjs -H 127.0.0.1 -c "<task-dir>/cncrc.json" -w "<task-dir>/watch" -p <backend-port> --controller Grbl`.

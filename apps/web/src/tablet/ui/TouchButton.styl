@@ -1,0 +1,177 @@
+// Cockpit button: 18 px radius, hairline edge, a soft key highlight. Primary and danger glow, warn is a tinted amber plate.
+.button {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    min-width: var(--t-hit-min);
+    min-height: var(--t-hit-min);
+    margin: 0;
+    padding: 0 var(--t-space-4);
+    border: var(--t-border-w) solid var(--t-border);
+    border-radius: var(--t-radius);
+    background: linear-gradient(180deg, var(--t-surface-2), var(--t-surface));
+    box-shadow: var(--t-shadow-key);
+    color: var(--t-text);
+    font: inherit;
+    font-size: var(--t-fs-md);
+    font-weight: 750;
+    line-height: 1.1;
+    text-align: center;
+    cursor: pointer;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+    touch-action: manipulation;
+    transition: background-color var(--t-ease), transform var(--t-ease), border-color var(--t-ease), box-shadow var(--t-ease);
+
+}
+
+.icon {
+    flex: none;
+}
+
+.label {
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.md {
+    min-height: var(--t-hit);
+}
+
+.lg {
+    min-height: var(--t-key);
+    font-size: var(--t-fs-lg);
+}
+
+.xl {
+    min-height: 96px;
+    font-size: var(--t-fs-xl);
+}
+
+.full {
+    display: flex;
+    width: 100%;
+}
+
+.stacked {
+    flex-direction: column;
+    gap: 4px;
+    padding: var(--t-space-2);
+}
+
+.secondary.active {
+    background: var(--t-surface-pressed);
+    transform: scale(.97);
+}
+
+.primary {
+    background: linear-gradient(180deg, rgba(255, 255, 255, .16), rgba(255, 255, 255, 0)), var(--t-primary-bg);
+    border-color: transparent;
+    box-shadow: 0 8px 22px -8px var(--t-accent-glow);
+    color: var(--t-primary-fg);
+}
+
+.primary.active {
+    background: var(--t-primary-pressed);
+    transform: scale(.97);
+}
+
+.danger {
+    background: linear-gradient(180deg, rgba(255, 255, 255, .14), rgba(255, 255, 255, 0)), var(--t-danger-bg);
+    border-color: transparent;
+    box-shadow: 0 8px 22px -8px var(--t-danger-glow);
+    color: var(--t-danger-fg);
+}
+
+.danger.active {
+    background: var(--t-danger-pressed);
+    transform: scale(.97);
+}
+
+.warn {
+    background: var(--t-warn-bg);
+    border-color: var(--t-warn-edge);
+    box-shadow: none;
+    color: var(--t-warn-fg);
+}
+
+.warn.active {
+    background: var(--t-warn-pressed);
+    transform: scale(.97);
+}
+
+.ghost {
+    background: transparent;
+    border-color: transparent;
+    box-shadow: none;
+}
+
+.ghost.active {
+    background: var(--t-surface-pressed);
+    transform: scale(.97);
+}
+
+// Toggle "on": the accent plate. A heavier weight and the glow keep it distinct without color alone.
+.secondary.on {
+    background: linear-gradient(180deg, rgba(255, 255, 255, .16), rgba(255, 255, 255, 0)), var(--t-primary-bg);
+    border-color: transparent;
+    box-shadow: 0 8px 22px -8px var(--t-accent-glow);
+    color: var(--t-primary-fg);
+    font-weight: 850;
+}
+
+.primary.on,
+.warn.on {
+    box-shadow: inset 0 0 0 3px var(--t-text);
+}
+
+// Preset chip: mono pill on the surface plate; with variant primary it stays the accent key.
+.button.chip {
+    min-width: 0;
+    min-height: var(--t-hit-min);
+    padding: 0;
+    white-space: nowrap;
+    border-radius: var(--t-radius-sm);
+    font-family: var(--t-font-num);
+    font-size: var(--t-fs-sm);
+    font-weight: 600;
+}
+
+.secondary.chip {
+    background: var(--t-surface);
+    border-color: transparent;
+    box-shadow: inset 0 0 0 var(--t-border-w) var(--t-border);
+}
+
+.secondary.chip.active {
+    background: var(--t-surface-pressed);
+}
+
+.primary.chip {
+    font-weight: 800;
+}
+
+// One neutral disabled look for every variant (listed last, doubled class: it beats the variant and `on` rules).
+// Not color alone: a flat plate without glow or key highlight, muted label and a thin dashed outline.
+.button.button[aria-disabled="true"] {
+    cursor: default;
+    background: var(--t-disabled-bg);
+    border: var(--t-border-w) dashed var(--t-disabled-border);
+    box-shadow: none;
+    color: var(--t-disabled-fg);
+    font-weight: 700;
+    transform: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .button {
+        transition: none;
+    }
+
+    .button.active {
+        transform: none;
+    }
+}

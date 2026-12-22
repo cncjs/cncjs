@@ -1,0 +1,365 @@
+@import '../../styles/breakpoints';
+
+// Jog screen (Cockpit). Landscape: DRO card left, jog pad right (thumb side). Portrait: DRO on top, pad below.
+// Everything fits without scrolling in Idle at 820 x 1180 and 1180 x 820 (e2e asserts it).
+.root {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    min-height: 0;
+    gap: var(--t-gap);
+    padding: var(--t-gap) var(--t-gutter);
+    overflow-y: auto;
+    overflow-x: hidden;
+    color: var(--t-text);
+}
+
+.reason {
+    flex: 0 0 auto;
+}
+
+.columns {
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    min-height: 0;
+    gap: var(--t-space-4);
+}
+
+.machine {
+    flex: 0 0 auto;
+}
+
+.column {
+    display: flex;
+    flex-direction: column;
+    gap: var(--t-gap);
+    min-width: 0;
+}
+
+.landscape {
+    overflow: hidden;
+}
+
+.landscape .columns {
+    flex-direction: row;
+    gap: var(--t-space-5);
+}
+
+.landscape .column {
+    flex: 1 1 0;
+    min-height: 0;
+    overflow-y: auto;
+    overflow-x: hidden;
+}
+
+.landscape .column:first-child {
+    flex-grow: 1.12;
+}
+
+// The DRO card takes the full column height: landscape beside the pad, portrait everything the pad leaves over.
+.portrait .column:first-child {
+    flex: 1 1 0;
+}
+
+.portrait .column:last-child {
+    flex: none;
+}
+
+// ---- DRO ----
+// Axis rows share the card height evenly; numerals are right-aligned in one fixed-width column (the sign column is
+// reserved by NumberDisplay), so every decimal point sits on the same line and the machine value lines up under it.
+.dro {
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    gap: 0;
+    min-height: 0;
+}
+
+.droHeader {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--t-space-3);
+    margin-bottom: var(--t-space-2);
+}
+
+.droRow {
+    display: grid;
+    flex: 1 1 0;
+    grid-template-columns: 44px minmax(0, 1fr) auto;
+    align-items: center;
+    gap: var(--t-space-4);
+    min-height: var(--t-dro-row);
+    padding: var(--t-space-1) 4px;
+    border-top: var(--t-border-w) solid var(--t-border);
+}
+
+.axisName {
+    justify-self: center;
+}
+
+.droValues {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: var(--t-space-1);
+    min-width: 0;
+}
+
+.secondary {
+    display: inline-flex;
+    align-items: baseline;
+    gap: var(--t-space-3);
+    color: var(--t-text-muted);
+}
+
+.secondaryLabel {
+    font-size: 13px;
+    font-weight: 700;
+    letter-spacing: .02em;
+}
+
+.droActions {
+    display: flex;
+    gap: var(--t-space-2);
+}
+
+.droActions .rowKey {
+    width: var(--t-dro-key);
+    min-width: var(--t-dro-key);
+    min-height: var(--t-dro-key);
+    height: var(--t-dro-key);
+    padding: 0;
+    font-size: var(--t-fs-md);
+    font-weight: 800;
+}
+
+.quick {
+    display: flex;
+    gap: var(--t-space-2);
+}
+
+// ---- pad ----
+.padPanel {
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    gap: var(--t-gap);
+    min-height: 0;
+}
+
+// A preset row: label (+ unit) at the left, chips on the shared grid. The hint takes the same height as a chip row.
+.optionRow {
+    display: grid;
+    grid-template-columns: var(--t-option-label) minmax(0, 1fr);
+    align-items: center;
+    gap: var(--t-space-3);
+
+    > div {
+        min-width: 0;
+    }
+}
+
+.optionLabel {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    font-size: 13px;
+    font-weight: 700;
+    letter-spacing: .02em;
+    color: var(--t-text-muted);
+}
+
+.optionUnit {
+    font-family: var(--t-font-num);
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: 0;
+}
+
+.hint {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: var(--t-ctl);
+    margin: 0;
+    font-size: var(--t-fs-md);
+    font-weight: 650;
+    color: var(--t-text-muted);
+    text-align: center;
+}
+
+// The dial and the Z rocker are one group, centered in what the panel leaves over.
+.pad {
+    display: flex;
+    flex: 1 1 auto;
+    align-items: center;
+    justify-content: center;
+    gap: var(--t-pad-gap);
+    min-height: 0;
+}
+
+.padButton {
+    width: 100%;
+    height: 100%;
+    min-height: 0;
+    padding: 0;
+}
+
+.padLabel {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    line-height: 1.05;
+    font-size: var(--t-fs-lg);
+    font-weight: 800;
+}
+
+.glyph {
+    font-size: var(--t-fs-xl);
+}
+
+// Direction keys carry their axis color: tinted plate, colored edge and label (X red, Y green, Z blue).
+.padButton.axis-x {
+    color: var(--t-axis-x);
+}
+
+.padButton.axis-y {
+    color: var(--t-axis-y);
+}
+
+.padButton.axis-z {
+    background: var(--t-axis-z-soft);
+    box-shadow: none;
+    color: var(--t-axis-z);
+}
+
+.padButton.axis-z:active {
+    background: var(--t-axis-z-soft);
+}
+
+// Dial keys: the ring segment is an SVG shape and is the only part that takes pointer events (the button box just lays it out).
+.padButton.dialKey.dialKey {
+    position: relative;
+    overflow: visible;
+    border: 0;
+    border-radius: 0;
+    background: none;
+    box-shadow: none;
+    transform: none;
+    pointer-events: none;
+}
+
+.segment {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    overflow: visible;
+}
+
+.segmentShape {
+    pointer-events: auto;
+    stroke-width: 1.5;
+    stroke-linejoin: round;
+    transition: fill-opacity var(--t-ease), filter var(--t-ease);
+}
+
+.segmentLabel {
+    position: absolute;
+    transform: translate(-50%, -50%);
+    pointer-events: none;
+}
+
+.axis-x .segmentShape {
+    fill: var(--t-axis-x);
+    fill-opacity: .12;
+    stroke: var(--t-axis-x);
+}
+
+.axis-y .segmentShape {
+    fill: var(--t-axis-y);
+    fill-opacity: .12;
+    stroke: var(--t-axis-y);
+}
+
+// A key that is being held fills up and glows in its axis color.
+.padButton.dialKey:active .segmentShape {
+    fill-opacity: .34;
+    filter: drop-shadow(0 0 10px currentColor);
+}
+
+.padButton.dialKey.dialKey[aria-disabled="true"] {
+    background: none;
+    border: 0;
+}
+
+.padButton.dialKey[aria-disabled="true"] .segmentShape {
+    fill: var(--t-disabled-bg);
+    fill-opacity: 1;
+    filter: none;
+    stroke: var(--t-disabled-border);
+}
+
+.padButton.stop {
+    border-radius: 50%;
+    font-size: var(--t-fs-md);
+    font-weight: 850;
+    letter-spacing: .08em;
+    text-transform: uppercase;
+    white-space: nowrap;
+    box-shadow: 0 0 30px -4px var(--t-danger-glow);
+}
+
+// A small dial (short screens, e.g. an 8" tablet in a browser tab) must not break "STOPP" across two lines.
+@media $bp-short {
+    .padButton.stop {
+        font-size: var(--t-fs-sm);
+        letter-spacing: .04em;
+        padding-left: 4px;
+        padding-right: 4px;
+    }
+}
+
+// ---- size tiers ----
+// Landscape below 1200 px wide: the two columns share the width evenly (DRO card | dial + rocker).
+@media $bp-land-below-xl {
+    .landscape .columns {
+        gap: var(--t-gutter);
+    }
+
+    .landscape .column:first-child {
+        flex-grow: 1;
+    }
+
+    // The dial is sized from this box (fitDial.ts): it takes the height the option rows leave over.
+    .landscape .pad {
+        flex-basis: 0;
+    }
+}
+
+// Short screens (8" tablet 578 px high, phone landscape): compact DRO rows and option rows.
+@media $bp-short {
+    .droHeader {
+        margin-bottom: var(--t-space-1);
+    }
+
+    .droRow {
+        gap: var(--t-space-3);
+    }
+
+    .secondary {
+        gap: var(--t-space-2);
+    }
+
+    .droActions {
+        gap: var(--t-space-1);
+    }
+
+    .landscape .hint {
+        font-size: var(--t-fs-sm);
+    }
+}

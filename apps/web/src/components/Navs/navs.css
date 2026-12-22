@@ -1,0 +1,392 @@
+.navs---caret---x {
+  margin-left: 4px;
+  display: inline-block;
+  width: 0;
+  height: 0;
+  vertical-align: middle;
+  border-top: 4px dashed #fff;
+  border-left: 4px solid transparent;
+  border-right: 4px solid transparent;
+}
+.navs---nav---x > li > a .navs---caret---x {
+  margin-left: 4px;
+}
+.navs---nav---x.navs---nav-tabs---x > li > a .navs---caret---x,
+.navs---nav---x.navs---nav-light-tabs---x > li > a .navs---caret---x,
+.navs---nav---x.navs---nav-panel-tabs---x > li > a .navs---caret---x {
+  border-top: 4px dashed #666;
+}
+.navs---nav---x.navs---nav-tabs---x > li > a .navs---caret---x.navs---dropup---x,
+.navs---nav---x.navs---nav-light-tabs---x > li > a .navs---caret---x.navs---dropup---x,
+.navs---nav---x.navs---nav-panel-tabs---x > li > a .navs---caret---x.navs---dropup---x {
+  border-top: 0;
+  border-bottom: 4px dashed #666;
+  margin-bottom: 4px;
+}
+.navs---nav---x.navs---navbar-nav---x > li > a .navs---caret---x {
+  border-top: 4px dashed #fff;
+}
+.navs---nav---x.navs---navbar-nav---x > li > a .navs---caret---x.navs---dropup---x {
+  border-top: 0;
+  border-bottom: 4px dashed #fff;
+  margin-bottom: 4px;
+}
+.navs---nav---x {
+  -webkit-box-sizing: border-box;
+  -moz-box-sizing: border-box;
+  box-sizing: border-box;
+  line-height: 20px;
+  zoom: 1;
+  margin: 0;
+  padding-left: 0;
+  list-style: none;
+}
+.navs---nav---x *,
+.navs---nav---x *:before,
+.navs---nav---x *:after {
+  -webkit-box-sizing: inherit;
+  -moz-box-sizing: inherit;
+  box-sizing: inherit;
+}
+.navs---nav---x:before,
+.navs---nav---x:after {
+  content: "";
+  display: table;
+}
+.navs---nav---x:after {
+  clear: both;
+}
+.navs---nav---x > li {
+  position: relative;
+  display: block;
+}
+.navs---nav---x > li > a {
+  position: relative;
+  display: block;
+  padding: 10px 24px;
+  text-decoration: none;
+  line-height: 20px;
+}
+.navs---nav---x > li > a:hover {
+  background-color: #f4f4f4;
+}
+.navs---nav---x > li > a:focus,
+.navs---nav---x > li > a:active {
+  background-color: #eee;
+}
+.navs---nav---x > li.navs---disabled---x > a {
+  color: #e6e6e6;
+}
+.navs---nav---x > li.navs---disabled---x > a:hover,
+.navs---nav---x > li.navs---disabled---x > a:focus {
+  color: #e6e6e6;
+  text-decoration: none;
+  background-color: transparent;
+  cursor: not-allowed;
+}
+.navs---nav---x .navs---open---x > a,
+.navs---nav---x .navs---open---x > a:hover,
+.navs---nav---x .navs---open---x > a:focus {
+  background-color: #eee;
+  border-color: #0096cc;
+}
+.navs---nav---x .navs---nav-divider---x {
+  height: 1px;
+  margin: 8px 0;
+  overflow: hidden;
+  background-color: #e5e5e5;
+}
+.navs---nav---x > li > a > img {
+  max-width: none;
+}
+.navs---navbar-nav---x {
+  float: left;
+  margin: 0;
+}
+.navs---navbar-nav---x > li {
+  float: left;
+}
+.navs---navbar-nav---x > li > a {
+  padding-top: 10px;
+  padding-bottom: 10px;
+}
+.navs---navbar-nav---x.navs---navbar-default---x > li {
+  border-right: 1px solid #c22327;
+}
+.navs---navbar-nav---x.navs---navbar-default---x > li > a {
+  color: #fff;
+}
+.navs---navbar-nav---x.navs---navbar-default---x > li > a:hover,
+.navs---navbar-nav---x.navs---navbar-default---x > li > a:focus {
+  color: #fff;
+  background-color: #e15054;
+}
+.navs---navbar-nav---x.navs---navbar-default---x > li:hover > a {
+  color: #fff;
+  background-color: #e15054;
+}
+.navs---navbar-nav---x.navs---navbar-default---x > .navs---active---x > a,
+.navs---navbar-nav---x.navs---navbar-default---x > .navs---active---x:hover > a,
+.navs---navbar-nav---x.navs---navbar-default---x > .navs---active---x > a:hover,
+.navs---navbar-nav---x.navs---navbar-default---x > .navs---active---x:hover > a:hover,
+.navs---navbar-nav---x.navs---navbar-default---x > .navs---active---x > a:focus,
+.navs---navbar-nav---x.navs---navbar-default---x > .navs---active---x:hover > a:focus {
+  color: #fff;
+  background-color: #c22327;
+}
+.navs---navbar-nav---x.navs---navbar-default---x > .navs---disabled---x > a,
+.navs---navbar-nav---x.navs---navbar-default---x > .navs---disabled---x > a:hover,
+.navs---navbar-nav---x.navs---navbar-default---x > .navs---disabled---x > a:focus {
+  color: #ccc;
+  background-color: transparent;
+}
+.navs---nav-tabs---x {
+  border-bottom: 1px solid #ccc;
+}
+.navs---nav-tabs---x > li {
+  float: left;
+  margin-bottom: -1px;
+}
+.navs---nav-tabs---x > li > a {
+  font-size: 13px;
+  color: #777;
+  border: 1px solid #ccc;
+  background-color: #fbfbfb;
+  background-image: -webkit-linear-gradient(top, #fbfbfb 0%, #ececec 100%);
+  background-image: -moz-linear-gradient(top, #fbfbfb 0%, #ececec 100%);
+  background-image: -o-linear-gradient(top, #fbfbfb 0%, #ececec 100%);
+  background-image: -ms-linear-gradient(top, #fbfbfb 0%, #ececec 100%);
+  background-image: linear-gradient(to bottom, #fbfbfb 0%, #ececec 100%);
+  background-repeat: repeat-x;
+  padding: 8px 16px;
+  min-width: 80px;
+}
+.navs---nav-tabs---x > li > a:active {
+  color: #777;
+  background-color: #eee;
+  background-image: none;
+  border-color: #bbb;
+  -webkit-box-shadow: 0 1px 4px rgba(0,0,0,0.1) inset;
+  box-shadow: 0 1px 4px rgba(0,0,0,0.1) inset;
+}
+.navs---nav-tabs---x > li > a:hover {
+  color: #777;
+  background-color: #fff;
+  background-image: -webkit-linear-gradient(top, #fff 0%, #f5f5f5 100%);
+  background-image: -moz-linear-gradient(top, #fff 0%, #f5f5f5 100%);
+  background-image: -o-linear-gradient(top, #fff 0%, #f5f5f5 100%);
+  background-image: -ms-linear-gradient(top, #fff 0%, #f5f5f5 100%);
+  background-image: linear-gradient(to bottom, #fff 0%, #f5f5f5 100%);
+  background-repeat: repeat-x;
+  border-color: #bbb;
+}
+.navs---nav-tabs---x > li.navs---active---x > a,
+.navs---nav-tabs---x > li.navs---active---x > a:focus,
+.navs---nav-tabs---x > li.navs---active---x > a:hover {
+  color: #222;
+  font-weight: bold;
+  background-color: #fff;
+  background-image: none;
+  border: 1px solid #ccc;
+  border-bottom-color: transparent;
+  cursor: default;
+  border-top: 2px solid #db3d44;
+  padding-top: 7px;
+}
+.navs---nav-tabs---x > li + li {
+  margin-left: -1px;
+}
+.navs---nav-tabs---x.navs---nav-justified---x {
+  border: none;
+  width: 100%;
+}
+.navs---nav-tabs---x.navs---nav-justified---x > li {
+  float: none;
+  display: table-cell;
+  width: 1%;
+  margin: 0;
+}
+.navs---nav-tabs---x.navs---nav-justified---x > li + li > a,
+.navs---nav-tabs---x.navs---nav-justified---x > li + li > a:focus,
+.navs---nav-tabs---x.navs---nav-justified---x > li + li > a:hover {
+  border-left: 0;
+}
+.navs---nav-tabs---x.navs---nav-stacked---x {
+  border: none;
+}
+.navs---nav-tabs---x.navs---nav-stacked---x > li {
+  float: none;
+  margin: 0;
+}
+.navs---nav-tabs---x.navs---nav-stacked---x > li > a {
+  background: inherit;
+  border: none;
+  padding: 9px 16px;
+}
+.navs---nav-tabs---x.navs---nav-stacked---x > li > a:hover {
+  background: inherit;
+  border-left: 2px solid #bbb;
+  padding-left: 14px;
+}
+.navs---nav-tabs---x.navs---nav-stacked---x > li > a:focus {
+  background: inherit;
+}
+.navs---nav-tabs---x.navs---nav-stacked---x > li + li {
+  margin-top: 1px;
+  margin-left: 0;
+}
+.navs---nav-tabs---x.navs---nav-stacked---x > li.navs---active---x > a,
+.navs---nav-tabs---x.navs---nav-stacked---x > li.navs---active---x > a:hover,
+.navs---nav-tabs---x.navs---nav-stacked---x > li.navs---active---x > a:focus {
+  background-color: #f4f4f4;
+  border: none;
+  border-left: 2px solid #db3d44;
+  color: #222;
+  font-weight: bold;
+  padding: 9px 16px;
+  padding-left: 14px;
+}
+.navs---nav-light-tabs---x > li {
+  float: left;
+}
+.navs---nav-light-tabs---x > li > a {
+  font-size: 13px;
+  color: #777;
+  padding: 12px 16px;
+  min-width: 80px;
+}
+.navs---nav-light-tabs---x > li > a:focus {
+  background-color: #fff;
+}
+.navs---nav-light-tabs---x > li > a:hover {
+  color: #777;
+  background-color: #fff;
+  border-bottom: 2px solid #bbb;
+  padding-bottom: 10px;
+}
+.navs---nav-light-tabs---x > li.navs---active---x > a,
+.navs---nav-light-tabs---x > li.navs---active---x > a:focus,
+.navs---nav-light-tabs---x > li.navs---active---x > a:hover {
+  color: #222;
+  font-weight: bold;
+  background-color: #fff;
+  border-bottom: 2px solid #db3d44;
+  padding-bottom: 10px;
+}
+.navs---nav-light-tabs---x > li + li {
+  margin-left: 1px;
+}
+.navs---nav-light-tabs---x.navs---nav-justified---x {
+  width: 100%;
+}
+.navs---nav-light-tabs---x.navs---nav-justified---x > li {
+  float: none;
+  display: table-cell;
+  width: 1%;
+}
+.navs---nav-light-tabs---x.navs---nav-justified---x > li > a {
+  background-color: #fff;
+  padding-bottom: 12px;
+  border-bottom: 0;
+}
+.navs---nav-light-tabs---x.navs---nav-justified---x > li > a:hover {
+  color: #777;
+  background-color: #fff;
+  border-bottom: 2px solid #bbb;
+  padding-bottom: 10px;
+}
+.navs---nav-light-tabs---x.navs---nav-justified---x > li.navs---active---x > a,
+.navs---nav-light-tabs---x.navs---nav-justified---x > li.navs---active---x > a:hover,
+.navs---nav-light-tabs---x.navs---nav-justified---x > li.navs---active---x > a:focus {
+  color: #222;
+  font-weight: bold;
+  background-color: #fff;
+  border-bottom: 2px solid #db3d44;
+  padding-bottom: 10px;
+}
+.navs---nav-light-tabs---x.navs---nav-justified---x > li + li > a,
+.navs---nav-light-tabs---x.navs---nav-justified---x > li + li > a:focus,
+.navs---nav-light-tabs---x.navs---nav-justified---x > li + li > a:hover {
+  border-left: 0;
+}
+.navs---nav-light-tabs---x.navs---nav-stacked---x > li {
+  float: none;
+}
+.navs---nav-light-tabs---x.navs---nav-stacked---x > li > a {
+  background: inherit;
+  border: none;
+  padding: 9px 16px;
+}
+.navs---nav-light-tabs---x.navs---nav-stacked---x > li > a:hover,
+.navs---nav-light-tabs---x.navs---nav-stacked---x > li > a:focus {
+  background: #f4f4f4;
+}
+.navs---nav-light-tabs---x.navs---nav-stacked---x > li + li {
+  margin-top: 1px;
+  margin-left: 0;
+}
+.navs---nav-light-tabs---x.navs---nav-stacked---x > li.navs---active---x > a,
+.navs---nav-light-tabs---x.navs---nav-stacked---x > li.navs---active---x > a:hover,
+.navs---nav-light-tabs---x.navs---nav-stacked---x > li.navs---active---x > a:focus {
+  background-color: inherit;
+  border: none;
+  color: #db3d44;
+  font-weight: bold;
+  padding: 9px 16px;
+}
+.navs---nav-panel-tabs---x.navs---nav-justified---x {
+  width: 100%;
+}
+.navs---nav-panel-tabs---x.navs---nav-justified---x > li {
+  float: none;
+  display: table-cell;
+  width: 1%;
+}
+.navs---nav-panel-tabs---x.navs---nav-justified---x > li > a {
+  font-size: 13px;
+  color: #777;
+  border-radius: 0;
+  background-color: #f4f4f4;
+  padding-top: 8px;
+  padding-bottom: 7px;
+  border-bottom: 1px solid #ddd;
+}
+.navs---nav-panel-tabs---x.navs---nav-justified---x > li > a:hover {
+  color: #777;
+  background-color: #eee;
+}
+.navs---nav-panel-tabs---x.navs---nav-justified---x > li.navs---active---x > a,
+.navs---nav-panel-tabs---x.navs---nav-justified---x > li.navs---active---x > a:focus,
+.navs---nav-panel-tabs---x.navs---nav-justified---x > li.navs---active---x > a:hover {
+  color: #222;
+  font-weight: bold;
+  background-color: #fff;
+  border-bottom: 0;
+  cursor: default;
+}
+.navs---nav-panel-tabs---x.navs---nav-justified---x > li + li > a,
+.navs---nav-panel-tabs---x.navs---nav-justified---x > li + li > a:focus,
+.navs---nav-panel-tabs---x.navs---nav-justified---x > li + li > a:hover {
+  border-left: 1px solid #ddd;
+}
+.navs---tab-content---x > .navs---tab-pane---x {
+  display: none;
+}
+.navs---tab-content---x > .navs---active---x {
+  display: block;
+  opacity: 1;
+  -ms-filter: none;
+  filter: none;
+  height: inherit;
+}
+.navs---tab-content---x > .navs---inactive---x {
+  display: block;
+  opacity: 0;
+  -ms-filter: "progid:DXImageTransform.Microsoft.Alpha(Opacity=0)";
+  filter: alpha(opacity=0);
+  height: 0;
+  padding: 0;
+  margin: 0;
+  pointer-events: none;
+  overflow: hidden;
+}

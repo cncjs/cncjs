@@ -1,0 +1,206 @@
+// Macros screen (Cockpit): raised tiles with a code strip and badges derived from the macro text, a sheet with a numbered code block.
+.root {
+    display: flex;
+    flex-direction: column;
+    gap: var(--t-space-3);
+    height: 100%;
+    padding: var(--t-gap) var(--t-gutter);
+    overflow-y: auto;
+    overflow-x: hidden;
+    overscroll-behavior: contain;
+}
+
+.grid {
+    display: grid;
+    gap: var(--t-space-4);
+    align-content: start;
+}
+
+// Raised tile (same layers as Card tone="raised"); pressed: sinks, loses its shadow, shows the accent edge.
+.tile {
+    display: flex;
+    flex-direction: column;
+    gap: var(--t-space-3);
+    box-sizing: border-box;
+    width: 100%;
+    margin: 0;
+    min-height: 148px;
+    min-width: 0;
+    padding: var(--t-space-4);
+    border: 0;
+    border-radius: var(--t-radius-lg);
+    background: linear-gradient(180deg, var(--t-surface), var(--t-surface-fade));
+    box-shadow: var(--t-shadow-card);
+    color: var(--t-text);
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+    touch-action: manipulation;
+    transition: transform 90ms ease-out, box-shadow 90ms ease-out;
+
+    &:active {
+        transform: translateY(2px) scale(.985);
+        background: linear-gradient(0deg, var(--t-surface), var(--t-surface-pressed));
+        box-shadow: inset 0 3px 10px -2px rgba(0, 0, 0, .35), inset 0 0 0 2px var(--t-accent);
+    }
+
+    &:focus-visible {
+        outline: 3px solid var(--t-focus);
+        outline-offset: 2px;
+    }
+}
+
+.tileName {
+    font-size: var(--t-fs-lg);
+    font-weight: 800;
+    letter-spacing: -.01em;
+    line-height: 1.2;
+    overflow-wrap: anywhere;
+}
+
+// first code line on a sunk strip
+.tileHint {
+    display: block;
+    padding: var(--t-space-2) var(--t-space-3);
+    border-radius: var(--t-radius-sm);
+    background: var(--t-surface-sunk);
+    box-shadow: inset 0 0 0 var(--t-border-w) var(--t-border);
+    font-family: var(--t-font-num);
+    font-size: var(--t-fs-sm);
+    color: var(--t-text-muted);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.badges {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--t-space-2);
+    margin-top: auto;
+}
+
+.badge {
+    display: inline-flex;
+    align-items: center;
+    min-height: 28px;
+    padding: 0 var(--t-space-3);
+    border-radius: var(--t-radius-sm);
+    font-size: var(--t-fs-xs);
+    font-weight: 800;
+    line-height: 1;
+}
+
+.badgeMotion {
+    background: var(--t-warn-bg);
+    color: var(--t-warn-text);
+    box-shadow: inset 0 0 0 var(--t-border-w) var(--t-warn-edge);
+}
+
+.badgeSpindle {
+    background: var(--t-surface-sunk);
+    color: var(--t-info-text);
+    box-shadow: inset 0 0 0 var(--t-border-w) var(--t-border-strong);
+}
+
+.toolbar {
+    display: flex;
+    justify-content: flex-end;
+}
+
+// ---- empty state ----
+.empty {
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: var(--t-space-3);
+    padding: var(--t-space-5);
+    text-align: center;
+    color: var(--t-text-muted);
+}
+
+.art {
+    width: 220px;
+    height: auto;
+    margin-bottom: var(--t-space-2);
+}
+
+.artBack {
+    fill: var(--t-surface);
+    stroke: var(--t-border);
+    stroke-width: 2;
+}
+
+.artMid {
+    fill: var(--t-surface);
+    stroke: var(--t-border-strong);
+    stroke-width: 2;
+}
+
+.artFront {
+    fill: var(--t-surface-2);
+    stroke: var(--t-border-strong);
+    stroke-width: 2;
+}
+
+.artLine {
+    fill: var(--t-surface-sunk);
+}
+
+.artPlay {
+    fill: var(--t-accent);
+    opacity: .9;
+}
+
+.artTriangle {
+    fill: var(--t-primary-fg);
+}
+
+.emptyTitle {
+    margin: 0;
+    font-size: var(--t-fs-xl);
+    font-weight: 800;
+    color: var(--t-text);
+}
+
+.emptyText {
+    margin: 0 0 var(--t-space-2);
+    max-width: 480px;
+    font-size: var(--t-fs-md);
+    line-height: 1.45;
+}
+
+// ---- sheet ----
+.sheetBadges {
+    margin: 0 0 var(--t-space-3);
+}
+
+.confirmBadges {
+    margin-top: var(--t-space-3);
+}
+
+// sunk code block with line numbers (CSS counter, so the text stays clean for copy and tests)
+.actions {
+    display: flex;
+    flex: 1 1 auto;
+    gap: var(--t-space-3);
+}
+
+.actionRun {
+    flex: 2 1 0;
+}
+
+.actionLoad {
+    flex: 1 1 0;
+}
+
+.actionEdit {
+    flex: 0 0 auto;
+}
+
+.note {
+    margin: 0 0 var(--t-space-3);
+}

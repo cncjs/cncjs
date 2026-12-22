@@ -1,0 +1,36 @@
+// Numbered code block: the number column is a CSS counter, so selecting/copying yields only the code.
+.block {
+    margin: 0 0 var(--t-space-3);
+    max-height: 40vh;
+    padding: var(--t-space-3) var(--t-space-4) var(--t-space-3) 0;
+    overflow: auto;
+    border-radius: var(--t-radius);
+    background: var(--t-surface-sunk);
+    box-shadow: inset 0 0 0 var(--t-border-w) var(--t-border);
+    color: var(--t-text);
+    font-family: var(--t-font-num);
+    font-size: var(--t-fs-md);
+    line-height: 1.55;
+    counter-reset: code-line;
+    user-select: text;
+    -webkit-user-select: text;
+}
+
+.line {
+    display: block;
+    position: relative;
+    min-height: 1.55em;
+    padding-left: 3.4em;
+    white-space: pre;
+    counter-increment: code-line;
+
+    &::before {
+        content: counter(code-line);
+        position: absolute;
+        left: 0;
+        width: 2.4em;
+        text-align: right;
+        color: var(--t-text-muted);
+        opacity: .75;
+    }
+}

@@ -1,0 +1,86 @@
+@import '../styles/breakpoints';
+
+// Six large choices in 3 x 2; the active one gets the accent outline plus a left edge, not only a tint.
+.grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: var(--t-space-3);
+}
+
+.choice {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    min-height: var(--t-hit-lg);
+    margin: 0;
+    padding: var(--t-space-3) var(--t-space-4);
+    gap: 2px;
+    border: var(--t-border-w) solid var(--t-border);
+    border-radius: var(--t-radius);
+    background: var(--t-surface-sunk);
+    color: var(--t-text);
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+
+    &:active {
+        background: var(--t-surface-pressed);
+    }
+
+    &[aria-disabled="true"] {
+        opacity: .5;
+        cursor: not-allowed;
+    }
+}
+
+.active {
+    border-color: var(--t-accent);
+    background: var(--t-surface-2);
+    box-shadow: inset 6px 0 0 var(--t-accent), 0 0 18px -6px var(--t-accent-glow);
+    padding-left: calc(var(--t-space-4) + 6px);
+}
+
+.name {
+    font-size: var(--t-fs-lg);
+    font-weight: 800;
+}
+
+.axis {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: var(--t-space-2);
+    font-family: var(--t-font-num);
+    font-size: var(--t-fs-sm);
+}
+
+.axisName {
+    color: var(--t-text-muted);
+    font-weight: 650;
+}
+
+.axisValue {
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+.hint {
+    margin: var(--t-space-3) 0 0;
+    font-size: var(--t-fs-sm);
+    color: var(--t-text-muted);
+}
+
+@media $bp-below-m {
+    .grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+// Short 8" landscape: tighter choices so sheet header, grid and hint fit without scrolling.
+@media $bp-short {
+    .choice {
+        min-height: 0;
+        padding-top: var(--t-space-2);
+        padding-bottom: var(--t-space-2);
+    }
+}

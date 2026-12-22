@@ -1,0 +1,48 @@
+.root {
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    touch-action: none;
+}
+
+.canvas {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+}
+
+.empty {
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: var(--t-space-4);
+    color: var(--t-text-muted);
+    font-size: var(--t-fs-md);
+    font-weight: 650;
+    text-align: center;
+    pointer-events: none;
+}
+
+.fit {
+    position: absolute;
+    right: var(--t-space-3);
+    bottom: var(--t-space-3);
+}
+
+.corner {
+    position: absolute;
+    top: var(--t-space-3);
+    left: var(--t-space-3);
+    display: flex;
+    align-items: center;
+    gap: var(--t-space-2);
+}

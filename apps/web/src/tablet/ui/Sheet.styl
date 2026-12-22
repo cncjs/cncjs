@@ -1,0 +1,141 @@
+.layer {
+    position: fixed;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    z-index: 100;
+    display: flex;
+    justify-content: center;
+}
+
+.bottom {
+    align-items: flex-end;
+}
+
+.center {
+    align-items: center;
+    padding: var(--t-space-4);
+}
+
+.full {
+    align-items: stretch;
+    padding: var(--t-space-3);
+}
+
+.scrim {
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    background: var(--t-scrim);
+    -webkit-backdrop-filter: blur(6px);
+    backdrop-filter: blur(6px);
+}
+
+.panel {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+    max-width: 720px;
+    max-height: 90%;
+    background: linear-gradient(180deg, var(--t-surface-2), var(--t-surface));
+    color: var(--t-text);
+    box-shadow: var(--t-shadow);
+    border: var(--t-border-w) solid var(--t-border-strong);
+    animation: sheet-in 200ms cubic-bezier(.2, .7, .2, 1);
+}
+
+.bottom .panel {
+    border-radius: var(--t-radius-lg) var(--t-radius-lg) 0 0;
+    border-bottom: 0;
+    padding-bottom: env(safe-area-inset-bottom);
+}
+
+.center .panel {
+    max-width: 520px;
+    border-radius: var(--t-radius-lg);
+}
+
+.full .panel {
+    max-width: 900px;
+    max-height: none;
+    height: 100%;
+    border-radius: var(--t-radius-lg);
+}
+
+.full .body {
+    display: flex;
+    flex-direction: column;
+}
+
+.header {
+    flex: none;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--t-space-3);
+    padding: var(--t-space-3) var(--t-space-3) var(--t-space-2) var(--t-space-5);
+}
+
+.title {
+    margin: 0;
+    font-size: var(--t-fs-lg);
+    font-weight: 800;
+    letter-spacing: -.01em;
+}
+
+.close {
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: var(--t-hit);
+    height: var(--t-hit);
+    padding: 0;
+    border: 0;
+    border-radius: var(--t-radius-sm);
+    background: transparent;
+    color: var(--t-text);
+    cursor: pointer;
+
+    &:active {
+        background: var(--t-surface-pressed);
+    }
+}
+
+.body {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: var(--t-space-2) var(--t-space-5) var(--t-space-5);
+}
+
+.footer {
+    flex: none;
+    display: flex;
+    gap: var(--t-space-3);
+    padding: var(--t-space-3) var(--t-space-5) var(--t-space-4);
+    border-top: var(--t-border-w) solid var(--t-border);
+}
+
+@keyframes sheet-in {
+    from {
+        opacity: 0;
+        transform: translateY(24px);
+    }
+
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .panel {
+        animation: none;
+    }
+}

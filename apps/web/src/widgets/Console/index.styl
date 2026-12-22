@@ -1,0 +1,74 @@
+.widget-content {
+    position: relative;
+
+    &.hidden {
+        display: none;
+    }
+
+    &.fullscreen {
+        .terminal-container {
+            height: 100%;
+        }
+
+        // With the command input shown, the terminal takes the height that is left
+        .console {
+            display: flex;
+            flex-direction: column;
+            height: 100%;
+
+            .terminal-container {
+                flex: 1 1 auto;
+                height: auto;
+                min-height: 0;
+            }
+        }
+    }
+}
+
+.command-input {
+    display: flex;
+    padding: 8px;
+
+    input {
+        flex: 1 1 auto;
+        min-width: 0;
+    }
+
+    button {
+        margin-left: 8px;
+    }
+}
+
+.no-serial-connection {
+    padding: 10px;
+    color: var(--color-text-alt);
+    opacity: .65;
+}
+
+.terminal-container {
+    background: #000;
+}
+
+.icon {
+    display: inline-block;
+    width: 14px;
+    height: 14px;
+    vertical-align: middle;
+    margin: 0 2px 2px 2px;
+
+    &.select-all {
+        background: url("./images/select-all.svg") no-repeat 0 0;
+    }
+}
+
+.terminal-container {
+    padding: 5px;
+    // Output wider than the widget scrolls horizontally
+    overflow-x: auto;
+    overflow-y: hidden;
+
+    // The scrollbar of the terminal keeps to the right edge of what is visible
+    :global(.xterm) {
+        padding: 0;
+    }
+}

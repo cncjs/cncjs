@@ -1,0 +1,89 @@
+// 3D toolpath view. The canvas fills the card; the toolbars float over its corners.
+.root {
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    // The gesture surface: this element only, the rest of the shell scrolls and goes back as usual.
+    touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+    cursor: grab;
+
+    &:active {
+        cursor: grabbing;
+    }
+}
+
+.canvas {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    outline: none;
+}
+
+.empty {
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: var(--t-space-4);
+    color: var(--t-text-muted);
+    font-size: var(--t-fs-md);
+    font-weight: 650;
+    text-align: center;
+    pointer-events: none;
+}
+
+.corner {
+    position: absolute;
+    display: flex;
+    align-items: center;
+    gap: var(--t-space-2);
+    cursor: default;
+}
+
+.top {
+    top: var(--t-space-3);
+    left: var(--t-space-3);
+}
+
+.bottom {
+    right: var(--t-space-3);
+    bottom: var(--t-space-3);
+    left: var(--t-space-3);
+}
+
+// Keys float on a faint plate so lines running behind them never hurt legibility.
+.keys {
+    background: var(--t-surface-fade);
+    -webkit-backdrop-filter: blur(6px);
+    backdrop-filter: blur(6px);
+
+    button {
+        flex: 0 0 auto;
+        padding: 0 var(--t-space-3);
+        white-space: nowrap;
+    }
+}
+
+.lost {
+    position: absolute;
+    top: var(--t-space-3);
+    right: var(--t-space-3);
+    padding: var(--t-space-2) var(--t-space-3);
+    border-radius: var(--t-radius-sm);
+    background: var(--t-surface-fade);
+    color: var(--t-text-muted);
+    font-size: var(--t-fs-sm);
+    font-weight: 700;
+    pointer-events: none;
+}

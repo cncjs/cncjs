@@ -1,0 +1,38 @@
+// Row: the nav rail on the left, the content column (status bar, banner, screen, control dock) on the right.
+.shell {
+    position: relative;
+    flex: 1 1 auto;
+    display: flex;
+    flex-direction: row;
+    min-height: 0;
+    min-width: 0;
+}
+
+.content {
+    flex: 1 1 auto;
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    min-width: 0;
+}
+
+.main {
+    position: relative;
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow: hidden;
+}
+
+// Each screen fills the main area and scrolls itself (or not): the page never scrolls.
+.screen {
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    overflow: hidden;
+}
+
+.unsupported {
+    padding: var(--t-space-5);
+}

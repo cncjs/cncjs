@@ -1,0 +1,69 @@
+.checkbox---control-checkbox---x {
+  -webkit-box-sizing: border-box;
+  -moz-box-sizing: border-box;
+  box-sizing: border-box;
+  line-height: 20px;
+  min-height: 20px;
+  padding: 0;
+  margin-bottom: 0;
+  cursor: pointer;
+}
+.checkbox---control-checkbox---x *,
+.checkbox---control-checkbox---x *:before,
+.checkbox---control-checkbox---x *:after {
+  -webkit-box-sizing: inherit;
+  -moz-box-sizing: inherit;
+  box-sizing: inherit;
+}
+.checkbox---control-checkbox---x .checkbox---input-checkbox---x {
+  display: none;
+}
+.checkbox---control-checkbox---x .checkbox---control-indicator---x {
+  display: inline-block;
+  vertical-align: middle;
+  pointer-events: none;
+}
+.checkbox---control-checkbox---x .checkbox---text-label---x:not(:empty) {
+  display: inline-block;
+  vertical-align: middle;
+  margin-left: 8px;
+}
+.checkbox---input-checkbox---x + .checkbox---control-indicator---x {
+  content: "";
+  display: inline-block;
+  background: url(data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAJwAAAAQCAYAAADjyhbuAAAC20lEQVRoge2ZT0iTYRzHPzrHwhgtctA7BBUryovBFMogFAr1YBjUPckGHoMOdRCVDl0kvImL5SlPgfSHNiFKCEtoo82DwTTYLDdzS5SxYXqwg6//Wr49bo9jg/dz2/t8nw/Ps+fZ83sfBjo6OaQIYGhoqBVwAYpgvyhw2+FwuP8pHfRl5Nvosqf5igZ9ABn5APdGl31PQ93zr1n5vDfOpTU6nU6p359sn8z1AJi9fDUj3+kPb90l6gNXc3OzUlFRIdQ7HA4rY2NjLsC2T8T1svWU0lZ5TMj3KrSiXHPPavoQnxxqNqe+2tpaxWq1CslisZgSCAQ0ffm+Hsqjh8rRSxeEfMmJSSX6oNsF2IrVZ8KTA1CzWgsmPDkANavpE5aJ9ZHuE91sAGpW05fv6yG62QDUrAJQrB0tHEZbqvm7fGZDf0M5/yqfOtlR8v9I/tNeZaG9ykIosSbF12gz02gzE0muS/Fli/oem0amPzDZvoNQ8CecxWRguKkSgOueb1n7zEYDPfWb1eTepx9Z+3T2UnAbbrSlmltnT2x/Hm6qxGIy0OeN4o+nDuzrbyhn9/tNT72C2WjAOR0nuLwqY8g6uyi4krpV7sbnE9ul1B9P0fs5kpHPbi3Fbi3FF0ttu4PLqzinY5JHrgMFeML1eSNYTAZGW6rpqdu8tXe8D2fsezIdx2w00H+xnDs1ZQD0eqNSxqqTTsFtuIGpRcYjCc6XlWIxGbg78T2jUrrFyMwSvliKM5YjmI0GHgd+6qX0ECm4kgrQ8S7El5s1+H+lGJhazNrX543w7EoVweXfjMwsSRihXGTfHnNxG92PgtxwocQax5/6pfkiyXWaXgSl+XT2Z6ukRufm5oQ7qdkFjUj0dXhF2KdmNX3Csh1y6ovH48IiNavpy/f1SH6cFPap2QXYOeE6PR6PCzgp6JgHHBrtnW1vZqX62PwvM299fr9fqi/f1yN6v1umT0fncPgDR84rwxB44xkAAAAASUVORK5CYII=) no-repeat -1px 0;
+  width: 16px;
+  height: 16px;
+}
+.checkbox---input-checkbox---x:checked + .checkbox---control-indicator---x {
+  background-position: -41px 0;
+}
+.checkbox---input-checkbox---x:indeterminate + .checkbox---control-indicator---x {
+  background-position: -101px 0;
+}
+.checkbox---control-checkbox---x:not(.checkbox---disabled---x):hover > .checkbox---control-indicator---x {
+  background-position: -21px 0;
+}
+.checkbox---control-checkbox---x:not(.checkbox---disabled---x):hover > .checkbox---input-checkbox---x:checked + .checkbox---control-indicator---x {
+  background-position: -61px 0;
+}
+.checkbox---control-checkbox---x:not(.checkbox---disabled---x):hover > .checkbox---input-checkbox---x:indeterminate + .checkbox---control-indicator---x {
+  background-position: -121px 0;
+}
+.checkbox---input-checkbox---x:not(:checked):not(:indeterminate):disabled + .checkbox---control-indicator---x {
+  background-position: -81px 0;
+}
+.checkbox---control-checkbox---x.checkbox---disabled---x {
+  cursor: not-allowed;
+}
+.checkbox---control-checkbox---x.checkbox---disabled---x .checkbox---text-label---x {
+  opacity: 0.5;
+  -ms-filter: "progid:DXImageTransform.Microsoft.Alpha(Opacity=50)";
+  filter: alpha(opacity=50);
+}
+.checkbox---input-checkbox---x:disabled + .checkbox---control-indicator---x {
+  cursor: not-allowed;
+  opacity: 0.5;
+  -ms-filter: "progid:DXImageTransform.Microsoft.Alpha(Opacity=50)";
+  filter: alpha(opacity=50);
+}

@@ -1,0 +1,117 @@
+.form {
+    display: flex;
+    flex-direction: column;
+    gap: var(--t-space-3);
+}
+
+.meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: var(--t-space-2) var(--t-space-4);
+}
+
+.key {
+    color: var(--t-info-text);
+    font-family: var(--t-font-num);
+    font-size: var(--t-fs-md);
+    font-weight: 800;
+}
+
+.unit,
+.current {
+    color: var(--t-text-muted);
+    font-family: var(--t-font-num);
+    font-size: var(--t-fs-sm);
+}
+
+.current strong {
+    color: var(--t-text);
+}
+
+.desc {
+    margin: 0;
+    color: var(--t-text-muted);
+    font-size: var(--t-fs-sm);
+    line-height: 1.4;
+}
+
+.input {
+    box-sizing: border-box;
+    width: 100%;
+    min-height: var(--t-hit);
+    padding: 0 var(--t-space-4);
+    border: var(--t-border-w) solid var(--t-border-strong);
+    border-radius: var(--t-radius);
+    background: var(--t-surface-sunk);
+    color: var(--t-text);
+    font-family: var(--t-font-num);
+    font-size: var(--t-fs-lg);
+    font-weight: 800;
+
+    &:focus {
+        border-color: var(--t-accent);
+        outline: var(--t-focus-w) solid var(--t-focus);
+        outline-offset: 0;
+        box-shadow: 0 0 0 5px var(--t-accent-glow);
+    }
+}
+
+.invalid {
+    border-color: var(--t-danger-text);
+    border-style: dashed;
+}
+
+.fieldError,
+.range {
+    margin: 0;
+    font-size: var(--t-fs-xs);
+    font-weight: 700;
+}
+
+.fieldError {
+    color: var(--t-danger-text);
+}
+
+.range {
+    color: var(--t-text-muted);
+}
+
+.mask {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--t-space-3);
+}
+
+.axis {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--t-space-2);
+    min-width: 88px;
+    min-height: var(--t-hit);
+    padding: 0 var(--t-space-4);
+    border: var(--t-border-w) solid var(--t-border-strong);
+    border-radius: var(--t-radius);
+    background: var(--t-surface-sunk);
+    font-size: var(--t-fs-lg);
+    font-weight: 800;
+    cursor: pointer;
+
+    input {
+        width: 24px;
+        height: 24px;
+        margin: 0;
+        accent-color: var(--t-accent);
+    }
+}
+
+.result {
+    color: var(--t-text-muted);
+    font-family: var(--t-font-num);
+    font-size: var(--t-fs-sm);
+
+    strong {
+        color: var(--t-text);
+    }
+}

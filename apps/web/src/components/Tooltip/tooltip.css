@@ -1,0 +1,93 @@
+/* Local tooltip / infotip popup styles (formerly @trendmicro/react-tooltip). */
+.tooltip---tooltip---x,
+.tooltip---tooltip---i {
+  position: absolute;
+  z-index: 1070;
+  display: block;
+  font-family: Arial, "Helvetica Neue", Helvetica, sans-serif;
+  font-style: normal;
+  font-weight: normal;
+  letter-spacing: normal;
+  line-break: auto;
+  line-height: 20px;
+  text-align: left;
+  text-align: start;
+  text-decoration: none;
+  text-shadow: none;
+  text-transform: none;
+  white-space: normal;
+  word-break: normal;
+  word-spacing: normal;
+  word-wrap: normal;
+  font-size: 13px;
+}
+.tooltip---tooltip---x.tm-tooltip-placement-top {
+  margin-top: -3px;
+  padding: 5px 0;
+}
+.tooltip---tooltip---x.tm-tooltip-placement-right {
+  margin-left: 3px;
+  padding: 0 5px;
+}
+.tooltip---tooltip---x.tm-tooltip-placement-bottom {
+  margin-top: 3px;
+  padding: 5px 0;
+}
+.tooltip---tooltip---x.tm-tooltip-placement-left {
+  margin-left: -3px;
+  padding: 0 5px;
+}
+.tooltip---tooltip-inner---x {
+  max-width: 320px;
+  padding: 4px 16px;
+  color: #fff;
+  text-align: center;
+  background-color: #444;
+  border: 1px solid #444;
+  border-radius: 3px;
+  box-shadow: 1px 1px 3px rgba(0,0,0,0.3);
+}
+.tooltip---tooltip-arrow---x {
+  position: absolute;
+  width: 0;
+  height: 0;
+  border-color: transparent;
+  border-style: solid;
+}
+.tm-tooltip-placement-top .tooltip---tooltip-arrow---x {
+  bottom: 0;
+  left: 50%;
+  margin-left: -5px;
+  border-width: 5px 5px 0;
+  border-top-color: #444;
+}
+.tm-tooltip-placement-right .tooltip---tooltip-arrow---x {
+  top: 50%;
+  left: 0;
+  margin-top: -5px;
+  border-width: 5px 5px 5px 0;
+  border-right-color: #444;
+}
+.tm-tooltip-placement-bottom .tooltip---tooltip-arrow---x {
+  top: 0;
+  left: 50%;
+  margin-left: -5px;
+  border-width: 0 5px 5px;
+  border-bottom-color: #444;
+}
+.tm-tooltip-placement-left .tooltip---tooltip-arrow---x {
+  top: 50%;
+  right: 0;
+  margin-top: -5px;
+  border-width: 5px 0 5px 5px;
+  border-left-color: #444;
+}
+.tooltip---tooltip-inner-light---x {
+  max-width: 680px;
+  color: #222;
+  padding: 8px 16px;
+  background-color: #f8f8f8;
+  border: 1px solid #ccc;
+  box-shadow: 0 1px 5px rgba(0,0,0,0.15);
+  text-align: left;
+}

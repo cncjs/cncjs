@@ -1,0 +1,211 @@
+// Camera screen: the picture fills the screen (object-fit contain), the toolbar floats over it at the bottom.
+.root {
+    position: relative;
+    height: 100%;
+    overflow: hidden;
+    background: #000;
+    color: #fff;
+}
+
+// No Fullscreen API: cover the whole shell (nav rail, status bar, control dock) with a fixed layer.
+.fallback {
+    position: fixed;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    z-index: 50;
+    height: auto;
+}
+
+.viewport {
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    overflow: hidden;
+    touch-action: none;
+}
+
+.stage {
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    transform-origin: 50% 50%;
+}
+
+.hidden {
+    visibility: hidden;
+}
+
+// Positioned by its inline transform (translate(-50%, -50%) first); width/height come from the measured viewport.
+.media {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    display: block;
+    object-fit: contain;
+    max-width: none;
+    user-select: none;
+    -webkit-user-drag: none;
+    pointer-events: none;
+}
+
+.crosshair {
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    pointer-events: none;
+    filter: drop-shadow(0 0 2px rgba(0, 0, 0, .9));
+}
+
+.lineH,
+.lineV,
+.ringS,
+.ringL {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    box-sizing: border-box;
+    transform: translate(-50%, -50%);
+}
+
+.lineH {
+    width: 100%;
+    height: 0;
+    border-top: 2px solid #ff3b30;
+}
+
+.lineV {
+    width: 0;
+    height: 100%;
+    border-left: 2px solid #ff3b30;
+}
+
+.ringS,
+.ringL {
+    border: 2px solid #ff3b30;
+    border-radius: 50%;
+}
+
+.ringS {
+    width: 24px;
+    height: 24px;
+}
+
+.ringL {
+    width: 56px;
+    height: 56px;
+}
+
+.loading {
+    position: absolute;
+    top: var(--t-space-4);
+    left: var(--t-space-4);
+    padding: var(--t-space-2) var(--t-space-4);
+    border-radius: var(--t-radius);
+    background: rgba(0, 0, 0, .6);
+    color: #fff;
+    font-size: var(--t-fs-sm);
+    font-weight: 700;
+}
+
+.message {
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: var(--t-space-5);
+    background: var(--t-bg);
+    color: var(--t-text);
+    overflow-y: auto;
+}
+
+.toolbar {
+    position: absolute;
+    bottom: var(--t-space-3);
+    left: 50%;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: var(--t-space-2);
+    max-width: calc(100% - 2 * var(--t-space-3));
+    padding: var(--t-space-2);
+    border-radius: var(--t-radius-lg);
+    background: rgba(12, 14, 18, .72);
+    transform: translateX(-50%);
+}
+
+.tool {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    box-sizing: border-box;
+    min-width: var(--t-hit);
+    min-height: var(--t-hit);
+    margin: 0;
+    padding: 0;
+    border: 0;
+    border-radius: var(--t-radius);
+    background: rgba(255, 255, 255, .12);
+    color: #fff;
+    cursor: pointer;
+    touch-action: manipulation;
+
+    &:active {
+        background: rgba(255, 255, 255, .3);
+    }
+
+    &:focus-visible {
+        outline: 3px solid var(--t-focus);
+        outline-offset: 2px;
+    }
+
+    &[aria-disabled='true'] {
+        color: rgba(255, 255, 255, .35);
+        border: 1px dashed rgba(255, 255, 255, .3);
+    }
+}
+
+.on {
+    background: var(--t-accent);
+    color: #fff;
+    box-shadow: inset 0 0 0 2px #fff;
+}
+
+.zoom {
+    min-width: 40px;
+    font-family: var(--t-font-num);
+    font-size: var(--t-fs-sm);
+    font-weight: 800;
+    text-align: center;
+}
+
+.exit {
+    position: absolute;
+    top: var(--t-space-3);
+    right: var(--t-space-3);
+    display: inline-flex;
+    align-items: center;
+    gap: var(--t-space-2);
+    min-height: var(--t-hit);
+    padding: 0 var(--t-space-4);
+    border: 2px solid #fff;
+    border-radius: var(--t-radius);
+    background: rgba(12, 14, 18, .78);
+    color: #fff;
+    font: inherit;
+    font-weight: 800;
+    cursor: pointer;
+    touch-action: manipulation;
+}

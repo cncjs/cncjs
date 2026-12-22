@@ -29,10 +29,10 @@ Source paths are repository-relative; reference links are skill-relative.
   simulator path, browser profile, and app origin. Server startup deletes the
   session directory under that home; never clear an existing profile's storage.
   Do not use `~/.cncrc`, a plain `yarn dev` server, or a shared serial path.
-- Before `yarn build-dev`, account for its deletion of `output/*` and writes to
-  `src/package.json` and locale files. Never delete or overwrite unrelated data
+- Before `yarn build-dev`, account for its deletion of `output/*` and its writes
+  to locale files. Never delete or overwrite unrelated data
   without authorization; use an isolated checkout when needed.
-- This checkout has no Playwright or e2e suite. Do not claim one exists or
+- The Playwright e2e suite (`yarn e2e`) runs against the Grbl simulator. Do not
   describe manual browser observation as an automated test.
 - Persisted workspace state is local (`localStorage.cnc` or the Electron user
   config), not server state. Do not send workspace layout to a server API.
@@ -81,5 +81,5 @@ duplicate its rules here.
 - Do not add a second state or persistence mechanism.
 - Keep JavaScript-only patterns, Stylus, and `i18n._` for user-facing strings.
 - Finish edits before the manual check; Webpack HMR rebuilds the app, and there
-  is no e2e runner to coordinate with.
+  e2e runs use their own stack (`yarn e2e`) and do not share this server.
 - Keep controller protocol changes and release work in their own skills.

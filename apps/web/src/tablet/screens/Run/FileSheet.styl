@@ -1,0 +1,146 @@
+.hiddenInput {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    opacity: 0;
+    pointer-events: none;
+}
+
+.toolbar {
+    // stays at the top of the scrolling sheet, so search and sort are reachable in a long list
+    position: sticky;
+    top: calc(-1 * var(--t-space-2));
+    z-index: 1;
+    display: flex;
+    gap: var(--t-space-2);
+    margin: calc(-1 * var(--t-space-2)) calc(-1 * var(--t-space-5)) var(--t-space-3);
+    padding: var(--t-space-2) var(--t-space-5);
+    background: var(--t-surface);
+}
+
+.sorts {
+    flex: none;
+    display: flex;
+    gap: var(--t-space-1);
+}
+
+.section {
+    margin-bottom: var(--t-space-3);
+}
+
+.heading {
+    margin: 0 0 var(--t-space-2);
+    color: var(--t-text-muted);
+    font-size: var(--t-fs-xs);
+    font-weight: 800;
+    letter-spacing: .08em;
+    text-transform: uppercase;
+}
+
+.count {
+    padding: var(--t-space-3) 0 0;
+    color: var(--t-text-muted);
+    font-size: var(--t-fs-xs);
+    text-align: center;
+}
+
+// Recessed search well.
+.filter {
+    flex: 1;
+    min-width: 0;
+    min-height: var(--t-hit);
+    padding: 0 var(--t-space-4);
+    border: 0;
+    border-radius: var(--t-radius);
+    background: var(--t-surface-sunk);
+    box-shadow: inset 0 0 0 var(--t-border-w) var(--t-border-strong);
+    color: var(--t-text);
+    font: inherit;
+    font-size: var(--t-fs-md);
+
+    &::placeholder {
+        color: var(--t-text-muted);
+    }
+
+    &:focus {
+        outline: 0;
+        box-shadow: inset 0 0 0 2px var(--t-focus);
+    }
+}
+
+.list {
+    display: flex;
+    flex-direction: column;
+    gap: var(--t-space-2);
+}
+
+// A key-like row: name and date left, size as a mono chip right.
+.row {
+    display: flex;
+    align-items: center;
+    gap: var(--t-space-3);
+    width: 100%;
+    margin: 0;
+    min-height: var(--t-hit-lg);
+    padding: var(--t-space-2) var(--t-space-4);
+    border: 0;
+    border-radius: var(--t-radius);
+    background: linear-gradient(180deg, var(--t-surface-2), var(--t-surface));
+    box-shadow: inset 0 0 0 var(--t-border-w) var(--t-border), var(--t-shadow-key);
+    color: var(--t-text);
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+    touch-action: manipulation;
+
+    &:active {
+        background: var(--t-surface-pressed);
+    }
+}
+
+// The loaded program: accent edge, accent tick and a heavier name, not only a tint.
+.row.current {
+    box-shadow: inset 0 0 0 2px var(--t-accent), 0 8px 20px -10px var(--t-accent-glow);
+}
+
+.main {
+    flex: 1 1 auto;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+}
+
+.name {
+    font-size: var(--t-fs-md);
+    font-weight: 750;
+    overflow-wrap: anywhere;
+}
+
+.current .name {
+    font-weight: 850;
+}
+
+.meta {
+    font-size: var(--t-fs-xs);
+    color: var(--t-text-muted);
+}
+
+.size {
+    flex: none;
+    padding: 4px 10px;
+    border-radius: var(--t-radius-sm);
+    background: var(--t-surface-sunk);
+    box-shadow: inset 0 0 0 var(--t-border-w) var(--t-border);
+    font-family: var(--t-font-num);
+    font-size: var(--t-fs-xs);
+    font-weight: 600;
+    color: var(--t-text-muted);
+    font-variant-numeric: tabular-nums;
+}
+
+.mark {
+    flex: none;
+    display: inline-flex;
+    color: var(--t-accent);
+}

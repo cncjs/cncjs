@@ -4,11 +4,6 @@ module.exports = (api) => {
     'lodash',
   ];
 
-  if (typeof env === 'function' && env('test')) {
-    // Enable async/await for jest
-    plugins.push('@babel/plugin-transform-runtime');
-  }
-
   if (typeof env === 'function' && env('development')) {
     plugins.push('react-refresh/babel');
   }
@@ -16,7 +11,8 @@ module.exports = (api) => {
   return {
     presets: [
       '@babel/preset-env',
-      '@babel/preset-react'
+      '@babel/preset-react',
+      '@babel/preset-typescript',
     ],
     plugins,
   };

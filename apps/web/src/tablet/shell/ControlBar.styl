@@ -1,0 +1,39 @@
+@import '../styles/breakpoints';
+
+// dock: two wide keys under the screen (landscape). rail: two stacked 72 px keys in the nav rail (portrait),
+// so the Jog dial keeps the whole height.
+.bar {
+    display: grid;
+    gap: var(--t-space-3);
+}
+
+.dock {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    padding: var(--t-gap) var(--t-gutter);
+    border-top: var(--t-border-w) solid var(--t-border);
+    background: var(--t-surface-fade);
+}
+
+.rail {
+    grid-template-columns: minmax(0, 1fr);
+    width: 100%;
+    gap: var(--t-space-2);
+}
+
+.dock .key {
+    width: 100%;
+    min-height: var(--t-dock-key);
+    font-size: var(--t-fs-lg);
+    font-weight: 800;
+}
+
+.rail .key {
+    width: 100%;
+    min-width: 0;
+    min-height: 88px;
+    padding: 6px 2px;
+    border-radius: var(--t-radius);
+    font-size: var(--t-fs-xs);
+    font-weight: 800;
+    line-height: 1.1;
+}

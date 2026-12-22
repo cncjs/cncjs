@@ -1,8 +1,8 @@
 # Changesets
 
-The published package is `cncjs`. `src/package.json` describes the desktop app,
-not a second Changesets package; `yarn package-sync` updates only selected
-fields in that manifest. See `cncjs-version` for the synchronization boundary.
+The published package is `cncjs`. workspace packages (`apps/*`, `packages/*`)
+are not separate Changesets packages; `yarn package-sync` only copies the root
+version into their manifests. See `cncjs-version` for the synchronization boundary.
 
 ## When to propose a changeset
 

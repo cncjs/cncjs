@@ -1,0 +1,773 @@
+import store from '../store';
+import authrequest from './http';
+
+//
+// Authentication
+//
+const signin = (options) => new Promise((resolve, reject) => {
+  const { token, name, password } = { ...options };
+
+  authrequest
+    .post('/api/signin')
+    .send({ token, name, password })
+    .end((err, res) => {
+      if (err) {
+        reject(res);
+      } else {
+        resolve(res);
+      }
+    });
+});
+
+//
+// Latest Version
+//
+const getLatestVersion = () => new Promise((resolve, reject) => {
+  authrequest
+    .get('/api/version/latest')
+    .end((err, res) => {
+      if (err) {
+        reject(res);
+      } else {
+        resolve(res);
+      }
+    });
+});
+
+//
+// State
+//
+const getState = (options) => new Promise((resolve, reject) => {
+  const { key } = { ...options };
+
+  authrequest
+    .get('/api/state')
+    .query({ key: key })
+    .end((err, res) => {
+      if (err) {
+        reject(res);
+      } else {
+        resolve(res);
+      }
+    });
+});
+
+const setState = (options) => new Promise((resolve, reject) => {
+  const data = { ...options };
+
+  authrequest
+    .post('/api/state')
+    .send(data)
+    .end((err, res) => {
+      if (err) {
+        reject(res);
+      } else {
+        resolve(res);
+      }
+    });
+});
+
+const unsetState = (options) => new Promise((resolve, reject) => {
+  const { key } = { ...options };
+
+  authrequest
+    .delete('/api/state')
+    .query({ key: key })
+    .end((err, res) => {
+      if (err) {
+        reject(res);
+      } else {
+        resolve(res);
+      }
+    });
+});
+
+//
+// Tool Config
+//
+const getToolConfig = (options) => new Promise((resolve, reject) => {
+  authrequest
+    .get('/api/tool')
+    .end((err, res) => {
+      if (err) {
+        reject(res);
+      } else {
+        resolve(res);
+      }
+    });
+});
+
+const setToolConfig = (options) => new Promise((resolve, reject) => {
+  const data = { ...options };
+  authrequest
+    .post('/api/tool')
+    .send(data)
+    .end((err, res) => {
+      if (err) {
+        reject(res);
+      } else {
+        resolve(res);
+      }
+    });
+});
+
+//
+// G-code
+//
+const loadGCode = (options) => new Promise((resolve, reject) => {
+  const { port = '', name = '', gcode = '', context = {} } = { ...options };
+
+  authrequest
+    .post('/api/gcode')
+    .send({ port, name, gcode, context })
+    .end((err, res) => {
+      if (err) {
+        reject(res);
+      } else {
+        resolve(res);
+      }
+    });
+});
+
+const fetchGCode = (options) => new Promise((resolve, reject) => {
+  const { port = '' } = { ...options };
+
+  authrequest
+    .get('/api/gcode')
+    .query({ port: port })
+    .end((err, res) => {
+      if (err) {
+        reject(res);
+      } else {
+        resolve(res);
+      }
+    });
+});
+
+const downloadGCode = (options) => {
+  const { port = '' } = { ...options };
+
+  const $form = document.createElement('form');
+  $form.setAttribute('id', 'export');
+  $form.setAttribute('method', 'POST');
+  $form.setAttribute('action', 'api/gcode/download');
+
+  const $port = document.createElement('input');
+  $port.setAttribute('name', 'port');
+  $port.setAttribute('value', port);
+
+  const $token = document.createElement('input');
+  $token.setAttribute('name', 'token');
+  $token.setAttribute('value', store.get('session.token'));
+
+  $form.appendChild($port);
+  $form.appendChild($token);
+
+  document.body.append($form);
+  $form.submit();
+  document.body.removeChild($form);
+};
+
+//
+// Controllers
+//
+const controllers = {};
+
+controllers.get = () => new Promise((resolve, reject) => {
+  authrequest
+    .get('/api/controllers')
+    .end((err, res) => {
+      if (err) {
+        reject(res);
+      } else {
+        resolve(res);
+      }
+    });
+});
+
+//
+// Watch Directory
+//
+const watch = {};
+
+watch.getStatus = () => new Promise((resolve, reject) => {
+  authrequest
+    .get('/api/watch/status')
+    .end((err, res) => {
+      if (err) {
+        reject(res);
+      } else {
+        resolve(res);
+      }
+    });
+});
+
+// Root-level files of the server file folder, newest first.
+watch.getFiles = () => new Promise((resolve, reject) => {
+  authrequest
+    .get('/api/watch/files')
+    .end((err, res) => {
+      if (err) {
+        reject(res);
+      } else {
+        resolve(res);
+      }
+    });
+});
+
+watch.readFile = (options) => new Promise((resolve, reject) => {
+  const { file } = { ...options };
+
+  authrequest
+    .post('/api/watch/file')
+    .send({ file })
+    .end((err, res) => {
+      if (err) {
+        reject(res);
+      } else {
+        resolve(res);
+      }
+    });
+});
+
+// Save a file into the server file folder. A 409 response (`exists`, `suggestedName`)
+// rejects like any other error; see lib/server-files for the duplicate handling.
+watch.saveFile = (options) => new Promise((resolve, reject) => {
+  const { name, content, overwrite, rename } = { ...options };
+
+  authrequest
+    .post('/api/watch/files')
+    .send({ name, content, overwrite, rename })
+    .end((err, res) => {
+      if (err) {
+        reject(res || err);
+      } else {
+        resolve(res);
+      }
+    });
+});
+
+//
+// Users
+//
+const users = {};
+
+users.fetch = (options) => new Promise((resolve, reject) => {
+  authrequest
+    .get('/api/users')
+    .query(options)
+    .end((err, res) => {
+      if (err) {
+        reject(res);
+      } else {
+        resolve(res);
+      }
+    });
+});
+
+users.create = (options) => new Promise((resolve, reject) => {
+  authrequest
+    .post('/api/users')
+    .send(options)
+    .end((err, res) => {
+      if (err) {
+        reject(res);
+      } else {
+        resolve(res);
+      }
+    });
+});
+
+users.read = (id) => new Promise((resolve, reject) => {
+  authrequest
+    .get('/api/users/' + id)
+    .end((err, res) => {
+      if (err) {
+        reject(res);
+      } else {
+        resolve(res);
+      }
+    });
+});
+
+users.delete = (id) => new Promise((resolve, reject) => {
+  authrequest
+    .delete('/api/users/' + id)
+    .end((err, res) => {
+      if (err) {
+        reject(res);
+      } else {
+        resolve(res);
+      }
+    });
+});
+
+users.update = (id, options) => new Promise((resolve, reject) => {
+  authrequest
+    .put('/api/users/' + id)
+    .send(options)
+    .end((err, res) => {
+      if (err) {
+        reject(res);
+      } else {
+        resolve(res);
+      }
+    });
+});
+
+//
+// Events
+//
+const events = {};
+
+events.fetch = (options) => new Promise((resolve, reject) => {
+  authrequest
+    .get('/api/events')
+    .query(options)
+    .end((err, res) => {
+      if (err) {
+        reject(res);
+      } else {
+        resolve(res);
+      }
+    });
+});
+
+events.create = (options) => new Promise((resolve, reject) => {
+  authrequest
+    .post('/api/events')
+    .send(options)
+    .end((err, res) => {
+      if (err) {
+        reject(res);
+      } else {
+        resolve(res);
+      }
+    });
+});
+
+events.read = (id) => new Promise((resolve, reject) => {
+  authrequest
+    .get('/api/events/' + id)
+    .end((err, res) => {
+      if (err) {
+        reject(res);
+      } else {
+        resolve(res);
+      }
+    });
+});
+
+events.delete = (id) => new Promise((resolve, reject) => {
+  authrequest
+    .delete('/api/events/' + id)
+    .end((err, res) => {
+      if (err) {
+        reject(res);
+      } else {
+        resolve(res);
+      }
+    });
+});
+
+events.update = (id, options) => new Promise((resolve, reject) => {
+  authrequest
+    .put('/api/events/' + id)
+    .send(options)
+    .end((err, res) => {
+      if (err) {
+        reject(res);
+      } else {
+        resolve(res);
+      }
+    });
+});
+
+//
+// Macros
+//
+const macros = {};
+
+macros.fetch = (options) => new Promise((resolve, reject) => {
+  authrequest
+    .get('/api/macros')
+    .query(options)
+    .end((err, res) => {
+      if (err) {
+        reject(res);
+      } else {
+        resolve(res);
+      }
+    });
+});
+
+macros.create = (options) => new Promise((resolve, reject) => {
+  authrequest
+    .post('/api/macros')
+    .send(options)
+    .end((err, res) => {
+      if (err) {
+        reject(res);
+      } else {
+        resolve(res);
+      }
+    });
+});
+
+macros.read = (id) => new Promise((resolve, reject) => {
+  authrequest
+    .get('/api/macros/' + id)
+    .end((err, res) => {
+      if (err) {
+        reject(res);
+      } else {
+        resolve(res);
+      }
+    });
+});
+
+macros.update = (id, options) => new Promise((resolve, reject) => {
+  authrequest
+    .put('/api/macros/' + id)
+    .send(options)
+    .end((err, res) => {
+      if (err) {
+        reject(res);
+      } else {
+        resolve(res);
+      }
+    });
+});
+
+macros.delete = (id) => new Promise((resolve, reject) => {
+  authrequest
+    .delete('/api/macros/' + id)
+    .end((err, res) => {
+      if (err) {
+        reject(res);
+      } else {
+        resolve(res);
+      }
+    });
+});
+
+//
+// MDI
+//
+const mdi = {};
+
+mdi.fetch = (options) => new Promise((resolve, reject) => {
+  authrequest
+    .get('/api/mdi')
+    .query(options)
+    .end((err, res) => {
+      if (err) {
+        reject(res);
+      } else {
+        resolve(res);
+      }
+    });
+});
+
+mdi.create = (options) => new Promise((resolve, reject) => {
+  authrequest
+    .post('/api/mdi')
+    .send(options)
+    .end((err, res) => {
+      if (err) {
+        reject(res);
+      } else {
+        resolve(res);
+      }
+    });
+});
+
+mdi.read = (id) => new Promise((resolve, reject) => {
+  authrequest
+    .get('/api/mdi/' + id)
+    .end((err, res) => {
+      if (err) {
+        reject(res);
+      } else {
+        resolve(res);
+      }
+    });
+});
+
+mdi.update = (id, options) => new Promise((resolve, reject) => {
+  authrequest
+    .put('/api/mdi/' + id)
+    .send(options)
+    .end((err, res) => {
+      if (err) {
+        reject(res);
+      } else {
+        resolve(res);
+      }
+    });
+});
+
+mdi.bulkUpdate = (options) => new Promise((resolve, reject) => {
+  authrequest
+    .put('/api/mdi/')
+    .send(options)
+    .end((err, res) => {
+      if (err) {
+        reject(res);
+      } else {
+        resolve(res);
+      }
+    });
+});
+
+mdi.delete = (id) => new Promise((resolve, reject) => {
+  authrequest
+    .delete('/api/mdi/' + id)
+    .end((err, res) => {
+      if (err) {
+        reject(res);
+      } else {
+        resolve(res);
+      }
+    });
+});
+
+//
+// Commands
+//
+const commands = {};
+
+commands.fetch = (options) => new Promise((resolve, reject) => {
+  authrequest
+    .get('/api/commands')
+    .query(options)
+    .end((err, res) => {
+      if (err) {
+        reject(res);
+      } else {
+        resolve(res);
+      }
+    });
+});
+
+commands.create = (options) => new Promise((resolve, reject) => {
+  authrequest
+    .post('/api/commands')
+    .send(options)
+    .end((err, res) => {
+      if (err) {
+        reject(res);
+      } else {
+        resolve(res);
+      }
+    });
+});
+
+commands.read = (id) => new Promise((resolve, reject) => {
+  authrequest
+    .get('/api/commands/' + id)
+    .end((err, res) => {
+      if (err) {
+        reject(res);
+      } else {
+        resolve(res);
+      }
+    });
+});
+
+commands.update = (id, options) => new Promise((resolve, reject) => {
+  authrequest
+    .put('/api/commands/' + id)
+    .send(options)
+    .end((err, res) => {
+      if (err) {
+        reject(res);
+      } else {
+        resolve(res);
+      }
+    });
+});
+
+commands.delete = (id) => new Promise((resolve, reject) => {
+  authrequest
+    .delete('/api/commands/' + id)
+    .end((err, res) => {
+      if (err) {
+        reject(res);
+      } else {
+        resolve(res);
+      }
+    });
+});
+
+commands.run = (id) => new Promise((resolve, reject) => {
+  authrequest
+    .post('/api/commands/run/' + id)
+    .end((err, res) => {
+      if (err) {
+        reject(res);
+      } else {
+        resolve(res);
+      }
+    });
+});
+
+//
+// Machines
+//
+const machines = {};
+
+machines.fetch = (options) => new Promise((resolve, reject) => {
+  authrequest
+    .get('/api/machines')
+    .query(options)
+    .end((err, res) => {
+      if (err) {
+        reject(res);
+      } else {
+        resolve(res);
+      }
+    });
+});
+
+machines.create = (options) => new Promise((resolve, reject) => {
+  authrequest
+    .post('/api/machines')
+    .send(options)
+    .end((err, res) => {
+      if (err) {
+        reject(res);
+      } else {
+        resolve(res);
+      }
+    });
+});
+
+machines.read = (id) => new Promise((resolve, reject) => {
+  authrequest
+    .get('/api/machines/' + id)
+    .end((err, res) => {
+      if (err) {
+        reject(res);
+      } else {
+        resolve(res);
+      }
+    });
+});
+
+machines.update = (id, options) => new Promise((resolve, reject) => {
+  authrequest
+    .put('/api/machines/' + id)
+    .send(options)
+    .end((err, res) => {
+      if (err) {
+        reject(res);
+      } else {
+        resolve(res);
+      }
+    });
+});
+
+machines.delete = (id) => new Promise((resolve, reject) => {
+  authrequest
+    .delete('/api/machines/' + id)
+    .end((err, res) => {
+      if (err) {
+        reject(res);
+      } else {
+        resolve(res);
+      }
+    });
+});
+
+machines.run = (id) => new Promise((resolve, reject) => {
+  authrequest
+    .post('/api/machines/run/' + id)
+    .end((err, res) => {
+      if (err) {
+        reject(res);
+      } else {
+        resolve(res);
+      }
+    });
+});
+
+//
+// Wireless keypad (docs/keypad.md)
+//
+const keypad = {};
+
+keypad.get = () => new Promise((resolve, reject) => {
+  authrequest
+    .get('/api/keypad')
+    .end((err, res) => {
+      if (err) {
+        reject(res);
+      } else {
+        resolve(res);
+      }
+    });
+});
+
+keypad.update = (options) => new Promise((resolve, reject) => {
+  authrequest
+    .put('/api/keypad')
+    .send({ ...options })
+    .end((err, res) => {
+      if (err) {
+        reject(res);
+      } else {
+        resolve(res);
+      }
+    });
+});
+
+keypad.devices = () => new Promise((resolve, reject) => {
+  authrequest
+    .get('/api/keypad/devices')
+    .end((err, res) => {
+      if (err) {
+        reject(res);
+      } else {
+        resolve(res);
+      }
+    });
+});
+
+export default {
+  getLatestVersion,
+
+  // State
+  getState,
+  setState,
+  unsetState,
+
+  // Tool
+  getToolConfig,
+  setToolConfig,
+
+  // G-code
+  loadGCode,
+  fetchGCode,
+  downloadGCode,
+
+  // Authentication
+  signin,
+
+  // Controllers
+  controllers,
+
+  // Watch Directory
+  watch,
+
+  // Settings
+  commands,
+  events,
+  machines,
+  macros,
+  mdi,
+  users,
+
+  // Keypad
+  keypad,
+};

@@ -8,6 +8,7 @@ yarn-error.log
 /coverage
 /dist
 /output
+/packages/*/dist
 /releases
 
 # https://next.yarnpkg.com/getting-started/qa#which-files-should-be-gitignored
@@ -18,3 +19,7 @@ yarn-error.log
 !.yarn/releases
 !.yarn/sdks
 !.yarn/versions
+
+# e2e
+/e2e/artifacts
+/e2e/report

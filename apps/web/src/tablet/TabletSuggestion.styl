@@ -1,0 +1,66 @@
+// Desktop-side banner and menu entry: desktop color tokens, with a Cockpit-blue accent (edge + glyph) as a hint of the tablet look.
+$cockpit-accent = #5b8cff
+$cockpit-button = #3563e9 // white text passes AA on this
+
+.banner {
+    position: fixed;
+    left: 50%;
+    bottom: 16px;
+    z-index: 2000;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    max-width: calc(100% - 32px);
+    padding: 10px 12px 10px 16px;
+    transform: translateX(-50%);
+    border: 1px solid var(--color-border-strong);
+    border-radius: 12px;
+    border-left: 4px solid $cockpit-accent;
+    background: var(--color-surface);
+    color: var(--color-text);
+    box-shadow: 0 4px 18px var(--color-divider-subtle);
+    font-size: 14px;
+}
+
+.icon {
+    flex: none;
+    color: $cockpit-accent;
+    font-size: 22px;
+}
+
+.entry {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.entryIcon {
+    color: $cockpit-accent;
+}
+
+.text {
+    min-width: 0;
+}
+
+.primary,
+.dismiss {
+    flex: none;
+    min-height: 40px;
+    padding: 0 14px;
+    border-radius: 10px;
+    font-size: 14px;
+    cursor: pointer;
+}
+
+.primary {
+    border: 1px solid $cockpit-button;
+    background: $cockpit-button;
+    color: #fff;
+    font-weight: 600;
+}
+
+.dismiss {
+    border: 1px solid transparent;
+    background: transparent;
+    color: var(--color-text-secondary);
+}

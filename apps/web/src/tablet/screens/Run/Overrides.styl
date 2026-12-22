@@ -1,0 +1,76 @@
+@import '../../styles/breakpoints';
+
+.root {
+    display: flex;
+    flex-direction: column;
+    gap: var(--t-gap);
+}
+
+.row {
+    display: flex;
+    align-items: center;
+    gap: var(--t-space-3);
+}
+
+.head {
+    flex: none;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    width: 112px;
+}
+
+.label {
+    font-size: var(--t-fs-xs);
+    font-weight: 700;
+    letter-spacing: .02em;
+    color: var(--t-text-muted);
+}
+
+.value {
+    font-family: var(--t-font-num);
+    font-size: 28px;
+    font-weight: 700;
+    white-space: nowrap;
+    line-height: 1;
+    letter-spacing: -.02em;
+    font-variant-numeric: tabular-nums;
+}
+
+.buttons {
+    flex: 1;
+    min-width: 0;
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: var(--t-space-2);
+
+    > button {
+        min-width: 0;
+    }
+}
+
+// The rapid chips sit on the same five-column grid as the feed and spindle chips (25, 50 and 100 % under -10, -1 and the 100 % key).
+.rapidSpan {
+    grid-column: 1 / span 3;
+    min-width: 0;
+
+    > div {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: var(--t-space-2);
+    }
+}
+
+@media $bp-short {
+    .root {
+        gap: var(--t-space-1);
+    }
+
+    .head {
+        width: 76px;
+    }
+
+    .value {
+        font-size: 22px;
+    }
+}

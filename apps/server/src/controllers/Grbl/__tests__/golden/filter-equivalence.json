@@ -1,0 +1,747 @@
+[
+  {
+    "line": "G0 X1",
+    "policy": "any",
+    "feeder": {
+      "out": "G0 X1",
+      "feederHold": false,
+      "workflow": "running",
+      "senderHold": false,
+      "triggers": [],
+      "feederQueue": 0,
+      "pendingMessage": null
+    },
+    "sender": {
+      "out": "G0 X1",
+      "feederHold": false,
+      "workflow": "running",
+      "senderHold": false,
+      "triggers": [],
+      "feederQueue": 0,
+      "pendingMessage": null
+    }
+  },
+  {
+    "line": "  G1 X1.5  Y2 ; trailing comment ",
+    "policy": "any",
+    "feeder": {
+      "out": "G1 X1.5  Y2",
+      "feederHold": false,
+      "workflow": "running",
+      "senderHold": false,
+      "triggers": [],
+      "feederQueue": 0,
+      "pendingMessage": null
+    },
+    "sender": {
+      "out": "G1 X1.5  Y2",
+      "feederHold": false,
+      "workflow": "running",
+      "senderHold": false,
+      "triggers": [],
+      "feederQueue": 0,
+      "pendingMessage": null
+    }
+  },
+  {
+    "line": "(only a comment)",
+    "policy": "any",
+    "feeder": {
+      "out": "",
+      "feederHold": false,
+      "workflow": "running",
+      "senderHold": false,
+      "triggers": [],
+      "feederQueue": 0,
+      "pendingMessage": null
+    },
+    "sender": {
+      "out": "",
+      "feederHold": false,
+      "workflow": "running",
+      "senderHold": false,
+      "triggers": [],
+      "feederQueue": 0,
+      "pendingMessage": null
+    }
+  },
+  {
+    "line": "",
+    "policy": "any",
+    "feeder": {
+      "out": "",
+      "feederHold": false,
+      "workflow": "running",
+      "senderHold": false,
+      "triggers": [],
+      "feederQueue": 0,
+      "pendingMessage": null
+    },
+    "sender": {
+      "out": "",
+      "feederHold": false,
+      "workflow": "running",
+      "senderHold": false,
+      "triggers": [],
+      "feederQueue": 0,
+      "pendingMessage": null
+    }
+  },
+  {
+    "line": "M0",
+    "policy": "any",
+    "feeder": {
+      "out": "M0",
+      "feederHold": {
+        "data": "M0",
+        "msg": "M0"
+      },
+      "workflow": "running",
+      "senderHold": false,
+      "triggers": [],
+      "feederQueue": 0,
+      "pendingMessage": null
+    },
+    "sender": {
+      "out": "M0",
+      "feederHold": false,
+      "workflow": "paused",
+      "senderHold": {
+        "data": "M0",
+        "msg": "M0"
+      },
+      "triggers": [
+        "gcode:pause"
+      ],
+      "feederQueue": 0,
+      "pendingMessage": null
+    }
+  },
+  {
+    "line": "M1 ; optional stop",
+    "policy": "any",
+    "feeder": {
+      "out": "M1",
+      "feederHold": {
+        "data": "M1",
+        "msg": "M1 ; optional stop"
+      },
+      "workflow": "running",
+      "senderHold": false,
+      "triggers": [],
+      "feederQueue": 0,
+      "pendingMessage": null
+    },
+    "sender": {
+      "out": "M1",
+      "feederHold": false,
+      "workflow": "paused",
+      "senderHold": {
+        "data": "M1",
+        "msg": "M1 ; optional stop"
+      },
+      "triggers": [
+        "gcode:pause"
+      ],
+      "feederQueue": 0,
+      "pendingMessage": null
+    }
+  },
+  {
+    "line": "M6 T1",
+    "policy": "ignore",
+    "feeder": {
+      "out": "(M6) T1",
+      "feederHold": {
+        "data": "M6",
+        "msg": "M6 T1"
+      },
+      "workflow": "running",
+      "senderHold": false,
+      "triggers": [],
+      "feederQueue": 0,
+      "pendingMessage": null
+    },
+    "sender": {
+      "out": "(M6) T1",
+      "feederHold": false,
+      "workflow": "paused",
+      "senderHold": {
+        "data": "M6",
+        "msg": "M6 T1"
+      },
+      "triggers": [
+        "gcode:pause"
+      ],
+      "feederQueue": 0,
+      "pendingMessage": null
+    }
+  },
+  {
+    "line": "M6 T1",
+    "policy": "send",
+    "feeder": {
+      "out": "M6 T1",
+      "feederHold": false,
+      "workflow": "running",
+      "senderHold": false,
+      "triggers": [],
+      "feederQueue": 0,
+      "pendingMessage": null
+    },
+    "sender": {
+      "out": "M6 T1",
+      "feederHold": false,
+      "workflow": "running",
+      "senderHold": false,
+      "triggers": [],
+      "feederQueue": 0,
+      "pendingMessage": null
+    }
+  },
+  {
+    "line": "M6 T1",
+    "policy": "manualWcs",
+    "feeder": {
+      "out": "(M6) T1",
+      "feederHold": {
+        "data": "M6",
+        "msg": "M6 T1"
+      },
+      "workflow": "running",
+      "senderHold": false,
+      "triggers": [],
+      "feederQueue": 0,
+      "pendingMessage": null
+    },
+    "sender": {
+      "out": "(M6) T1",
+      "feederHold": {
+        "data": "%wait",
+        "msg": "%wait"
+      },
+      "workflow": "paused",
+      "senderHold": {
+        "data": "M6",
+        "msg": "M6 T1"
+      },
+      "triggers": [
+        "gcode:pause"
+      ],
+      "feederQueue": 26,
+      "pendingMessage": null
+    }
+  },
+  {
+    "line": "M6 T1",
+    "policy": "manualTlo",
+    "feeder": {
+      "out": "(M6) T1",
+      "feederHold": {
+        "data": "M6",
+        "msg": "M6 T1"
+      },
+      "workflow": "running",
+      "senderHold": false,
+      "triggers": [],
+      "feederQueue": 0,
+      "pendingMessage": null
+    },
+    "sender": {
+      "out": "(M6) T1",
+      "feederHold": {
+        "data": "%wait",
+        "msg": "%wait"
+      },
+      "workflow": "paused",
+      "senderHold": {
+        "data": "M6",
+        "msg": "M6 T1"
+      },
+      "triggers": [
+        "gcode:pause"
+      ],
+      "feederQueue": 27,
+      "pendingMessage": null
+    }
+  },
+  {
+    "line": "M6 T1",
+    "policy": "manualCustom",
+    "feeder": {
+      "out": "(M6) T1",
+      "feederHold": {
+        "data": "M6",
+        "msg": "M6 T1"
+      },
+      "workflow": "running",
+      "senderHold": false,
+      "triggers": [],
+      "feederQueue": 0,
+      "pendingMessage": null
+    },
+    "sender": {
+      "out": "(M6) T1",
+      "feederHold": {
+        "data": "%wait",
+        "msg": "%wait"
+      },
+      "workflow": "paused",
+      "senderHold": {
+        "data": "M6",
+        "msg": "M6 T1"
+      },
+      "triggers": [
+        "gcode:pause"
+      ],
+      "feederQueue": 25,
+      "pendingMessage": null
+    }
+  },
+  {
+    "line": "T2 M6",
+    "policy": "ignore",
+    "feeder": {
+      "out": "T2 (M6)",
+      "feederHold": {
+        "data": "M6",
+        "msg": "T2 M6"
+      },
+      "workflow": "running",
+      "senderHold": false,
+      "triggers": [],
+      "feederQueue": 0,
+      "pendingMessage": null
+    },
+    "sender": {
+      "out": "T2 (M6)",
+      "feederHold": false,
+      "workflow": "paused",
+      "senderHold": {
+        "data": "M6",
+        "msg": "T2 M6"
+      },
+      "triggers": [
+        "gcode:pause"
+      ],
+      "feederQueue": 0,
+      "pendingMessage": null
+    }
+  },
+  {
+    "line": "T2 M6",
+    "policy": "send",
+    "feeder": {
+      "out": "T2 M6",
+      "feederHold": false,
+      "workflow": "running",
+      "senderHold": false,
+      "triggers": [],
+      "feederQueue": 0,
+      "pendingMessage": null
+    },
+    "sender": {
+      "out": "T2 M6",
+      "feederHold": false,
+      "workflow": "running",
+      "senderHold": false,
+      "triggers": [],
+      "feederQueue": 0,
+      "pendingMessage": null
+    }
+  },
+  {
+    "line": "T2 M6",
+    "policy": "manualWcs",
+    "feeder": {
+      "out": "T2 (M6)",
+      "feederHold": {
+        "data": "M6",
+        "msg": "T2 M6"
+      },
+      "workflow": "running",
+      "senderHold": false,
+      "triggers": [],
+      "feederQueue": 0,
+      "pendingMessage": null
+    },
+    "sender": {
+      "out": "T2 (M6)",
+      "feederHold": {
+        "data": "%wait",
+        "msg": "%wait"
+      },
+      "workflow": "paused",
+      "senderHold": {
+        "data": "M6",
+        "msg": "T2 M6"
+      },
+      "triggers": [
+        "gcode:pause"
+      ],
+      "feederQueue": 26,
+      "pendingMessage": null
+    }
+  },
+  {
+    "line": "T2 M6",
+    "policy": "manualTlo",
+    "feeder": {
+      "out": "T2 (M6)",
+      "feederHold": {
+        "data": "M6",
+        "msg": "T2 M6"
+      },
+      "workflow": "running",
+      "senderHold": false,
+      "triggers": [],
+      "feederQueue": 0,
+      "pendingMessage": null
+    },
+    "sender": {
+      "out": "T2 (M6)",
+      "feederHold": {
+        "data": "%wait",
+        "msg": "%wait"
+      },
+      "workflow": "paused",
+      "senderHold": {
+        "data": "M6",
+        "msg": "T2 M6"
+      },
+      "triggers": [
+        "gcode:pause"
+      ],
+      "feederQueue": 27,
+      "pendingMessage": null
+    }
+  },
+  {
+    "line": "T2 M6",
+    "policy": "manualCustom",
+    "feeder": {
+      "out": "T2 (M6)",
+      "feederHold": {
+        "data": "M6",
+        "msg": "T2 M6"
+      },
+      "workflow": "running",
+      "senderHold": false,
+      "triggers": [],
+      "feederQueue": 0,
+      "pendingMessage": null
+    },
+    "sender": {
+      "out": "T2 (M6)",
+      "feederHold": {
+        "data": "%wait",
+        "msg": "%wait"
+      },
+      "workflow": "paused",
+      "senderHold": {
+        "data": "M6",
+        "msg": "T2 M6"
+      },
+      "triggers": [
+        "gcode:pause"
+      ],
+      "feederQueue": 25,
+      "pendingMessage": null
+    }
+  },
+  {
+    "line": "G0 X0 M6 T3",
+    "policy": "ignore",
+    "feeder": {
+      "out": "G0 X0 (M6) T3",
+      "feederHold": {
+        "data": "M6",
+        "msg": "G0 X0 M6 T3"
+      },
+      "workflow": "running",
+      "senderHold": false,
+      "triggers": [],
+      "feederQueue": 0,
+      "pendingMessage": null
+    },
+    "sender": {
+      "out": "G0 X0 (M6) T3",
+      "feederHold": false,
+      "workflow": "paused",
+      "senderHold": {
+        "data": "M6",
+        "msg": "G0 X0 M6 T3"
+      },
+      "triggers": [
+        "gcode:pause"
+      ],
+      "feederQueue": 0,
+      "pendingMessage": null
+    }
+  },
+  {
+    "line": "G0 X0 M6 T3",
+    "policy": "send",
+    "feeder": {
+      "out": "G0 X0 M6 T3",
+      "feederHold": false,
+      "workflow": "running",
+      "senderHold": false,
+      "triggers": [],
+      "feederQueue": 0,
+      "pendingMessage": null
+    },
+    "sender": {
+      "out": "G0 X0 M6 T3",
+      "feederHold": false,
+      "workflow": "running",
+      "senderHold": false,
+      "triggers": [],
+      "feederQueue": 0,
+      "pendingMessage": null
+    }
+  },
+  {
+    "line": "G0 X0 M6 T3",
+    "policy": "manualWcs",
+    "feeder": {
+      "out": "G0 X0 (M6) T3",
+      "feederHold": {
+        "data": "M6",
+        "msg": "G0 X0 M6 T3"
+      },
+      "workflow": "running",
+      "senderHold": false,
+      "triggers": [],
+      "feederQueue": 0,
+      "pendingMessage": null
+    },
+    "sender": {
+      "out": "G0 X0 (M6) T3",
+      "feederHold": {
+        "data": "%wait",
+        "msg": "%wait"
+      },
+      "workflow": "paused",
+      "senderHold": {
+        "data": "M6",
+        "msg": "G0 X0 M6 T3"
+      },
+      "triggers": [
+        "gcode:pause"
+      ],
+      "feederQueue": 26,
+      "pendingMessage": null
+    }
+  },
+  {
+    "line": "G0 X0 M6 T3",
+    "policy": "manualTlo",
+    "feeder": {
+      "out": "G0 X0 (M6) T3",
+      "feederHold": {
+        "data": "M6",
+        "msg": "G0 X0 M6 T3"
+      },
+      "workflow": "running",
+      "senderHold": false,
+      "triggers": [],
+      "feederQueue": 0,
+      "pendingMessage": null
+    },
+    "sender": {
+      "out": "G0 X0 (M6) T3",
+      "feederHold": {
+        "data": "%wait",
+        "msg": "%wait"
+      },
+      "workflow": "paused",
+      "senderHold": {
+        "data": "M6",
+        "msg": "G0 X0 M6 T3"
+      },
+      "triggers": [
+        "gcode:pause"
+      ],
+      "feederQueue": 27,
+      "pendingMessage": null
+    }
+  },
+  {
+    "line": "G0 X0 M6 T3",
+    "policy": "manualCustom",
+    "feeder": {
+      "out": "G0 X0 (M6) T3",
+      "feederHold": {
+        "data": "M6",
+        "msg": "G0 X0 M6 T3"
+      },
+      "workflow": "running",
+      "senderHold": false,
+      "triggers": [],
+      "feederQueue": 0,
+      "pendingMessage": null
+    },
+    "sender": {
+      "out": "G0 X0 (M6) T3",
+      "feederHold": {
+        "data": "%wait",
+        "msg": "%wait"
+      },
+      "workflow": "paused",
+      "senderHold": {
+        "data": "M6",
+        "msg": "G0 X0 M6 T3"
+      },
+      "triggers": [
+        "gcode:pause"
+      ],
+      "feederQueue": 25,
+      "pendingMessage": null
+    }
+  },
+  {
+    "line": "%msg Hello world",
+    "policy": "any",
+    "feeder": {
+      "out": "",
+      "feederHold": false,
+      "workflow": "running",
+      "senderHold": false,
+      "triggers": [],
+      "feederQueue": 0,
+      "pendingMessage": "Hello world"
+    },
+    "sender": {
+      "out": "",
+      "feederHold": false,
+      "workflow": "running",
+      "senderHold": false,
+      "triggers": [],
+      "feederQueue": 0,
+      "pendingMessage": "Hello world"
+    }
+  },
+  {
+    "line": "%wait",
+    "policy": "any",
+    "feeder": {
+      "out": "G4 P0.5",
+      "feederHold": {
+        "data": "%wait",
+        "msg": "%wait"
+      },
+      "workflow": "running",
+      "senderHold": false,
+      "triggers": [],
+      "feederQueue": 0,
+      "pendingMessage": null
+    },
+    "sender": {
+      "out": "G4 P0.5",
+      "feederHold": false,
+      "workflow": "running",
+      "senderHold": {
+        "data": "%wait",
+        "msg": "%wait"
+      },
+      "triggers": [],
+      "feederQueue": 0,
+      "pendingMessage": null
+    }
+  },
+  {
+    "line": "%wait 2",
+    "policy": "any",
+    "feeder": {
+      "out": "G4 P2",
+      "feederHold": {
+        "data": "%wait",
+        "msg": "%wait 2"
+      },
+      "workflow": "running",
+      "senderHold": false,
+      "triggers": [],
+      "feederQueue": 0,
+      "pendingMessage": null
+    },
+    "sender": {
+      "out": "G4 P2",
+      "feederHold": false,
+      "workflow": "running",
+      "senderHold": {
+        "data": "%wait",
+        "msg": "%wait 2"
+      },
+      "triggers": [],
+      "feederQueue": 0,
+      "pendingMessage": null
+    }
+  },
+  {
+    "line": "%_x=posx",
+    "policy": "any",
+    "feeder": {
+      "out": "",
+      "feederHold": false,
+      "workflow": "running",
+      "senderHold": false,
+      "triggers": [],
+      "feederQueue": 0,
+      "pendingMessage": null
+    },
+    "sender": {
+      "out": "",
+      "feederHold": false,
+      "workflow": "running",
+      "senderHold": false,
+      "triggers": [],
+      "feederQueue": 0,
+      "pendingMessage": null
+    }
+  },
+  {
+    "line": "G0 X[posx + 1] Y[mposy]",
+    "policy": "any",
+    "feeder": {
+      "out": "G0 X11 Y20",
+      "feederHold": false,
+      "workflow": "running",
+      "senderHold": false,
+      "triggers": [],
+      "feederQueue": 0,
+      "pendingMessage": null
+    },
+    "sender": {
+      "out": "G0 X11 Y20",
+      "feederHold": false,
+      "workflow": "running",
+      "senderHold": false,
+      "triggers": [],
+      "feederQueue": 0,
+      "pendingMessage": null
+    }
+  },
+  {
+    "line": "G0 X[_unset]",
+    "policy": "any",
+    "feeder": {
+      "out": "G0 X[_unset]",
+      "feederHold": false,
+      "workflow": "running",
+      "senderHold": false,
+      "triggers": [],
+      "feederQueue": 0,
+      "pendingMessage": null
+    },
+    "sender": {
+      "out": "G0 X[_unset]",
+      "feederHold": false,
+      "workflow": "running",
+      "senderHold": false,
+      "triggers": [],
+      "feederQueue": 0,
+      "pendingMessage": null
+    }
+  }
+]

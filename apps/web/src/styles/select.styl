@@ -1,0 +1,147 @@
+// Local <Select> (app/components/Select). Class names and metrics follow the former
+// react-select v1 stylesheet so the widgets look the same as before.
+.Select
+  position relative
+
+.Select,
+.Select div,
+.Select span
+  box-sizing border-box
+
+.Select-control
+  background-color #fff
+  border 1px solid #ccc
+  border-color #d9d9d9 #ccc #b3b3b3
+  border-radius 4px
+  color #333
+  cursor default
+  display table
+  border-spacing 0
+  border-collapse separate
+  height 36px
+  outline none
+  overflow hidden
+  position relative
+  width 100%
+
+  &:hover
+    box-shadow 0 1px 0 rgba(0, 0, 0, 0.06)
+
+  > *:last-child
+    padding-right 5px
+
+.Select-placeholder,
+.Select-value
+  bottom 0
+  color #aaa
+  left 0
+  line-height 34px
+  padding-left 10px
+  padding-right 10px
+  position absolute
+  right 0
+  top 0
+  max-width 100%
+  overflow hidden
+  text-overflow ellipsis
+  white-space nowrap
+
+.Select-value-label
+  color #333
+
+.Select-arrow-zone
+  cursor pointer
+  display table-cell
+  position relative
+  text-align center
+  vertical-align middle
+  width 25px
+  padding-right 5px
+
+.Select-arrow
+  border-color #999 transparent transparent
+  border-style solid
+  border-width 5px 5px 2.5px
+  display inline-block
+  height 0
+  width 0
+  position relative
+
+.Select:hover .Select-arrow,
+.Select.is-open .Select-arrow
+  border-top-color #666
+
+.Select.is-disabled
+  .Select-arrow-zone
+    cursor default
+    pointer-events none
+    opacity 0.35
+
+  > .Select-control
+    background-color #f9f9f9
+
+    &:hover
+      box-shadow none
+
+.Select.is-focused > .Select-control
+  background #fff
+
+.Select.is-focused:not(.is-open) > .Select-control
+  border-color #007eff
+  box-shadow inset 0 1px 1px rgba(0, 0, 0, 0.075), 0 0 0 3px rgba(0, 126, 255, 0.1)
+
+.Select.is-open > .Select-control
+  border-bottom-right-radius 0
+  border-bottom-left-radius 0
+  background #fff
+  border-color #b3b3b3 #ccc #d9d9d9
+
+  .Select-arrow
+    top -2px
+    border-color transparent transparent #999
+    border-width 0 5px 5px
+
+.Select-menu-outer
+  border-bottom-right-radius 4px
+  border-bottom-left-radius 4px
+  background-color #fff
+  border 1px solid #ccc
+  border-top-color #e6e6e6
+  box-shadow 0 1px 0 rgba(0, 0, 0, 0.06)
+  margin-top -1px
+  max-height 200px
+  position absolute
+  left 0
+  top 100%
+  width 100%
+  z-index 1
+  -webkit-overflow-scrolling touch
+
+.Select-menu
+  max-height 198px
+  overflow-y auto
+
+.Select-option
+  background-color #fff
+  color #666
+  cursor pointer
+  display block
+  padding 8px 10px
+
+  &:last-child
+    border-bottom-right-radius 4px
+    border-bottom-left-radius 4px
+
+  &.is-selected
+    background-color rgba(0, 126, 255, 0.04)
+    color #333
+
+  &.is-focused
+    background-color rgba(0, 126, 255, 0.08)
+    color #333
+
+.Select-noresults
+  color #999
+  cursor default
+  display block
+  padding 8px 10px

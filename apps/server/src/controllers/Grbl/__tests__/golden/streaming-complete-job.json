@@ -1,0 +1,258 @@
+[
+  {
+    "step": "load",
+    "events": [
+      {
+        "name": "gcode:load",
+        "args": [
+          "job.nc",
+          "G1 X1.000 Y1.000 F1000\nG1 X2.000 Y2.000 F1000\nG1 X3.000 Y3.000 F1000\nG1 X4.000 Y4.000 F1000\nG1 X5.000 Y5.000 F1000\nG1 X6.000 Y6.000 F1000\nG1 X7.000 Y7.000 F1000\n%wait ; Wait for the planner to empty",
+          {}
+        ]
+      }
+    ],
+    "wire": []
+  },
+  {
+    "step": "start",
+    "events": [
+      {
+        "name": "workflow:state",
+        "args": [
+          "running"
+        ]
+      }
+    ],
+    "wire": [
+      "G1 X1.000 Y1.000 F1000\\n",
+      "G1 X2.000 Y2.000 F1000\\n",
+      "G1 X3.000 Y3.000 F1000\\n",
+      "G1 X4.000 Y4.000 F1000\\n",
+      "G1 X5.000 Y5.000 F1000\\n"
+    ]
+  },
+  {
+    "step": "tick after start",
+    "events": [
+      {
+        "name": "feeder:status",
+        "args": [
+          {
+            "hold": false,
+            "holdReason": null,
+            "queue": 0,
+            "pending": false,
+            "changed": false
+          }
+        ]
+      },
+      {
+        "name": "sender:status",
+        "args": [
+          {
+            "sp": 1,
+            "hold": false,
+            "holdReason": null,
+            "name": "job.nc",
+            "context": {
+              "global": {},
+              "xmin": 0,
+              "xmax": 0,
+              "ymin": 0,
+              "ymax": 0,
+              "zmin": 0,
+              "zmax": 0,
+              "mposx": 0,
+              "mposy": 0,
+              "mposz": 0,
+              "mposa": 0,
+              "mposb": 0,
+              "mposc": 0,
+              "posx": 0,
+              "posy": 0,
+              "posz": 0,
+              "posa": 0,
+              "posb": 0,
+              "posc": 0,
+              "modal": {
+                "motion": "G0",
+                "wcs": "G54",
+                "plane": "G17",
+                "units": "G21",
+                "distance": "G90",
+                "feedrate": "G94",
+                "program": "M0",
+                "spindle": "M5",
+                "coolant": "M9"
+              },
+              "tool": 0,
+              "params": {},
+              "Math": {},
+              "JSON": {}
+            },
+            "size": 198,
+            "total": 8,
+            "sent": 5,
+            "received": 0,
+            "startTime": 1700000000300,
+            "finishTime": 0,
+            "elapsedTime": 0,
+            "remainingTime": 0
+          }
+        ]
+      }
+    ],
+    "wire": []
+  },
+  {
+    "step": "two oks",
+    "events": [],
+    "wire": [
+      "G1 X6.000 Y6.000 F1000\\n",
+      "G1 X7.000 Y7.000 F1000\\n"
+    ]
+  },
+  {
+    "step": "pause",
+    "events": [
+      {
+        "name": "workflow:state",
+        "args": [
+          "paused"
+        ]
+      },
+      {
+        "name": "serialport:write",
+        "args": [
+          "!",
+          {
+            "source": "client"
+          }
+        ]
+      }
+    ],
+    "wire": [
+      "!"
+    ]
+  },
+  {
+    "step": "ok while paused",
+    "events": [],
+    "wire": []
+  },
+  {
+    "step": "resume",
+    "events": [
+      {
+        "name": "serialport:write",
+        "args": [
+          "~",
+          {
+            "source": "client"
+          }
+        ]
+      },
+      {
+        "name": "workflow:state",
+        "args": [
+          "running"
+        ]
+      }
+    ],
+    "wire": [
+      "~",
+      "G4 P0.5\\n"
+    ]
+  },
+  {
+    "step": "four oks (program lines and dwell sent)",
+    "events": [],
+    "wire": []
+  },
+  {
+    "step": "remaining oks, job complete",
+    "events": [],
+    "wire": []
+  },
+  {
+    "step": "idle for >500 ms: auto stop",
+    "events": [
+      {
+        "name": "feeder:status",
+        "args": [
+          {
+            "hold": false,
+            "holdReason": null,
+            "queue": 0,
+            "pending": false,
+            "changed": false
+          }
+        ]
+      },
+      {
+        "name": "sender:status",
+        "args": [
+          {
+            "sp": 1,
+            "hold": false,
+            "holdReason": null,
+            "name": "job.nc",
+            "context": {
+              "global": {},
+              "xmin": 0,
+              "xmax": 0,
+              "ymin": 0,
+              "ymax": 0,
+              "zmin": 0,
+              "zmax": 0,
+              "mposx": 0,
+              "mposy": 0,
+              "mposz": 0,
+              "mposa": 0,
+              "mposb": 0,
+              "mposc": 0,
+              "posx": 0,
+              "posy": 0,
+              "posz": 0,
+              "posa": 0,
+              "posb": 0,
+              "posc": 0,
+              "modal": {
+                "motion": "G0",
+                "wcs": "G54",
+                "plane": "G17",
+                "units": "G21",
+                "distance": "G90",
+                "feedrate": "G94",
+                "program": "M0",
+                "spindle": "M5",
+                "coolant": "M9"
+              },
+              "tool": 0,
+              "params": {},
+              "Math": {},
+              "JSON": {}
+            },
+            "size": 198,
+            "total": 8,
+            "sent": 8,
+            "received": 8,
+            "startTime": 1700000000300,
+            "finishTime": 1700000000550,
+            "elapsedTime": 250,
+            "remainingTime": 0
+          }
+        ]
+      },
+      {
+        "name": "workflow:state",
+        "args": [
+          "idle"
+        ]
+      }
+    ],
+    "wire": [
+      "?"
+    ]
+  }
+]

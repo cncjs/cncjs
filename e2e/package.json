@@ -1,0 +1,6 @@
+{
+  "name": "@cncjs-next/e2e",
+  "version": "2.0.0",
+  "private": true,
+  "description": "Playwright end-to-end tests (run against the Grbl simulator)"
+}

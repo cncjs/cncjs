@@ -1,0 +1,4 @@
+*.css
+*.map
+# stylesheets of the local components (formerly @trendmicro/react-* dist CSS) are source files
+!components/**/*.css
