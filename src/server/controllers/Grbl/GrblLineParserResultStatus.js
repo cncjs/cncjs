@@ -127,13 +127,14 @@ class GrblLineParserResultStatus {
     // X_AXIS is (1<<0) or bit 0
     // Y_AXIS is (1<<1) or bit 1
     // Z_AXIS is (1<<2) or bit 2
+    // A_AXIS is (1<<3) or bit 3
     if (_.has(result, 'Lim')) {
       const value = Number(_.get(result, 'Lim[0]', 0));
       payload.pinState = [
         (value & (1 << 0)) ? 'X' : '',
         (value & (1 << 1)) ? 'Y' : '',
         (value & (1 << 2)) ? 'Z' : '',
-        (value & (1 << 2)) ? 'A' : ''
+        (value & (1 << 3)) ? 'A' : ''
       ].join('');
     }
 

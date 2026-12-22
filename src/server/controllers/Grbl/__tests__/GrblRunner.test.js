@@ -122,6 +122,19 @@ describe('GrblRunner', () => {
     });
   });
 
+  test('GrblLineParserResultStatus: v0.9 Lim limit pin bits', () => {
+    const runner = new GrblRunner();
+    const seen = [];
+    runner.on('status', ({ pinState }) => {
+      seen.push(pinState);
+    });
+    // Each axis has its own bit: X=1, Y=2, Z=4, A=8.
+    runner.parse('<Idle,MPos:0.000,0.000,0.000,WPos:0.000,0.000,0.000,Lim:4>');
+    runner.parse('<Idle,MPos:0.000,0.000,0.000,WPos:0.000,0.000,0.000,Lim:8>');
+    runner.parse('<Idle,MPos:0.000,0.000,0.000,WPos:0.000,0.000,0.000,Lim:15>');
+    expect(seen).toEqual(['Z', 'A', 'XYZA']);
+  });
+
   test('GrblLineParserResultStatus: v1.1 Pn input pin state', () => {
     const runner = new GrblRunner();
     const seen = [];
