@@ -66,6 +66,8 @@ class MachineModel {
 
   isRelative = false;
 
+  probeTravels = [];
+
   constructor({ isG53AlwaysAbsolute, reportPosition }) {
     this.isG53AlwaysAbsolute = isG53AlwaysAbsolute;
     this.reportPosition = reportPosition;
@@ -124,6 +126,7 @@ class MachineModel {
     } else if (has('G10') || has('G92')) {
       this.workOffset.z = this.position.z - this.toolOffset - words.z;
     } else if (has('G38.2')) {
+      this.probeTravels.push(words.z);
       this.position.z = SETTER_HEIGHT + this.toolLength;
     } else if (has('G0')) {
       Object.keys(words).forEach(axis => {
@@ -228,9 +231,7 @@ describe.each(CONTROLLERS)('$name', (entry) => {
 
     expect(changeTool(22)).toEqual([TOOL_CHANGE_POSITION, TOOL_CHANGE_POSITION]);
   });
-});
 
-describe.each(CONTROLLERS.filter(({ name }) => name !== 'Marlin'))('$name', (entry) => {
   test.each([
     ['WCS', TOOL_CHANGE_POLICY_MANUAL_TOOL_CHANGE_WCS],
     ['TLO', TOOL_CHANGE_POLICY_MANUAL_TOOL_CHANGE_TLO],
@@ -243,5 +244,16 @@ describe.each(CONTROLLERS.filter(({ name }) => name !== 'Marlin'))('$name', (ent
     });
 
     expect(workZeroHeights).toEqual([STOCK_HEIGHT, STOCK_HEIGHT, STOCK_HEIGHT]);
+  });
+
+  test.each([
+    ['WCS', TOOL_CHANGE_POLICY_MANUAL_TOOL_CHANGE_WCS],
+    ['TLO', TOOL_CHANGE_POLICY_MANUAL_TOOL_CHANGE_TLO],
+  ])('probes down by the tool probe distance (%s)', (_policyName, policy) => {
+    const { machine, changeTool } = setup(entry, policy);
+
+    changeTool(22);
+
+    expect(machine.probeTravels).toEqual([-TOOL_PROBE_DISTANCE]);
   });
 });

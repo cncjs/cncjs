@@ -208,15 +208,15 @@ class Tool extends PureComponent {
 
       if (controller.type === MARLIN) {
         lines.push('; Probe the tool');
-        lines.push('G91 [tool_probe_command] F[tool_probe_feedrate] Z[tool_probe_z - posz - tool_probe_distance]');
+        lines.push('G91 [tool_probe_command] F[tool_probe_feedrate] Z[-tool_probe_distance]');
         if (toolChangePolicy === TOOL_CHANGE_POLICY_MANUAL_TOOL_CHANGE_WCS) {
           lines.push('; Set the current work Z position (posz) to the touch plate height');
           lines.push('G92 Z[touch_plate_height]');
         } else if (toolChangePolicy === TOOL_CHANGE_POLICY_MANUAL_TOOL_CHANGE_TLO) {
           lines.push('; Pause for 1 second');
           lines.push('%wait 1');
-          lines.push('; Adjust the work Z position by subtracting the touch plate height from the current work Z position (posz)');
-          lines.push('G92 Z[posz - touch_plate_height]');
+          lines.push('; Set the current work Z position (posz) to the touch plate height');
+          lines.push('G92 Z[touch_plate_height]');
         }
         return lines.join('\n');
       }
