@@ -1789,6 +1789,8 @@ class TinyGController {
           } else if (toolChangePolicy === TOOL_CHANGE_POLICY_MANUAL_TOOL_CHANGE_TLO) {
             // Probe the tool
             lines.push('G91 [tool_probe_command] F[tool_probe_feedrate] Z[tool_probe_z - mposz - tool_probe_distance]');
+            // Cancel the previous tool length offset, so that posz does not include it
+            lines.push('G49');
             // Pause for 1 second
             lines.push('%wait 1');
             // Set tool length offset

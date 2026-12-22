@@ -664,6 +664,7 @@ describe('GrblController', () => {
       ]],
       ['MANUAL_TOOL_CHANGE_TLO', TOOL_CHANGE_POLICY_MANUAL_TOOL_CHANGE_TLO, [
         'G91 G38.2 F10 Z-1\n',
+        'G49\n',
         'G4 P1\n',
         'G43.1 Z0\n',
       ]],

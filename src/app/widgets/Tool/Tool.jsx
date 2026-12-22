@@ -42,6 +42,8 @@ G10 L20 P[mapWCSToPValue(modal.wcs)] Z[touch_plate_height]
 const TOOL_PROBE_OVERRIDE_TLO_EXAMPLE = `
 ; Probe the tool
 G91 [tool_probe_command] F[tool_probe_feedrate] Z[tool_probe_z - mposz - tool_probe_distance]
+; Cancel the previous tool length offset
+G49
 ; Pause for 1 second
 %wait 1
 ; Set tool length offset
@@ -226,6 +228,8 @@ class Tool extends PureComponent {
           lines.push('; Set coordinate system offset');
           lines.push('G10 L20 P[mapWCSToPValue(modal.wcs)] Z[touch_plate_height]');
         } else if (toolChangePolicy === TOOL_CHANGE_POLICY_MANUAL_TOOL_CHANGE_TLO) {
+          lines.push('; Cancel the previous tool length offset');
+          lines.push('G49');
           lines.push('; Pause for 1 second');
           lines.push('%wait 1');
           lines.push('; Set tool length offset');
@@ -241,6 +245,8 @@ class Tool extends PureComponent {
           lines.push('; Set coordinate system offset');
           lines.push('G10 L20 P[mapWCSToPValue(modal.wcs)] Z[touch_plate_height]');
         } else if (toolChangePolicy === TOOL_CHANGE_POLICY_MANUAL_TOOL_CHANGE_TLO) {
+          lines.push('; Cancel the previous tool length offset');
+          lines.push('G49');
           lines.push('; Pause for 1 second');
           lines.push('%wait 1');
           lines.push('; Set tool length offset');

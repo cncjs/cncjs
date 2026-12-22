@@ -229,3 +229,19 @@ describe.each(CONTROLLERS)('$name', (entry) => {
     expect(changeTool(22)).toEqual([TOOL_CHANGE_POSITION, TOOL_CHANGE_POSITION]);
   });
 });
+
+describe.each(CONTROLLERS.filter(({ name }) => name !== 'Marlin'))('$name', (entry) => {
+  test.each([
+    ['WCS', TOOL_CHANGE_POLICY_MANUAL_TOOL_CHANGE_WCS],
+    ['TLO', TOOL_CHANGE_POLICY_MANUAL_TOOL_CHANGE_TLO],
+  ])('puts work Z0 at the stock top for every tool in a row (%s)', (_policyName, policy) => {
+    const { machine, changeTool } = setup(entry, policy);
+
+    const workZeroHeights = [22, 35, 27].map(toolLength => {
+      changeTool(toolLength);
+      return machine.getWorkZeroZ() - toolLength;
+    });
+
+    expect(workZeroHeights).toEqual([STOCK_HEIGHT, STOCK_HEIGHT, STOCK_HEIGHT]);
+  });
+});
