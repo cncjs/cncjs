@@ -188,6 +188,12 @@ const setup = (configValues = {}) => {
   return { controller, writes, socketEvents };
 };
 
+const consoleLines = (socketEvents) => {
+  return socketEvents
+    .filter(({ event }) => event === 'serialport:read')
+    .map(({ args }) => args[0]);
+};
+
 const serialWrites = (socketEvents) => {
   return socketEvents
     .filter(({ event }) => event === 'serialport:write')
@@ -594,7 +600,7 @@ describe('GrblController', () => {
     });
 
     test('gcode:stop with force waits for a hold that completes after 500ms', async () => {
-      const { controller, writes } = setup();
+      const { controller, writes, socketEvents } = setup();
       const setStatus = (activeState, subState) => {
         controller.state = { ...controller.state, status: { activeState, subState } };
       };
@@ -611,6 +617,7 @@ describe('GrblController', () => {
       setStatus('Hold', 0); // Hold complete.
       await delay(150);
       expect(writes.map(write => write.data)).toEqual(['!', '\x18']);
+      expect(consoleLines(socketEvents)).toEqual([]);
     });
 
     test('gcode:stop with force does not reset a program started during the wait', async () => {
@@ -642,11 +649,12 @@ describe('GrblController', () => {
     test('gcode:stop with force gives up when the machine does not hold', async () => {
       jest.useFakeTimers();
       try {
-        const { controller, writes } = setup();
+        const { controller, writes, socketEvents } = setup();
 
         controller.state = { ...controller.state, status: { activeState: 'Run', subState: 0 } };
         controller.command('gcode:stop', { force: true });
         await jest.advanceTimersByTimeAsync(6000);
+        expect(consoleLines(socketEvents)).toEqual(['Stop did not reset Grbl: the machine was still moving after 5.5 s. Press Feedhold, then Reset once it stops.']);
         controller.state = { ...controller.state, status: { activeState: 'Hold', subState: 0 } };
         await jest.advanceTimersByTimeAsync(1000);
 
@@ -657,7 +665,7 @@ describe('GrblController', () => {
     });
 
     test('gcode:stop with force writes nothing when the machine is neither running nor on hold', async () => {
-      const { controller, writes } = setup();
+      const { controller, writes, socketEvents } = setup();
 
       controller.runner.state.status.activeState = 'Idle';
       controller.state = controller.runner.state;
@@ -665,6 +673,7 @@ describe('GrblController', () => {
       await delay(600);
 
       expect(writes).toEqual([]);
+      expect(consoleLines(socketEvents)).toEqual([]);
     });
   });
 

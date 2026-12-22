@@ -1472,8 +1472,15 @@ class GrblController {
               return;
             }
 
+            // The feed hold did not complete within the wait: the machine is still slowing, or
+            // still running if the "!" never took effect. A reset now would raise an alarm.
+            if (isHoldPending()) {
+              this.emit('serialport:read', 'Stop did not reset Grbl: the machine was still moving after 5.5 s. Press Feedhold, then Reset once it stops.');
+              return;
+            }
+
             activeState = _.get(this.state, 'status.activeState', '');
-            if (activeState === GRBL_ACTIVE_STATE_HOLD && !isHoldPending()) {
+            if (activeState === GRBL_ACTIVE_STATE_HOLD) {
               this.write('\x18'); // ^x
             }
           }
