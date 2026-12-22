@@ -79,6 +79,7 @@ const TOOL_CHANGE_METRIC_PREFIX = [
 ];
 
 const TOOL_CHANGE_METRIC_SUFFIX = [
+  'G90\n',
   'G53 G0 Z0.000\n',
   'G53 G0 X0.000 Y0.000\n',
   'G4 P0.5\n',
@@ -104,6 +105,7 @@ const TOOL_CHANGE_IMPERIAL_PREFIX = [
 ];
 
 const TOOL_CHANGE_IMPERIAL_SUFFIX = [
+  'G90\n',
   'G53 G0 Z0.0000\n',
   'G53 G0 X0.0000 Y0.0000\n',
   'G4 P0.5\n',

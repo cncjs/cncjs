@@ -64,6 +64,7 @@ const toolChangeSequence = (policyLines, zero = METRIC_ZERO) => [
   `G53 G0 Z${zero}\n`,
   'G4 S0.5\n',
   ...policyLines,
+  'G90\n',
   `G53 G0 Z${zero}\n`,
   `G53 G0 X${zero} Y${zero}\n`,
   'G4 S0.5\n',

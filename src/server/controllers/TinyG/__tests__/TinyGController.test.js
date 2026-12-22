@@ -123,6 +123,7 @@ const toolChangeWrites = ({ changeZ, changeXY, probeXY, probeZ, policyLines }) =
   probeZ,
   'G4 P0.5',
   ...policyLines,
+  'G90',
   changeZ,
   changeXY,
   'G4 P0.5',

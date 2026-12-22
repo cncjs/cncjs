@@ -1648,6 +1648,9 @@ class SmoothieController {
             lines.push(...toolProbeCustomCommands);
           }
 
+          // Restore absolute positioning after probing. TinyG and Marlin run a G53 move relative in G91.
+          lines.push('G90');
+
           // Move to the tool change position
           lines.push('G53 G0 Z[tool_change_z]');
           lines.push('G53 G0 X[tool_change_x] Y[tool_change_y]');

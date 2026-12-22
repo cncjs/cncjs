@@ -1,0 +1,231 @@
+/* eslint-env jest */
+import config from '../../services/configstore';
+import GrblController from '../Grbl/GrblController';
+import MarlinController from '../Marlin/MarlinController';
+import SmoothieController from '../Smoothie/SmoothieController';
+import TinyGController from '../TinyG/TinyGController';
+import {
+  TOOL_CHANGE_POLICY_MANUAL_TOOL_CHANGE_WCS,
+  TOOL_CHANGE_POLICY_MANUAL_TOOL_CHANGE_TLO,
+  TOOL_CHANGE_POLICY_MANUAL_TOOL_CHANGE_CUSTOM_PROBING,
+} from '../constants';
+import { createController } from './helpers/createController';
+
+jest.mock('../../lib/logger', () => {
+  const levels = ['error', 'warn', 'info', 'verbose', 'debug', 'silly'];
+  const log = {};
+  levels.forEach(level => {
+    log[level] = () => {};
+  });
+  const factory = () => log;
+  factory.levels = levels;
+  factory.getLevel = () => 'info';
+  factory.setLevel = () => {};
+  return factory;
+});
+
+// Machine coordinates (mm). A tool touches a surface at surface height + tool length.
+const SETTER_HEIGHT = -80;
+const STOCK_HEIGHT = -105;
+const TOOL_CHANGE_POSITION = { x: 50, y: 50, z: -5 };
+const TOOL_PROBE_POSITION = { x: 60, y: 60, z: -20 };
+const TOOL_PROBE_DISTANCE = 50;
+const FIRST_TOOL_LENGTH = 30;
+
+const TOOL_CONFIG = {
+  'tool.toolChangeX': TOOL_CHANGE_POSITION.x,
+  'tool.toolChangeY': TOOL_CHANGE_POSITION.y,
+  'tool.toolChangeZ': TOOL_CHANGE_POSITION.z,
+  'tool.toolProbeX': TOOL_PROBE_POSITION.x,
+  'tool.toolProbeY': TOOL_PROBE_POSITION.y,
+  'tool.toolProbeZ': TOOL_PROBE_POSITION.z,
+  'tool.toolProbeCommand': 'G38.2',
+  'tool.toolProbeDistance': TOOL_PROBE_DISTANCE,
+  'tool.toolProbeFeedrate': 10,
+  // Custom commands that leave the relative distance mode active
+  'tool.toolProbeCustomCommands': 'G91 G38.2 F10 Z-50',
+  // Work Z of the setter: its height above the stock top
+  'tool.touchPlateHeight': SETTER_HEIGHT - STOCK_HEIGHT,
+};
+
+/**
+ * @brief Machine model that runs the lines of the tool-change sequence and reports its position.
+ *
+ * Whether `G53` overrides `G91` follows the firmware sources: Grbl (gcode.c) and Smoothieware
+ * (Robot.cpp) take a `G53` target as absolute; TinyG and g2core (`cm_set_model_target()`) and
+ * Marlin (`get_destination_from_command()`) apply only the distance mode.
+ */
+class MachineModel {
+  position = { ...TOOL_CHANGE_POSITION };
+
+  workOffset = { x: 0, y: 0, z: STOCK_HEIGHT + FIRST_TOOL_LENGTH };
+
+  toolOffset = 0;
+
+  toolLength = FIRST_TOOL_LENGTH;
+
+  isRelative = false;
+
+  constructor({ isG53AlwaysAbsolute, reportPosition }) {
+    this.isG53AlwaysAbsolute = isG53AlwaysAbsolute;
+    this.reportPosition = reportPosition;
+    this.report();
+  }
+
+  /**
+   * @brief Calculates the machine Z at which the tool tip is at work Z0.
+   * @return the machine Z
+   */
+  getWorkZeroZ() {
+    return this.workOffset.z + this.toolOffset;
+  }
+
+  report() {
+    const { x, y, z } = this.position;
+    this.reportPosition({
+      mpos: { x, y, z },
+      wpos: { x: x - this.workOffset.x, y: y - this.workOffset.y, z: z - this.getWorkZeroZ() },
+    });
+  }
+
+  /**
+   * @brief Runs one line written to the controller.
+   * @param line - the line, with or without its line ending
+   */
+  run(line) {
+    const tofz = line.match(/^\{tofz:(.+)\}/);
+    if (tofz) {
+      this.toolOffset = Number(tofz[1]);
+      this.report();
+      return;
+    }
+
+    const has = (word) => new RegExp(`${word.replace('.', '\\.')}(?![\\d.])`).test(line);
+    const words = {};
+    ['x', 'y', 'z'].forEach(axis => {
+      const word = line.match(new RegExp(`${axis}(-?[\\d.]+)`, 'i'));
+      if (word) {
+        words[axis] = Number(word[1]);
+      }
+    });
+
+    if (has('G90')) {
+      this.isRelative = false;
+    }
+    if (has('G91')) {
+      this.isRelative = true;
+    }
+    if (has('G49')) {
+      this.toolOffset = 0;
+    }
+
+    if (has('G43.1')) {
+      this.toolOffset = words.z;
+    } else if (has('G10') || has('G92')) {
+      this.workOffset.z = this.position.z - this.toolOffset - words.z;
+    } else if (has('G38.2')) {
+      this.position.z = SETTER_HEIGHT + this.toolLength;
+    } else if (has('G0')) {
+      Object.keys(words).forEach(axis => {
+        if (has('G53') && (this.isG53AlwaysAbsolute || !this.isRelative)) {
+          this.position[axis] = words[axis];
+        } else if (this.isRelative) {
+          this.position[axis] += words[axis];
+        } else {
+          this.position[axis] = words[axis] + this.workOffset[axis] + (axis === 'z' ? this.toolOffset : 0);
+        }
+      });
+    }
+    this.report();
+  }
+}
+
+const reportStatus = (runner) => ({ mpos, wpos }) => {
+  runner.state = { ...runner.state, status: { ...runner.state.status, mpos, wpos } };
+};
+
+const CONTROLLERS = [
+  { name: 'Grbl', ControllerClass: GrblController, isG53AlwaysAbsolute: true, createReporter: reportStatus },
+  { name: 'Smoothie', ControllerClass: SmoothieController, isG53AlwaysAbsolute: true, createReporter: reportStatus },
+  {
+    name: 'TinyG',
+    ControllerClass: TinyGController,
+    isG53AlwaysAbsolute: false,
+    createReporter: (runner) => ({ mpos, wpos }) => {
+      runner.state = { ...runner.state, sr: { ...runner.state.sr, mpos, wpos } };
+    },
+  },
+  {
+    name: 'Marlin',
+    ControllerClass: MarlinController,
+    isG53AlwaysAbsolute: false,
+    // M114 reports the work position only
+    createReporter: (runner) => ({ wpos }) => {
+      runner.state = { ...runner.state, pos: { ...runner.state.pos, ...wpos } };
+    },
+  },
+];
+
+const controllers = [];
+
+/**
+ * @brief Connects a controller to a new machine model.
+ * @param entry - the entry of CONTROLLERS
+ * @param policy - the tool change policy
+ * @return the controller, the machine, and changeTool(toolLength), which runs one tool change and
+ *   returns the machine position at each program pause
+ */
+const setup = ({ ControllerClass, isG53AlwaysAbsolute, createReporter }, policy) => {
+  jest.spyOn(config, 'get').mockImplementation((key, defaultValue) => (
+    { ...TOOL_CONFIG, 'tool.toolChangePolicy': policy, 'events': [] }[key] ?? defaultValue
+  ));
+  const { controller } = createController(ControllerClass);
+  clearInterval(controller.queryTimer);
+  controllers.push(controller);
+
+  const machine = new MachineModel({
+    isG53AlwaysAbsolute,
+    reportPosition: createReporter(controller.runner),
+  });
+  let positionsAtPause = [];
+  controller.connection = {
+    isOpen: true,
+    write: (data) => {
+      const line = String(data).trim();
+      if (line === 'M0') {
+        positionsAtPause.push({ ...machine.position });
+      }
+      machine.run(line);
+    },
+  };
+
+  const changeTool = (toolLength) => {
+    positionsAtPause = [];
+    machine.toolLength = toolLength;
+    controller.command('tool:change');
+    while (controller.feeder.size() > 0) {
+      controller.feeder.unhold();
+      controller.feeder.next();
+    }
+    return positionsAtPause;
+  };
+
+  return { controller, machine, changeTool };
+};
+
+afterEach(() => {
+  controllers.splice(0).forEach(controller => controller.destroy());
+  jest.restoreAllMocks();
+});
+
+describe.each(CONTROLLERS)('$name', (entry) => {
+  test.each([
+    ['WCS', TOOL_CHANGE_POLICY_MANUAL_TOOL_CHANGE_WCS],
+    ['TLO', TOOL_CHANGE_POLICY_MANUAL_TOOL_CHANGE_TLO],
+    ['custom probing', TOOL_CHANGE_POLICY_MANUAL_TOOL_CHANGE_CUSTOM_PROBING],
+  ])('returns to the tool change position after probing (%s)', (_policyName, policy) => {
+    const { changeTool } = setup(entry, policy);
+
+    expect(changeTool(22)).toEqual([TOOL_CHANGE_POSITION, TOOL_CHANGE_POSITION]);
+  });
+});
