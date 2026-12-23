@@ -65,6 +65,15 @@ import JobStreamReservation, {
   M6_HANDOFF_SETTLED,
 } from '../utils/job-stream-reservation';
 import ManualWriteTracker from '../utils/manual-writes';
+import {
+  PROBE_STOP_MAX_TIME,
+  PROBE_STOP_MIN_TIME,
+  ProbeRunner,
+  createModalRestoreLines,
+  createProbedPositionVariables,
+  createProbeSequence,
+  getProbeStartError,
+} from '../utils/probe-sequence';
 import { isRealtimeCommand } from '../utils/realtime';
 import StatusQueries from '../utils/status-queries';
 import { findToolNumber, getToolChangeMessage, isToolNumber } from '../utils/tool-change';
@@ -191,6 +200,19 @@ class GrblController {
 
     // Event Trigger
     event = null;
+
+    // The work position in mm where the last probe move found the surface; null without a result
+    probedPosition = null;
+
+    // Runs the probe sequences
+    probeRunner = null;
+
+    // The lines that put back the modal state after a probe sequence that did not finish, until they
+    // are sent; or null
+    modalRestoreLines = null;
+
+    // When the user stopped the probe sequence, as a timestamp in ms
+    probeStopTime = 0;
 
     // Auto Level - Probe state tracking
     probeState = {
@@ -407,6 +429,7 @@ class GrblController {
         if (this.runner.isAlarm()) {
           this.cancelJobStart('Cancelled the program start: Grbl is in alarm, so the start hook cannot run.');
           this.abortToolChangeSequence('Grbl is in alarm.');
+          this.failProbeSequence('Grbl is in alarm.');
           this.feeder.reset();
           log.warn('Stopped sending G-code commands in Alarm mode');
           return;
@@ -431,6 +454,13 @@ class GrblController {
       this.feeder.on('unhold', () => {
         // The start hook may have waited at a %wait or a prompt as its last step
         this.continueJobStart();
+      });
+
+      this.probeRunner = new ProbeRunner({
+        feeder: this.feeder,
+        onChange: (state) => {
+          this.emit('probe:state', state);
+        },
       });
 
       // The job's reservation of the serial stream, from Start until the stopped job has settled.
@@ -672,6 +702,8 @@ class GrblController {
 
         this.settleToolChangeHandoff(res.activeState, queryReply);
         this.confirmJogEnd(res.activeState, queryReply);
+        this.continueProbeStop(res);
+        this.restoreModalAfterProbing();
 
         // Check if the receive buffer is available in the status report
         // @see https://github.com/cncjs/cncjs/issues/115
@@ -823,6 +855,11 @@ class GrblController {
           return;
         }
 
+        // A failed line of a probe sequence, e.g. a probe move without a feedrate: do not set an offset
+        if (this.failProbeSequence(`a line failed with ${error ? `error:${code} (${error.message})` : res.raw}.`)) {
+          return;
+        }
+
         // A failed line of the tool-change sequence ends it before the Feeder sends its next line
         if (this.abortToolChangeSequence(`a line failed with ${error ? `error:${code} (${error.message})` : res.raw}.`)) {
           return;
@@ -846,6 +883,7 @@ class GrblController {
 
         // E.g. a probe that did not touch: the rest of the sequence must not run
         this.abortToolChangeSequence(alarm ? `Grbl raised ALARM:${code} (${alarm.message}).` : `Grbl raised ${res.raw}.`);
+        this.failProbeSequence(alarm ? `Grbl raised ALARM:${code} (${alarm.message}).` : `Grbl raised ${res.raw}.`);
       });
 
       this.runner.on('parserstate', (res) => {
@@ -896,6 +934,7 @@ class GrblController {
           // [PRB:0.000,0.000,0.000:0]
           // The `PRB:` probe parameter message includes an additional `:` and suffix value is a boolean.
           // It denotes whether the last probe cycle was successful or not.
+          this.probedPosition = null;
           if (value.result === 1) {
             // $13=1 means Grbl reports positions in inches (including PRB)
             // PRB units follow $13 (firmware setting), NOT G20/G21 modal state
@@ -913,6 +952,10 @@ class GrblController {
               probedPos.y = in2mm(probedPos.y);
               probedPos.z = in2mm(probedPos.z);
             }
+
+            // The autolevel code below changes probedPos
+            this.probedPosition = { ...probedPos };
+            this.probeRunner.addContact(this.probedPosition);
 
             // Track probe data if probing is active
             log.debug('[autolevel] Checking probe state:', {
@@ -989,6 +1032,11 @@ class GrblController {
 
         // The startup message follows a reset, which discards the lines Grbl has not answered
         this.manualWrites.reset();
+        if (this.probeRunner.isStopping()) {
+          this.probeRunner.finishStop('Grbl was reset to discard the probe move. Check the work position before you continue. A tool length offset or G92 offset must be set again.');
+        } else {
+          this.failProbeSequence('Grbl was reset.');
+        }
 
         // The reset (a reset command, an alarm or a power cycle) also discarded the job's lines and
         // moves. A running or starting job cannot continue, and a stopped one has nothing left to
@@ -1243,6 +1291,9 @@ class GrblController {
           coolant: ensureArray(modal.coolant).join('\n'),
         },
 
+        // Last probe result
+        ...createProbedPositionVariables(this.probedPosition, modal),
+
         // Tool
         tool: Number(tool) || 0,
 
@@ -1431,6 +1482,8 @@ class GrblController {
 
       // No reply will arrive for lines written to the closed connection
       this.manualWrites.reset();
+      this.failProbeSequence('the connection was closed.');
+      this.modalRestoreLines = null;
 
       // The closed connection ends the job's hold on the stream
       this.dropJobStream('the connection was closed');
@@ -1495,6 +1548,9 @@ class GrblController {
         // controller state
         socket.emit('controller:state', GRBL, this.state);
         socket.emit('Grbl:state', this.state); // Backward compatibility
+      }
+      if (this.probeRunner?.isBusy()) {
+        socket.emit('probe:state', this.probeRunner.getState());
       }
       if (this.feeder) {
         // feeder status
@@ -1926,7 +1982,7 @@ class GrblController {
     /**
      * @brief Collects the job and manual-write state that the admission checks decide on.
      * @return { reservationPhase, workflowState, isProgramLoaded, isFeederIdle, unansweredManualLines,
-     *   hasPartialManualLine, isFeederHeld, pauseReason, hasReachedPausePoint,
+     *   hasPartialManualLine, isFeederHeld, isProbeSequenceRunning, pauseReason, hasReachedPausePoint,
      *   isFeedHeldBeforePausePoint, manualIntervention, isJogging, isToolChangeRunning,
      *   toolChangeAbortReason, feederPromptId } (see controllers/utils/client-requests.js)
      */
@@ -1939,6 +1995,7 @@ class GrblController {
         unansweredManualLines: this.manualWrites.getUnansweredLineCount(),
         hasPartialManualLine: this.manualWrites.hasPartialLine(),
         isFeederHeld: this.feeder.state.hold,
+        isProbeSequenceRunning: this.probeRunner.isBusy(),
         pauseReason: _.get(this.sender.state, 'holdReason.data') || null,
         hasReachedPausePoint: this.hasReachedPausePoint(),
         isFeedHeldBeforePausePoint: this.isFeedHeldBeforePausePoint(),
@@ -2025,6 +2082,95 @@ class GrblController {
      */
     isToolChangeLineUnanswered() {
       return this.jobStreamReservation.isToolChangeSequenceRunning() && this.manualWrites.hasOutstandingWrites();
+    }
+
+    /**
+     * @brief Ends the running probe sequence because it failed: its unsent lines are discarded.
+     * @param reason - what went wrong, for the Console and the client (e.g. 'a line failed with error:9 (...).')
+     * @return true if a running sequence was ended
+     */
+    failProbeSequence(reason) {
+      const message = `Probing stopped: ${reason} The rest of the sequence was not sent.`;
+      if (!this.probeRunner.fail(message)) {
+        return false;
+      }
+
+      log.warn(message);
+      this.emit('serialport:read', message);
+
+      return true;
+    }
+
+    /**
+     * @brief Puts back the modal state after a probe sequence that did not finish, e.g. G90. Waits until
+     *   the machine is idle: in an alarm, the lines would be refused.
+     */
+    restoreModalAfterProbing() {
+      const canSend = this.runner.isIdle() && this.jobStreamReservation.isFree() && !this.probeRunner.isBusy() &&
+        !this.manualWrites.hasOutstandingWrites() && (this.feeder.size() === 0) && !this.feeder.state.hold;
+      if (!this.modalRestoreLines || !canSend) {
+        return;
+      }
+
+      const lines = this.modalRestoreLines;
+      this.modalRestoreLines = null;
+      this.command('gcode', lines);
+    }
+
+    /**
+     * @brief Moves a requested Stop of the probe sequence on, from a status report.
+     *
+     * Grbl keeps the probe move after a feed hold, so only a reset discards it. A reset while the axes
+     * move would lose the position (ALARM:3), so it waits until the hold is complete.
+     *
+     * @param activeState - the active state from the status report
+     * @param subState - its substate: 0 in Hold once the axes stand still
+     */
+    continueProbeStop({ activeState, subState }) {
+      if (!this.probeRunner.isStopping()) {
+        return;
+      }
+
+      // An earlier report may still show the machine before the feed hold
+      const elapsedTime = Date.now() - this.probeStopTime;
+      if (elapsedTime < PROBE_STOP_MIN_TIME) {
+        return;
+      }
+
+      const isStandingStill = (activeState === GRBL_ACTIVE_STATE_IDLE) ||
+        (activeState === GRBL_ACTIVE_STATE_HOLD && !Number(subState));
+      if (isStandingStill) {
+        // The startup message ends the stop. The time is set again to give the reset the same time.
+        this.probeStopTime = Date.now();
+        this.command('reset');
+        return;
+      }
+
+      const isMoving = [GRBL_ACTIVE_STATE_RUN, GRBL_ACTIVE_STATE_HOLD].includes(activeState);
+      if (isMoving && elapsedTime < PROBE_STOP_MAX_TIME) {
+        if (activeState === GRBL_ACTIVE_STATE_RUN) {
+          // A line that was already on its way started after the hold
+          this.write('!');
+        }
+        return;
+      }
+
+      this.probeRunner.finishStop(isMoving
+        ? 'The machine did not stop in time. Press Reset to end the probe move.'
+        : `Grbl reports ${activeState}. Check the machine before you continue.`);
+    }
+
+    /**
+     * @brief Collects what a probe sequence depends on.
+     * @return { controllerType, modal, isReady, isProbeActive } (see controllers/utils/probe-sequence.js)
+     */
+    getProbeMachineState() {
+      return {
+        controllerType: GRBL,
+        modal: this.runner.getModalGroup(),
+        isReady: this.runner.isIdle(),
+        isProbeActive: String(_.get(this.runner.state, 'status.pinState', '')).includes('P'),
+      };
     }
 
     /**
@@ -2593,6 +2739,65 @@ class GrblController {
           this.feeder.unlock();
 
           this.command('gcode', lines, context);
+        },
+        // Returns the steps and the G-code of a probe operation without running it
+        'probe:preview': () => {
+          const [request, callback = noop] = args;
+          try {
+            const { profile, wcs, steps, lines } = createProbeSequence(request, this.getProbeMachineState());
+            callback(null, { profile, wcs, steps, lines });
+          } catch (err) {
+            callback({ message: err.message });
+          }
+        },
+        // Runs a probe operation. The callback reports the end of the sequence, and probe:state events
+        // the progress.
+        'probe:run': () => {
+          const [request, callback = noop] = args;
+          const machineState = this.getProbeMachineState();
+          const startError = getProbeStartError(this.getJobState(), machineState);
+          if (startError) {
+            log.warn(startError.message);
+            callback({ message: startError.message });
+            return;
+          }
+
+          let sequence;
+          try {
+            sequence = createProbeSequence(request, machineState);
+          } catch (err) {
+            callback({ message: err.message });
+            return;
+          }
+
+          this.probedPosition = null;
+
+          // An autolevel run that did not finish would take the results of this sequence for its own
+          if (this.probeState.probedPositions.length < this.probeState.probePoints.length) {
+            this.probeState.probePoints = [];
+          }
+
+          const onEnd = (err) => {
+            if (err) {
+              this.modalRestoreLines = createModalRestoreLines(machineState.modal, GRBL);
+            }
+            callback(err);
+          };
+          if (!this.probeRunner.start(request, sequence, onEnd)) {
+            callback({ message: 'The feeder is not available for probing.' });
+            return;
+          }
+
+          this.feeder.next();
+        },
+        // Stops the running probe sequence and the machine
+        'probe:stop': () => {
+          if (!this.probeRunner.requestStop()) {
+            return;
+          }
+
+          this.probeStopTime = Date.now();
+          this.write('!');
         },
         'autolevel:start': () => {
           const [params = {}] = args;

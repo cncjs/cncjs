@@ -38,6 +38,7 @@ import { isRealtimeCommand } from './realtime';
 // - toolChangeAbortReason: why the tool change at the M6 pause did not finish (a sequence line
 //   failed, or the operator stopped the sequence), or null
 // - feederPromptId: the ID of the Feeder prompt the tool-change sequence waits at, or null
+// - isProbeSequenceRunning: true while a probe sequence owns the Feeder
 // - isHaltedUntilRestart: true if a reset halted the controller until it restarts (Marlin's M112);
 //   absent for controllers that come back from a reset on their own
 
@@ -65,6 +66,7 @@ const COMMANDS_WITHOUT_SERIAL_WRITES = [
   'autolevel:loadFromFile',
   'autolevel:saveToFile',
   'autolevel:applyProbeCompensation', // returns the compensated program, does not load it
+  'probe:preview',
 ];
 
 // Commands that resume the job when it is paused; they all go through checkJobResumeRequest()
@@ -101,6 +103,8 @@ const PARTIAL_MANUAL_LINE = 'an earlier write ended without a line ending, so th
 const UNANSWERED_MANUAL_LINES = 'earlier commands are still waiting for the controller\'s reply. Try again once they are answered.';
 
 const UNTERMINATED_WRITE_AT_M6 = 'at the tool change (M6) a write must end with a line ending. Without it the controller would wait for the rest of the line, and no other command could be sent until it arrived. Send the whole line.';
+
+const PROBE_SEQUENCE_RUNNING = 'a probe sequence is running. Wait until it has finished, or stop it.';
 
 const NO_FEEDER_PROMPT = 'no feeder prompt is waiting. Resume continues the program.';
 
@@ -467,6 +471,14 @@ export const checkClientRequestDuringJob = (request, rules) => {
 
   if (type === CLIENT_REQUEST_COMMAND && PROGRAM_CHANGE_COMMANDS.includes(cmd)) {
     return checkProgramChangeDuringJob(jobState, description);
+  }
+
+  // The reply to any other line would be taken for the reply to a line of the sequence
+  if (jobState.isProbeSequenceRunning) {
+    const isMachineControl = (type === CLIENT_REQUEST_COMMAND)
+      ? (cmd === 'probe:stop' || commandsDuringJob.includes(cmd) || COMMANDS_WITHOUT_SERIAL_WRITES.includes(cmd))
+      : isRealtimeCommand(data, realtimeCommandsDuringJob);
+    return isMachineControl ? allow() : refuse(description, PROBE_SEQUENCE_RUNNING);
   }
 
   if (jobState.reservationPhase === JOB_STREAM_FREE) {

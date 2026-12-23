@@ -68,6 +68,15 @@ import JobStreamReservation, {
   M6_HANDOFF_SETTLED,
 } from '../utils/job-stream-reservation';
 import ManualWriteTracker from '../utils/manual-writes';
+import {
+  PROBE_STOP_MAX_TIME,
+  PROBE_STOP_MIN_TIME,
+  ProbeRunner,
+  createModalRestoreLines,
+  createProbedPositionVariables,
+  createProbeSequence,
+  getProbeStartError,
+} from '../utils/probe-sequence';
 import { isRealtimeCommand } from '../utils/realtime';
 import { findToolNumber, getToolChangeMessage, isToolNumber } from '../utils/tool-change';
 import { in2mm, mapPositionToUnits, mapValueToUnits } from '../utils/units';
@@ -201,6 +210,9 @@ class TinyGController {
     // tool-change sequence names it.
     programTool = null;
 
+    // The same as isToolChangeResponse, for a line of a probe sequence
+    isProbeSequenceResponse = false;
+
     // True from a response to a line of the tool-change sequence until its footer: the footer's
     // status decides whether the sequence goes on
     isToolChangeResponse = false;
@@ -210,6 +222,19 @@ class TinyGController {
 
     // Event Trigger
     event = null;
+
+    // The work position in mm where the last probe move found the surface; null without a result
+    probedPosition = null;
+
+    // Runs the probe sequences
+    probeRunner = null;
+
+    // The lines that put back the modal state after a probe sequence that did not finish, until they
+    // are sent; or null
+    modalRestoreLines = null;
+
+    // When the user stopped the probe sequence, as a timestamp in ms
+    probeStopTime = 0;
 
     // Auto Level - Probe state tracking
     probeState = {
@@ -433,6 +458,13 @@ class TinyGController {
       this.feeder.on('unhold', () => {
         // The start hook may have waited at a %wait or a prompt as its last step
         this.continueJobStart();
+      });
+
+      this.probeRunner = new ProbeRunner({
+        feeder: this.feeder,
+        onChange: (state) => {
+          this.emit('probe:state', state);
+        },
       });
 
       // The job's reservation of the serial stream, from Start until the stopped job has settled.
@@ -675,6 +707,10 @@ class TinyGController {
         // Handle probe response (prb)
         // TinyG returns probe results in the JSON response as {"r":{"prb":{"e":1,"x":0,"y":0,"z":-1.5}}}
         const prb = _.get(r, 'r.prb') || _.get(r, 'prb');
+        if (prb && prb.e !== 1) {
+          this.probedPosition = null;
+          this.failProbeSequence('the probe did not touch.');
+        }
         if (prb && prb.e === 1) {
           log.debug('[autolevel] TinyG probe response received:', prb);
 
@@ -719,6 +755,10 @@ class TinyGController {
             y: ensureFiniteNumber(prb.y) - Number(wco.y),
             z: ensureFiniteNumber(prb.z) - Number(wco.z),
           };
+
+          // The autolevel code below changes probedPos
+          this.probedPosition = { ...probedPos };
+          this.probeRunner.addContact(this.probedPosition);
 
           // Track probe data if probing is active
           log.debug('[autolevel] Checking probe state:', {
@@ -876,6 +916,12 @@ class TinyGController {
           return;
         }
 
+        // The same for a line of a probe sequence
+        if (this.feeder.isSequenceRunning()) {
+          this.isProbeSequenceResponse = true;
+          return;
+        }
+
         // Feeder
         this.feeder.next();
       });
@@ -953,7 +999,7 @@ class TinyGController {
 
         // The tool-change sequence goes on with each line's response (see the 'f' handler), not
         // with queue reports, so that the line after a failing one is never sent
-        if (this.jobStreamReservation.isToolChangeSequenceRunning()) {
+        if (this.jobStreamReservation.isToolChangeSequenceRunning() || this.feeder.isSequenceRunning()) {
           return;
         }
 
@@ -965,6 +1011,9 @@ class TinyGController {
 
         // A status report at the M6: the machine may have stopped
         this.advanceToolChangeHandoff();
+
+        this.continueProbeStop();
+        this.restoreModalAfterProbing();
       });
 
       this.runner.on('fb', (fb) => {
@@ -977,6 +1026,8 @@ class TinyGController {
         // The footer of a response to a line of the tool-change sequence
         const isToolChangeResponse = this.isToolChangeResponse;
         this.isToolChangeResponse = false;
+        const isProbeSequenceResponse = this.isProbeSequenceResponse;
+        this.isProbeSequenceResponse = false;
 
         // A response that the runner emitted as a queue, status or settings report ('qr', 'sr', 'sys')
         // answers a JSON query line, e.g. {"qr":""} after a hold or cycle start, {"sr":null} or a
@@ -1024,10 +1075,23 @@ class TinyGController {
             return;
           }
 
+          // A failed line of a probe sequence: do not set an offset
+          if (isProbeSequenceResponse && this.failProbeSequence(`a line failed with error:${code} (${error.msg}).`)) {
+            return;
+          }
+
           // A failed line of the tool-change sequence ends it before the Feeder sends its next line
           if (isToolChangeResponse && this.abortToolChangeSequence(`a line failed with error:${code} (${error.msg}).`)) {
             return;
           }
+        }
+
+        // A probe sequence goes on only with the responses to its own lines
+        if (this.feeder.isSequenceRunning()) {
+          if (isProbeSequenceResponse) {
+            this.feeder.next();
+          }
+          return;
         }
 
         if (this.workflow.state === WORKFLOW_STATE_IDLE) {
@@ -1050,6 +1114,10 @@ class TinyGController {
           // Serial port is closed
           return;
         }
+
+        // TinyG sends no status report while nothing changes
+        this.continueProbeStop();
+        this.restoreModalAfterProbing();
 
         // Feeder
         if (this.feeder.peek()) {
@@ -1267,6 +1335,9 @@ class TinyGController {
           coolant: ensureArray(modal.coolant).join('\n'),
         },
 
+        // Last probe result
+        ...createProbedPositionVariables(this.probedPosition, modal),
+
         // Tool
         tool: Number(tool) || 0,
 
@@ -1442,6 +1513,8 @@ class TinyGController {
 
       // No reply will arrive for lines written to the closed connection
       this.manualWrites.reset();
+      this.failProbeSequence('the connection was closed.');
+      this.modalRestoreLines = null;
 
       // The closed connection ends the job's hold on the stream
       this.dropJobStream('the connection was closed');
@@ -1506,6 +1579,9 @@ class TinyGController {
         // controller state
         socket.emit('controller:state', TINYG, this.state);
         socket.emit('TinyG:state', this.state); // Backward compatibility
+      }
+      if (this.probeRunner?.isBusy()) {
+        socket.emit('probe:state', this.probeRunner.getState());
       }
       if (this.feeder) {
         // feeder status
@@ -1721,7 +1797,7 @@ class TinyGController {
     /**
      * @brief Collects the job and manual-write state that the admission checks decide on.
      * @return { reservationPhase, workflowState, isProgramLoaded, isFeederIdle, unansweredManualLines,
-     *   hasPartialManualLine, isFeederHeld, pauseReason, hasReachedPausePoint,
+     *   hasPartialManualLine, isFeederHeld, isProbeSequenceRunning, pauseReason, hasReachedPausePoint,
      *   isFeedHeldBeforePausePoint, manualIntervention, isJogging, isToolChangeRunning,
      *   toolChangeAbortReason, feederPromptId } (see controllers/utils/client-requests.js)
      */
@@ -1735,6 +1811,7 @@ class TinyGController {
         unansweredManualLines: this.manualWrites.getUnansweredLineCount() - (this.isHandoffQueryUnanswered() ? 1 : 0),
         hasPartialManualLine: this.manualWrites.hasPartialLine(),
         isFeederHeld: this.feeder.state.hold,
+        isProbeSequenceRunning: this.probeRunner.isBusy(),
         pauseReason: _.get(this.sender.state, 'holdReason.data') || null,
         hasReachedPausePoint: this.hasReachedPausePoint(),
         isFeedHeldBeforePausePoint: this.isFeedHeldBeforePausePoint(),
@@ -1893,6 +1970,92 @@ class TinyGController {
     }
 
     /**
+     * @brief Stops the machine and discards its remaining moves, with the commands the firmware knows.
+     */
+    writeJobKill() {
+      const firmwareBuild = ensureNumber(_.get(this.settings, 'fb'));
+
+      if (firmwareBuild >= 101) {
+        // https://github.com/synthetos/g2/releases/tag/101.02
+        // * Added explicit Job Kill ^d - has the effect of an M30 (program end)
+        this.writeln('\x04'); // kill job (^d)
+      } else if (firmwareBuild >= 100) {
+        this.writeln('\x04'); // kill job (^d)
+        this.writeln('M30'); // end of program
+      } else {
+        // https://github.com/synthetos/g2/wiki/Feedhold,-Resume,-and-Other-Simple-Commands#jogging-using-feedhold-and-queue-flush
+        // Send a ! to stop movement immediately.
+        // Send a % to flush remaining moves from planner buffer.
+        this.writeln('!'); // feedhold
+        this.writeln('%'); // queue flush
+        this.writeln('M30'); // end of program
+      }
+    }
+
+    /**
+     * @brief Ends the running probe sequence because it failed: its unsent lines are discarded.
+     * @param reason - what went wrong, for the Console and the client (e.g. 'a line failed with error:9 (...).')
+     * @return true if a running sequence was ended
+     */
+    failProbeSequence(reason) {
+      const message = `Probing stopped: ${reason} The rest of the sequence was not sent.`;
+      if (!this.probeRunner.fail(message)) {
+        return false;
+      }
+
+      log.warn(message);
+      this.emit('serialport:read', message);
+
+      return true;
+    }
+
+    /**
+     * @brief Puts back the modal state after a probe sequence that did not finish, e.g. G90. Waits until
+     *   the machine is idle: in an alarm, the lines would be refused.
+     */
+    restoreModalAfterProbing() {
+      const canSend = this.runner.isIdle() && this.jobStreamReservation.isFree() && !this.probeRunner.isBusy() &&
+        !this.manualWrites.hasOutstandingWrites() && (this.feeder.size() === 0) && !this.feeder.state.hold;
+      if (!this.modalRestoreLines || !canSend) {
+        return;
+      }
+
+      const lines = this.modalRestoreLines;
+      this.modalRestoreLines = null;
+      this.command('gcode', lines);
+    }
+
+    /**
+     * @brief Ends a requested Stop of the probe sequence once TinyG has stopped.
+     */
+    continueProbeStop() {
+      const elapsedTime = Date.now() - this.probeStopTime;
+      // An earlier report may still show the machine before the stop
+      if (!this.probeRunner.isStopping() || elapsedTime < PROBE_STOP_MIN_TIME) {
+        return;
+      }
+
+      if (this.runner.isIdle()) {
+        this.probeRunner.finishStop('Check the work position before you continue.');
+      } else if (elapsedTime >= PROBE_STOP_MAX_TIME) {
+        this.probeRunner.finishStop('The machine did not stop in time. Press Reset to end the probe move.');
+      }
+    }
+
+    /**
+     * @brief Collects what a probe sequence depends on.
+     * @return { controllerType, modal, isReady, isProbeActive } (see controllers/utils/probe-sequence.js)
+     */
+    getProbeMachineState() {
+      return {
+        controllerType: TINYG,
+        modal: this.runner.getModalGroup(),
+        isReady: this.runner.isIdle(),
+        isProbeActive: false,
+      };
+    }
+
+    /**
      * @brief Aborts the running tool-change sequence: its unsent lines and its prompt are discarded,
      *   and the job stays paused and refuses Resume past the unfinished tool change (#1101 §6).
      * @param reason - what went wrong, for the Console and refusal messages (e.g. 'a line failed with error:...')
@@ -2038,23 +2201,7 @@ class TinyGController {
           const [options] = args;
           const { force = false } = { ...options };
           if (force) {
-            const firmwareBuild = ensureNumber(_.get(this.settings, 'fb'));
-
-            if (firmwareBuild >= 101) {
-              // https://github.com/synthetos/g2/releases/tag/101.02
-              // * Added explicit Job Kill ^d - has the effect of an M30 (program end)
-              this.writeln('\x04'); // kill job (^d)
-            } else if (firmwareBuild >= 100) {
-              this.writeln('\x04'); // kill job (^d)
-              this.writeln('M30'); // end of program
-            } else {
-              // https://github.com/synthetos/g2/wiki/Feedhold,-Resume,-and-Other-Simple-Commands#jogging-using-feedhold-and-queue-flush
-              // Send a ! to stop movement immediately.
-              // Send a % to flush remaining moves from planner buffer.
-              this.writeln('!'); // feedhold
-              this.writeln('%'); // queue flush
-              this.writeln('M30'); // end of program
-            }
+            this.writeJobKill();
           }
 
           this.writeln('{"qr":""}'); // queue report
@@ -2486,6 +2633,66 @@ class TinyGController {
           this.feeder.unlock();
 
           this.command('gcode', lines, context);
+        },
+        // Returns the steps and the G-code of a probe operation without running it
+        'probe:preview': () => {
+          const [request, callback = noop] = args;
+          try {
+            const { profile, wcs, steps, lines } = createProbeSequence(request, this.getProbeMachineState());
+            callback(null, { profile, wcs, steps, lines });
+          } catch (err) {
+            callback({ message: err.message });
+          }
+        },
+        // Runs a probe operation. The callback reports the end of the sequence, and probe:state events
+        // the progress.
+        'probe:run': () => {
+          const [request, callback = noop] = args;
+          const machineState = this.getProbeMachineState();
+          const startError = getProbeStartError(this.getJobState(), machineState);
+          if (startError) {
+            log.warn(startError.message);
+            callback({ message: startError.message });
+            return;
+          }
+
+          let sequence;
+          try {
+            sequence = createProbeSequence(request, machineState);
+          } catch (err) {
+            callback({ message: err.message });
+            return;
+          }
+
+          this.probedPosition = null;
+
+          // An autolevel run that did not finish would take the results of this sequence for its own
+          if (this.probeState.probedPositions.length < this.probeState.probePoints.length) {
+            this.probeState.probePoints = [];
+          }
+
+          const onEnd = (err) => {
+            if (err) {
+              this.modalRestoreLines = createModalRestoreLines(machineState.modal, TINYG);
+            }
+            callback(err);
+          };
+          if (!this.probeRunner.start(request, sequence, onEnd)) {
+            callback({ message: 'The feeder is not available for probing.' });
+            return;
+          }
+
+          this.feeder.next();
+        },
+        // Stops the running probe sequence and the machine
+        'probe:stop': () => {
+          if (!this.probeRunner.requestStop()) {
+            return;
+          }
+
+          this.probeStopTime = Date.now();
+          this.writeJobKill();
+          this.writeln('{"qr":""}'); // queue report
         },
         'autolevel:start': () => {
           const [params = {}] = args;

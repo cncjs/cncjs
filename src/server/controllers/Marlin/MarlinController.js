@@ -67,6 +67,13 @@ import JobStreamReservation, {
   M6_HANDOFF_SETTLED,
 } from '../utils/job-stream-reservation';
 import ManualWriteTracker from '../utils/manual-writes';
+import {
+  ProbeRunner,
+  createModalRestoreLines,
+  createProbedPositionVariables,
+  createProbeSequence,
+  getProbeStartError,
+} from '../utils/probe-sequence';
 import { findToolNumber, getToolChangeMessage, isToolNumber } from '../utils/tool-change';
 import { in2mm, mapPositionToUnits, mapValueToUnits } from '../utils/units';
 import MarlinRunner from './MarlinRunner';
@@ -208,6 +215,16 @@ class MarlinController {
 
     // Shared context
     sharedContext = {};
+
+    // The work position in mm where the last probe move found the surface; null without a result
+    probedPosition = null;
+
+    // Runs the probe sequences
+    probeRunner = null;
+
+    // The lines that put back the modal state after a probe sequence that did not finish, until they
+    // are sent; or null
+    modalRestoreLines = null;
 
     // Auto Level - Probe state tracking
     probeState = {
@@ -617,6 +634,13 @@ class MarlinController {
         this.continueJobStart();
       });
 
+      this.probeRunner = new ProbeRunner({
+        feeder: this.feeder,
+        onChange: (state) => {
+          this.emit('probe:state', state);
+        },
+      });
+
       // The job's reservation of the serial stream, from Start until the stopped job has settled.
       // It locks the Feeder while the job owns the stream.
       this.jobStreamReservation = new JobStreamReservation({ feeder: this.feeder });
@@ -853,6 +877,8 @@ class MarlinController {
 
         // Marlin restarted: it answers nothing written before
         this.manualWrites.reset();
+        this.failProbeSequence('Marlin restarted.');
+        this.modalRestoreLines = null;
         this.history.extraOks = 0;
         this.isHaltedUntilRestart = false;
 
@@ -933,6 +959,10 @@ class MarlinController {
             probedPos.y = in2mm(probedPos.y);
             probedPos.z = in2mm(probedPos.z);
           }
+
+          // The autolevel code below changes probedPos
+          this.probedPosition = { ...probedPos };
+          this.probeRunner.addContact(this.probedPosition);
 
           log.debug('[autolevel] Probe position captured:', { probedPos });
 
@@ -1097,6 +1127,14 @@ class MarlinController {
           return;
         }
 
+        this.probeRunner.finishStop('The last move has finished. Check the work position before you continue.');
+
+        // The probe sequence did not finish, e.g. because this line failed
+        if (this.modalRestoreLines) {
+          this.feeder.feed(this.modalRestoreLines);
+          this.modalRestoreLines = null;
+        }
+
         // Feeder
         if (this.feeder.next()) {
           return;
@@ -1146,6 +1184,11 @@ class MarlinController {
 
         // A failed start hook line cancels the Start before the Feeder sends the hook's next line
         if (this.cancelJobStart('Cancelled the program start: a line of the start hook failed.')) {
+          return;
+        }
+
+        // A failed line of a probe sequence, e.g. a probe move without a feedrate: do not set an offset
+        if (this.failProbeSequence(`a line failed with ${res.raw}.`)) {
           return;
         }
 
@@ -1294,6 +1337,9 @@ class MarlinController {
           // M7 and M8 may be active at the same time, but a modal group violation might occur when issuing M7 and M8 together on the same line. Using the new line character (\n) to separate lines can avoid this issue.
           coolant: ensureArray(modal.coolant).join('\n'),
         },
+
+        // Last probe result
+        ...createProbedPositionVariables(this.probedPosition, modal),
 
         // Tool
         tool: Number(tool) || 0,
@@ -1456,6 +1502,8 @@ class MarlinController {
 
       // No reply will arrive for lines written to the closed connection
       this.manualWrites.reset();
+      this.failProbeSequence('the connection was closed.');
+      this.modalRestoreLines = null;
 
       // The closed connection ends the job's hold on the stream
       this.dropJobStream('the connection was closed');
@@ -1520,6 +1568,9 @@ class MarlinController {
         // controller state
         socket.emit('controller:state', MARLIN, this.state);
         socket.emit('Marlin:state', this.state); // Backward compatibility
+      }
+      if (this.probeRunner?.isBusy()) {
+        socket.emit('probe:state', this.probeRunner.getState());
       }
       if (this.feeder) {
         // feeder status
@@ -1809,7 +1860,7 @@ class MarlinController {
     /**
      * @brief Collects the job and manual-write state that the admission checks decide on.
      * @return { reservationPhase, workflowState, isProgramLoaded, isFeederIdle, unansweredManualLines,
-     *   hasPartialManualLine, isFeederHeld, pauseReason, hasReachedPausePoint, manualIntervention,
+     *   hasPartialManualLine, isFeederHeld, isProbeSequenceRunning, pauseReason, hasReachedPausePoint, manualIntervention,
      *   isJogging, isToolChangeRunning,
      *   toolChangeAbortReason, feederPromptId, isHaltedUntilRestart } (see controllers/utils/client-requests.js)
      */
@@ -1822,6 +1873,7 @@ class MarlinController {
         unansweredManualLines: this.manualWrites.getUnansweredLineCount(),
         hasPartialManualLine: this.manualWrites.hasPartialLine(),
         isFeederHeld: this.feeder.state.hold,
+        isProbeSequenceRunning: this.probeRunner.isBusy(),
         pauseReason: _.get(this.sender.state, 'holdReason.data') || null,
         hasReachedPausePoint: this.hasReachedPausePoint(),
         manualIntervention: this.jobStreamReservation.getManualIntervention(),
@@ -1920,6 +1972,36 @@ class MarlinController {
      */
     isToolChangeLineUnanswered() {
       return this.jobStreamReservation.isToolChangeSequenceRunning() && this.manualWrites.hasOutstandingWrites();
+    }
+
+    /**
+     * @brief Ends the running probe sequence because it failed: its unsent lines are discarded.
+     * @param reason - what went wrong, for the Console and the client (e.g. 'a line failed with error:9 (...).')
+     * @return true if a running sequence was ended
+     */
+    failProbeSequence(reason) {
+      const message = `Probing stopped: ${reason} The rest of the sequence was not sent.`;
+      if (!this.probeRunner.fail(message)) {
+        return false;
+      }
+
+      log.warn(message);
+      this.emit('serialport:read', message);
+
+      return true;
+    }
+
+    /**
+     * @brief Collects what a probe sequence depends on.
+     * @return { controllerType, modal, isReady, isProbeActive } (see controllers/utils/probe-sequence.js)
+     */
+    getProbeMachineState() {
+      return {
+        controllerType: MARLIN,
+        modal: this.runner.getModalGroup(),
+        isReady: true, // Marlin does not report whether it moves
+        isProbeActive: false,
+      };
     }
 
     /**
@@ -2175,6 +2257,7 @@ class MarlinController {
           // M112: Emergency Stop
           this.writeln('M112');
           this.isHaltedUntilRestart = true;
+          this.modalRestoreLines = null;
 
           // Marlin halts and answers no line written before
           this.manualWrites.reset();
@@ -2453,6 +2536,68 @@ class MarlinController {
           this.feeder.unlock();
 
           this.command('gcode', lines, context);
+        },
+        // Returns the steps and the G-code of a probe operation without running it
+        'probe:preview': () => {
+          const [request, callback = noop] = args;
+          try {
+            const { profile, wcs, steps, lines } = createProbeSequence(request, this.getProbeMachineState());
+            callback(null, { profile, wcs, steps, lines });
+          } catch (err) {
+            callback({ message: err.message });
+          }
+        },
+        // Runs a probe operation. The callback reports the end of the sequence, and probe:state events
+        // the progress.
+        'probe:run': () => {
+          const [request, callback = noop] = args;
+          const machineState = this.getProbeMachineState();
+          const startError = getProbeStartError(this.getJobState(), machineState);
+          if (startError) {
+            log.warn(startError.message);
+            callback({ message: startError.message });
+            return;
+          }
+
+          let sequence;
+          try {
+            sequence = createProbeSequence(request, machineState);
+          } catch (err) {
+            callback({ message: err.message });
+            return;
+          }
+
+          this.probedPosition = null;
+
+          // An autolevel run that did not finish would take the results of this sequence for its own
+          if (this.probeState.probedPositions.length < this.probeState.probePoints.length) {
+            this.probeState.probePoints = [];
+          }
+
+          const onEnd = (err) => {
+            if (err) {
+              this.modalRestoreLines = createModalRestoreLines(machineState.modal, MARLIN);
+            }
+            callback(err);
+          };
+          if (!this.probeRunner.start(request, sequence, onEnd)) {
+            callback({ message: 'The feeder is not available for probing.' });
+            return;
+          }
+
+          // Marlin answers one line at a time. While a query is unanswered, its reply starts the Feeder.
+          if (!this.history.writeSource) {
+            this.feeder.next();
+          }
+        },
+        // Stops the running probe sequence and the machine
+        'probe:stop': () => {
+          if (!this.probeRunner.requestStop()) {
+            return;
+          }
+
+          // Marlin cannot stop a move without halting. The Stop ends with the reply to the line in flight.
+          this.emit('serialport:read', 'Probing stops after the current move.');
         },
         'autolevel:start': () => {
           const [params = {}] = args;
