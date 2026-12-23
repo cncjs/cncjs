@@ -1682,11 +1682,28 @@ class MarlinController {
           // Wait until the planner queue is empty
           lines.push('%wait');
 
+          // Marlin reports its position only on request, and no query is sent while a program is running
+          lines.push('M114');
+          lines.push('%wait');
+
           // Remember original position and spindle state
           lines.push('%_posx=posx');
           lines.push('%_posy=posy');
           lines.push('%_posz=posz');
           lines.push('%_modal_spindle=modal.spindle');
+
+          // Marlin starts without a workspace, and then G53 does not remove the offset that G92 has set. Select
+          // the workspace and keep the work position, so that G53 moves to machine positions.
+          // M114 reports millimeters, also in G20.
+          const isImperial = (units === IMPERIAL_UNITS);
+          if (isImperial) {
+            lines.push('G21');
+          }
+          lines.push('[modal.wcs]');
+          lines.push('G92 X[_posx] Y[_posy] Z[_posz]');
+          if (isImperial) {
+            lines.push('G20');
+          }
 
           // Stop the spindle
           lines.push('M5');
@@ -1745,8 +1762,14 @@ class MarlinController {
 
           // Restore the position and spindle state
           lines.push('G90');
+          if (isImperial) {
+            lines.push('G21');
+          }
           lines.push('G0 X[_posx] Y[_posy]');
           lines.push('G0 Z[_posz]');
+          if (isImperial) {
+            lines.push('G20');
+          }
           lines.push('[_modal_spindle]');
 
           // Wait 5 seconds for the spindle to speed up

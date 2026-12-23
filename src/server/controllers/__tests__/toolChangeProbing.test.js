@@ -55,7 +55,9 @@ const TOOL_CONFIG = {
  * Whether `G53` overrides `G91` follows the firmware sources: Grbl (gcode.c) and Smoothieware
  * (Robot.cpp) take a `G53` target as absolute; TinyG and g2core (`cm_set_model_target()`) and
  * Marlin (`get_destination_from_command()`) apply only the distance mode. Marlin runs only the first G
- * command of a line, apart from the command after G53.
+ * command of a line, apart from the command after G53. It starts without a workspace: G53 then keeps the
+ * offset set with G92 (`GcodeSuite::G53()`), and G54 selects a workspace with its own offset. It reports
+ * its position on request only.
  */
 class MachineModel {
   position = { ...TOOL_CHANGE_POSITION };
@@ -70,8 +72,12 @@ class MachineModel {
 
   probeTravels = [];
 
-  constructor({ isG53AlwaysAbsolute, isFirstGCommandOnly, reportPosition }) {
-    this.isFirstGCommandOnly = isFirstGCommandOnly;
+  // Only Marlin can be without a workspace
+  hasWorkspace = true;
+
+  constructor({ isG53AlwaysAbsolute, isMarlin, reportPosition }) {
+    this.isMarlin = isMarlin;
+    this.hasWorkspace = !isMarlin;
     this.isG53AlwaysAbsolute = isG53AlwaysAbsolute;
     this.reportPosition = reportPosition;
     this.report();
@@ -101,7 +107,7 @@ class MachineModel {
    * @param line - the line, with or without its line ending
    */
   run(line) {
-    if (this.isFirstGCommandOnly && !line.startsWith('G53')) {
+    if (this.isMarlin && !line.startsWith('G53')) {
       // G91 G38.2 Z-1 -> G91
       line = line.replace(/^(G[\d.]+)\s+G.*$/, '$1');
     }
@@ -132,17 +138,24 @@ class MachineModel {
       this.toolOffset = 0;
     }
 
+    if (has('G54') && !this.hasWorkspace) {
+      this.hasWorkspace = true;
+      this.workOffset = { x: 0, y: 0, z: 0 };
+    }
+
     if (has('G43.1')) {
       this.toolOffset = words.z;
     } else if (has('G10') || has('G92')) {
-      this.workOffset.z = this.position.z - this.toolOffset - words.z;
+      Object.keys(words).forEach(axis => {
+        this.workOffset[axis] = this.position[axis] - words[axis] - (axis === 'z' ? this.toolOffset : 0);
+      });
     } else if (has('G38.2')) {
       this.probeTravels.push(words.z);
       this.position.z = SETTER_HEIGHT + this.toolLength;
     } else if (has('G0')) {
       Object.keys(words).forEach(axis => {
         if (has('G53') && (this.isG53AlwaysAbsolute || !this.isRelative)) {
-          this.position[axis] = words[axis];
+          this.position[axis] = words[axis] + (this.hasWorkspace ? 0 : this.workOffset[axis]);
         } else if (this.isRelative) {
           this.position[axis] += words[axis];
         } else {
@@ -150,7 +163,9 @@ class MachineModel {
         }
       });
     }
-    this.report();
+    if (!this.isMarlin || line === 'M114') {
+      this.report();
+    }
   }
 }
 
@@ -173,7 +188,7 @@ const CONTROLLERS = [
     name: 'Marlin',
     ControllerClass: MarlinController,
     isG53AlwaysAbsolute: false,
-    isFirstGCommandOnly: true,
+    isMarlin: true,
     // M114 reports the work position only
     createReporter: (runner) => ({ wpos }) => {
       runner.state = { ...runner.state, pos: { ...runner.state.pos, ...wpos } };
@@ -190,7 +205,7 @@ const controllers = [];
  * @return the controller, the machine, and changeTool(toolLength), which runs one tool change and
  *   returns the machine position at each program pause
  */
-const setup = ({ ControllerClass, isG53AlwaysAbsolute, isFirstGCommandOnly, createReporter }, policy) => {
+const setup = ({ ControllerClass, isG53AlwaysAbsolute, isMarlin, createReporter }, policy) => {
   jest.spyOn(config, 'get').mockImplementation((key, defaultValue) => (
     { ...TOOL_CONFIG, 'tool.toolChangePolicy': policy, 'events': [] }[key] ?? defaultValue
   ));
@@ -200,7 +215,7 @@ const setup = ({ ControllerClass, isG53AlwaysAbsolute, isFirstGCommandOnly, crea
 
   const machine = new MachineModel({
     isG53AlwaysAbsolute,
-    isFirstGCommandOnly,
+    isMarlin,
     reportPosition: createReporter(controller.runner),
   });
   let positionsAtPause = [];
@@ -261,7 +276,7 @@ const changeToolWithTwoLinesInFlight = ({ controller, machine }, toolLength) => 
       controller.feeder.next();
     }
     machine.run(line);
-    if (line.startsWith('G4 ')) {
+    if (line.startsWith('G4 ') || line === 'M114') {
       reportPosition(position);
     }
     if (line.startsWith('G10') && controller.type === GRBL) {
@@ -315,6 +330,16 @@ describe.each(CONTROLLERS)('$name', (entry) => {
     changeTool(22);
 
     expect(machine.probeTravels).toEqual([-TOOL_PROBE_DISTANCE]);
+  });
+
+  test('returns to the program position', () => {
+    const { machine, changeTool } = setup(entry, TOOL_CHANGE_POLICY_MANUAL_TOOL_CHANGE_WCS);
+    const workZ = 7;
+    machine.position = { x: 10, y: 20, z: machine.getWorkZeroZ() + workZ };
+
+    changeTool(22);
+
+    expect(machine.position).toEqual({ x: 10, y: 20, z: machine.getWorkZeroZ() + workZ });
   });
 
   test.each([

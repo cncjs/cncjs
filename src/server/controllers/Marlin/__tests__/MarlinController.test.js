@@ -52,8 +52,14 @@ const PINNED_TOOL_CHANGE_CONFIG = {
   'tool.toolProbeCustomCommands': 'G53 G0 X5\nG4 P100',
 };
 
-const toolChangeSequence = (policyLines, zero = METRIC_ZERO) => [
+const toolChangeSequence = (policyLines, zero = METRIC_ZERO, units = 'G21') => [
   'G4 S0.5\n',
+  'M114\n',
+  'G4 S0.5\n',
+  ...(units === 'G20' ? ['G21\n'] : []),
+  'G54\n',
+  'G92 X0 Y0 Z0\n',
+  ...(units === 'G20' ? ['G20\n'] : []),
   'M5\n',
   'G90\n',
   `G53 G0 Z${zero}\n`,
@@ -70,8 +76,10 @@ const toolChangeSequence = (policyLines, zero = METRIC_ZERO) => [
   'G4 S0.5\n',
   'M0\n',
   'G90\n',
+  ...(units === 'G20' ? ['G21\n'] : []),
   'G0 X0 Y0\n',
   'G0 Z0\n',
+  ...(units === 'G20' ? ['G20\n'] : []),
   'M5\n',
   'G4 S5\n',
 ];
@@ -512,7 +520,7 @@ describe('MarlinController', () => {
         'G91\n',
         'G38.2 F0.3937 Z-0.0394\n',
         'G92 Z0\n',
-      ], IMPERIAL_ZERO));
+      ], IMPERIAL_ZERO, 'G20'));
     });
   });
 
