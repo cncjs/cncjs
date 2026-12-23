@@ -1,6 +1,5 @@
 import get from 'lodash/get';
 import includes from 'lodash/includes';
-import map from 'lodash/map';
 import classNames from 'classnames';
 import PropTypes from 'prop-types';
 import React, { PureComponent } from 'react';
@@ -11,7 +10,10 @@ import i18n from 'app/lib/i18n';
 import { in2mm, mapValueToUnits } from 'app/lib/units';
 import WidgetConfig from '../WidgetConfig';
 import Probe from './Probe';
+import { buildProbeCommands } from './probeCommands';
+import ProbeDialog from './ProbeDialog';
 import RunProbe from './RunProbe';
+import Wizard from './Wizard';
 import {
   // Units
   IMPERIAL_UNITS,
@@ -34,14 +36,23 @@ import {
 } from '../../constants';
 import {
   MODAL_NONE,
-  MODAL_PREVIEW
+  MODAL_PREVIEW,
+  PROBE_MODE_MANUAL,
+  PROBE_MODE_WIZARD,
+  PROBE_STATUS_FAILED,
+  PROBE_STATUS_IDLE,
+  PROBE_STATUS_RUNNING,
+  PROBE_STATUS_STOPPING,
+  PROBE_STATUS_SUCCEEDED
 } from './constants';
 import styles from './index.styl';
 
-const gcode = (cmd, params) => {
-  const s = map(params, (value, letter) => String(letter + value)).join(' ');
-  return (s.length > 0) ? (cmd + ' ' + s) : cmd;
-};
+/**
+ * @brief Checks whether a probe run is going on.
+ * @param run - the state of the run
+ * @return true from the start until the machine has stopped
+ */
+const isBusy = ({ status }) => [PROBE_STATUS_RUNNING, PROBE_STATUS_STOPPING].includes(status);
 
 class ProbeWidget extends PureComponent {
     static propTypes = {
@@ -129,96 +140,52 @@ class ProbeWidget extends PureComponent {
         const retractionDistance = event.target.value;
         this.setState({ retractionDistance });
       },
+      changeMode: (mode) => {
+        this.setState({ mode });
+      },
+      toggleDirection: () => {
+        const { isDirectionReversed } = this.state;
+        this.setState({ isDirectionReversed: !isDirectionReversed });
+      },
       populateProbeCommands: () => {
-        const {
-          probeAxis,
-          probeCommand,
-          useTLO,
-          probeDepth,
-          probeFeedrate,
-          touchPlateHeight,
-          retractionDistance
-        } = this.state;
-        const wcs = this.getWorkCoordinateSystem();
-        const mapWCSToP = (wcs) => ({
-          'G54': 1,
-          'G55': 2,
-          'G56': 3,
-          'G57': 4,
-          'G58': 5,
-          'G59': 6
-        }[wcs] || 0);
-        const towardWorkpiece = includes(['G38.2', 'G38.3'], probeCommand);
-        const posname = `pos${probeAxis.toLowerCase()}`;
-        const tloProbeCommands = [
-          gcode('; Cancel tool length offset'),
-          // Cancel tool length offset
-          gcode('G49'),
-
-          // Probe (use relative distance mode)
-          gcode(`; ${probeAxis}-Probe`),
-          gcode('G91'),
-          gcode(probeCommand, {
-            [probeAxis]: towardWorkpiece ? -probeDepth : probeDepth,
-            F: probeFeedrate
-          }),
-          // Use absolute distance mode
-          gcode('G90'),
-
-          // Dwell
-          gcode('; A dwell time of one second'),
-          gcode('G4 P1'),
-
-          // Apply touch plate height with tool length offset
-          gcode('; Set tool length offset'),
-          gcode('G43.1', {
-            [probeAxis]: towardWorkpiece ? `[${posname}-${touchPlateHeight}]` : `[${posname}+${touchPlateHeight}]`
-          }),
-
-          // Retract from the touch plate (use relative distance mode)
-          gcode('; Retract from the touch plate'),
-          gcode('G91'),
-          gcode('G0', {
-            [probeAxis]: retractionDistance
-          }),
-          // Use asolute distance mode
-          gcode('G90')
-        ];
-        const wcsProbeCommands = [
-          // Probe (use relative distance mode)
-          gcode(`; ${probeAxis}-Probe`),
-          gcode('G91'),
-          gcode(probeCommand, {
-            [probeAxis]: towardWorkpiece ? -probeDepth : probeDepth,
-            F: probeFeedrate
-          }),
-          // Use absolute distance mode
-          gcode('G90'),
-
-          // Set the WCS 0 offset
-          gcode(`; Set the active WCS ${probeAxis}0`),
-          gcode('G10', {
-            L: 20,
-            P: mapWCSToP(wcs),
-            [probeAxis]: touchPlateHeight
-          }),
-
-          // Retract from the touch plate (use relative distance mode)
-          gcode('; Retract from the touch plate'),
-          gcode('G91'),
-          gcode('G0', {
-            [probeAxis]: retractionDistance
-          }),
-          // Use absolute distance mode
-          gcode('G90')
-        ];
-
-        return useTLO ? tloProbeCommands : wcsProbeCommands;
+        return buildProbeCommands({
+          ...this.state,
+          controllerType: this.state.controller.type,
+          wcs: this.getWorkCoordinateSystem()
+        });
       },
       runProbeCommands: (commands) => {
-        controller.command('gcode', commands);
+        const request = { operation: 'manual', lines: commands };
+        this.setState({ dialogRequest: request });
+        this.actions.runProbeRequest(request);
+      },
+      // Shows what the request does, for the user to start it
+      openProbeDialog: (request) => {
+        this.setState({ dialogRequest: request, run: { status: PROBE_STATUS_IDLE } });
+      },
+      // Shows the run that is going on, e.g. after the page was reloaded
+      openRunDialog: () => {
+        this.setState(({ run }) => ({ dialogRequest: run.request }));
+      },
+      closeProbeDialog: () => {
+        this.setState({ dialogRequest: null });
+      },
+      // The progress and the result come with the probe:state event. The callback also reports a request
+      // that the server has refused.
+      runProbeRequest: (request) => {
+        this.setState({ run: { status: PROBE_STATUS_RUNNING, request } });
+        controller.command('probe:run', request, (err) => {
+          if (err && !this.isUnmounted) {
+            this.setState(({ run }) => (isBusy(run) ? { run: { ...run, status: PROBE_STATUS_FAILED, message: err.message } } : {}));
+          }
+        });
+      },
+      stopProbe: () => {
+        controller.command('probe:stop');
       }
     };
+
+    isUnmounted = false;
 
     controllerEvents = {
       'serialport:open': (options) => {
@@ -227,7 +194,16 @@ class ProbeWidget extends PureComponent {
       },
       'serialport:close': (options) => {
         const initialState = this.getInitialState();
-        this.setState({ ...initialState });
+        this.setState(({ run }) => ({
+          ...initialState,
+          // Tell the user when the connection was closed during a run
+          run: isBusy(run)
+            ? { ...run, status: PROBE_STATUS_FAILED, message: i18n._('The connection was closed.') }
+            : run
+        }));
+      },
+      'probe:state': (run) => {
+        this.setState({ run });
       },
       'workflow:state': (workflowState) => {
         this.setState(state => ({
@@ -304,6 +280,7 @@ class ProbeWidget extends PureComponent {
     }
 
     componentWillUnmount() {
+      this.isUnmounted = true;
       this.removeControllerEvents();
     }
 
@@ -320,8 +297,10 @@ class ProbeWidget extends PureComponent {
         return;
       }
 
-      const { units, probeCommand, useTLO } = this.state;
+      const { units, mode, probeCommand, isDirectionReversed, useTLO } = this.state;
+      this.config.set('mode', mode);
       this.config.set('probeCommand', probeCommand);
+      this.config.set('isDirectionReversed', isDirectionReversed);
       this.config.set('useTLO', useTLO);
 
       let {
@@ -344,7 +323,25 @@ class ProbeWidget extends PureComponent {
       this.config.set('retractionDistance', Number(retractionDistance));
     }
 
+    /**
+     * @brief Replaces saved negative values by the direction switch. Before the switch, a negative depth,
+     *   plate thickness and retraction distance were the way to probe in the positive direction. The
+     *   G-code stays the same.
+     */
+    migrateNegativeProbeDepth() {
+      if (!(Number(this.config.get('probeDepth')) < 0)) {
+        return;
+      }
+
+      ['probeDepth', 'touchPlateHeight', 'retractionDistance'].forEach(key => {
+        this.config.set(key, 0 - (Number(this.config.get(key)) || 0));
+      });
+      this.config.set('isDirectionReversed', !this.config.get('isDirectionReversed', false));
+    }
+
     getInitialState() {
+      this.migrateNegativeProbeDepth();
+
       return {
         minimized: this.config.get('minimized', false),
         isFullscreen: false,
@@ -362,6 +359,14 @@ class ProbeWidget extends PureComponent {
           name: MODAL_NONE,
           params: {}
         },
+        mode: this.config.get('mode', PROBE_MODE_MANUAL),
+        // The state of the current or last run (see the server's controllers/utils/probe-sequence.js)
+        run: {
+          status: PROBE_STATUS_IDLE
+        },
+        // The request the dialog shows; null while it is closed
+        dialogRequest: null,
+        isDirectionReversed: this.config.get('isDirectionReversed', false),
         probeAxis: this.config.get('probeAxis', 'Z'),
         probeCommand: this.config.get('probeCommand', 'G38.2'),
         useTLO: this.config.get('useTLO'),
@@ -410,8 +415,20 @@ class ProbeWidget extends PureComponent {
       return defaultWCS;
     }
 
+    /**
+     * @brief Tells whether the controller reports the probe as touching.
+     * @return true or false on Grbl; null on controllers that do not report the probe input
+     */
+    getIsProbeActive() {
+      const { type, state } = this.state.controller;
+      if (!this.state.port || type !== GRBL) {
+        return null;
+      }
+      return String(get(state, 'status.pinState', '')).includes('P');
+    }
+
     canClick() {
-      const { port, workflow } = this.state;
+      const { port, workflow, run } = this.state;
       const controllerType = this.state.controller.type;
       const controllerState = this.state.controller.state;
 
@@ -419,6 +436,9 @@ class ProbeWidget extends PureComponent {
         return false;
       }
       if (workflow.state !== WORKFLOW_STATE_IDLE) {
+        return false;
+      }
+      if (isBusy(run)) {
         return false;
       }
       if (!includes([GRBL, MARLIN, SMOOTHIE, TINYG], controllerType)) {
@@ -460,9 +480,59 @@ class ProbeWidget extends PureComponent {
       return true;
     }
 
+    renderModeButton(mode, label) {
+      const isSelected = (this.state.mode === mode);
+
+      return (
+        <button
+          type="button"
+          className={classNames('btn', 'btn-sm', 'btn-default', styles.modeButton, { 'btn-select': isSelected })}
+          aria-pressed={isSelected}
+          onClick={() => this.actions.changeMode(mode)}
+        >
+          {label}
+        </button>
+      );
+    }
+
+    renderRun() {
+      const { run, dialogRequest } = this.state;
+      const { status, message } = run;
+
+      if (dialogRequest) {
+        return null; // the dialog shows the run
+      }
+      if (isBusy(run)) {
+        return (
+          <div className="alert alert-info" role="status">
+            <div>{status === PROBE_STATUS_STOPPING ? i18n._('Waiting for the machine to stop...') : i18n._('Probing...')}</div>
+            <div className="btn-toolbar">
+              <button
+                type="button"
+                className="btn btn-sm btn-danger"
+                disabled={status === PROBE_STATUS_STOPPING}
+                onClick={this.actions.stopProbe}
+              >
+                {i18n._('Stop')}
+              </button>
+              {run.request && (
+                <button type="button" className="btn btn-sm btn-default" onClick={this.actions.openRunDialog}>
+                  {i18n._('Details')}
+                </button>
+              )}
+            </div>
+          </div>
+        );
+      }
+      if (status === PROBE_STATUS_SUCCEEDED || status === PROBE_STATUS_IDLE) {
+        return null;
+      }
+      return <div className="alert alert-danger" role="alert">{message}</div>;
+    }
+
     render() {
       const { widgetId } = this.props;
-      const { minimized, isFullscreen } = this.state;
+      const { minimized, isFullscreen, mode, units, run, dialogRequest } = this.state;
       const isForkedWidget = widgetId.match(/\w+:[\w\-]+/);
       const state = {
         ...this.state,
@@ -550,10 +620,39 @@ class ProbeWidget extends PureComponent {
           >
             {state.modal.name === MODAL_PREVIEW &&
               <RunProbe state={state} actions={actions} />}
-            <Probe
-              state={state}
-              actions={actions}
-            />
+            {dialogRequest && (
+              <ProbeDialog
+                request={dialogRequest}
+                run={run}
+                units={units}
+                canRun={state.canClick}
+                onRun={() => actions.runProbeRequest(dialogRequest)}
+                onStop={actions.stopProbe}
+                onClose={actions.closeProbeDialog}
+              />
+            )}
+            <div className={classNames('btn-group', styles.mode)}>
+              {this.renderModeButton(PROBE_MODE_MANUAL, i18n._('Manual'))}
+              {this.renderModeButton(PROBE_MODE_WIZARD, i18n._('Wizard'))}
+            </div>
+            {this.renderRun()}
+            {mode === PROBE_MODE_WIZARD ? (
+              <Wizard
+                config={this.config}
+                units={units}
+                canClick={state.canClick}
+                isProbeActive={this.getIsProbeActive()}
+                isRunning={isBusy(run)}
+                wcs={this.getWorkCoordinateSystem()}
+                canSelectWCS={this.state.controller.type === GRBL}
+                onSelect={actions.openProbeDialog}
+              />
+            ) : (
+              <Probe
+                state={state}
+                actions={actions}
+              />
+            )}
           </Widget.Content>
         </Widget>
       );

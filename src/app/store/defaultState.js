@@ -176,6 +176,7 @@ const defaultState = {
     },
     probe: {
       minimized: false,
+      mode: 'manual',
       probeCommand: 'G38.2',
       useTLO: false,
       probeDepth: 10,

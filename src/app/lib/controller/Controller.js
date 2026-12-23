@@ -104,7 +104,14 @@ class Controller {
          * @event autolevel:complete
          * @param {Array<{x: number, y: number, z: number}>} probedPositions - The full array of probe results
          */
-        'autolevel:complete': []
+        'autolevel:complete': [],
+
+        /**
+         * [Probe] Fired when a probe sequence starts, makes progress or ends.
+         * @event probe:state
+         * @param {object} state - The state of the run (see getState() in the server's probe-sequence.js)
+         */
+        'probe:state': []
     };
 
     context = {

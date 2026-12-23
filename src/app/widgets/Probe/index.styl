@@ -14,3 +14,200 @@
 .probe-axis-description {
     height: 15px;
 }
+
+.mode {
+    display: flex;
+    margin-bottom: 15px;
+}
+
+.mode-button {
+    flex: 1;
+}
+
+.profile {
+    display: flex;
+    column-gap: 5px;
+}
+
+.probe-input {
+    color: var(--color-text-muted);
+}
+
+.probe-active {
+    color: var(--color-status-danger-text);
+}
+
+.corners {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 5px; // @stylint ignore
+
+    // Bootstrap adds a margin between buttons in a row
+    button {
+        margin: 0;
+    }
+}
+
+select.wcs {
+    display: inline-block;
+    width: auto;
+    margin-left: 10px;
+}
+
+// The picture of a probe operation. Stylint takes some of the SVG properties for selectors.
+.diagram {
+    display: block;
+    width: 100%;
+    max-width: 320px;
+    height: auto;
+    margin: 0 auto 10px;
+}
+
+.diagram-workpiece {
+    fill: var(--color-well-bg);
+    stroke: var(--color-border-strong);
+    stroke-width: 1.5;
+}
+
+.diagram-pocket {
+    fill: var(--color-surface);
+    stroke: var(--color-border-strong);
+    stroke-width: 1.5;
+}
+
+.diagram-plate {
+    fill: var(--color-warning-bg);
+    stroke: var(--color-warning-text);
+    stroke-width: 1.5;
+}
+
+.diagram-tool {
+    fill: var(--color-surface);
+    stroke: var(--color-text-muted);
+    stroke-width: 1.5;
+}
+
+.diagram-surface {
+    stroke: var(--color-status-info-fill);
+    stroke-width: 4;
+    stroke-linecap: round; // @stylint ignore
+    stroke-linejoin: round; // @stylint ignore
+}
+
+.diagram-probe {
+    fill: var(--color-warning-text);
+}
+
+.diagram-move {
+    stroke: var(--color-text-muted);
+    stroke-width: 1.5;
+    stroke-dasharray: 4 3; // @stylint ignore
+}
+
+.diagram-touch {
+    fill: var(--color-status-info-fill);
+    stroke: var(--color-status-info-fill);
+    stroke-width: 2.5;
+
+    polygon {
+        stroke: none;
+    }
+
+    &.finished {
+        fill: var(--color-status-success-text);
+        stroke: var(--color-status-success-text);
+    }
+
+    &.active {
+        animation: probe-blink 1s ease-in-out infinite;
+    }
+}
+
+.diagram-work-position {
+    fill: var(--color-status-success-text);
+    stroke: var(--color-status-success-text);
+    stroke-width: 1.5;
+    stroke-dasharray: 5 3; // @stylint ignore
+}
+
+text.diagram-work-position {
+    font-size: 12px;
+    font-weight: bold;
+    stroke: none;
+}
+
+.diagram-label {
+    fill: var(--color-text-muted);
+    font-size: 12px;
+}
+
+@keyframes probe-blink {
+    50% {
+        opacity: .35;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .diagram-touch.active {
+        animation: none;
+    }
+}
+
+// The dialog of a probe run
+.plan {
+    display: flex;
+    flex-wrap: wrap;
+    column-gap: 20px;
+}
+
+.plan-diagram {
+    flex: 1 1 240px;
+}
+
+.plan-steps {
+    flex: 1 1 260px;
+    min-width: 0;
+}
+
+.progress-text {
+    margin-bottom: 5px;
+    font-weight: bold;
+}
+
+// `position` makes the list the offset parent of its items, see ProbeDialog.jsx
+.steps {
+    position: relative;
+    max-height: 280px;
+    padding-left: 22px;
+    overflow-y: auto;
+
+    .finished {
+        color: var(--color-status-success-text);
+    }
+
+    .active {
+        font-weight: bold;
+    }
+}
+
+button.gcode-toggle {
+    padding-left: 0;
+}
+
+.gcode {
+    max-height: 200px;
+    overflow: auto;
+
+    .finished {
+        color: var(--color-status-success-text);
+    }
+}
+
+.result-value {
+    font-family: monospace;
+    white-space: nowrap;
+}
+
+.stop-button {
+    min-width: 120px;
+}
