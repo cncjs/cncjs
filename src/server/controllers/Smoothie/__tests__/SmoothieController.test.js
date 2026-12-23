@@ -581,6 +581,7 @@ describe('SmoothieController', () => {
         'G91 G38.2 F10 Z-1\n',
         'G49\n',
         'G4 S1\n',
+        'G4 S0.5\n',
         'G43.1 Z0\n',
       ]],
       ['MANUAL_TOOL_CHANGE_CUSTOM_PROBING', TOOL_CHANGE_POLICY_MANUAL_TOOL_CHANGE_CUSTOM_PROBING, [

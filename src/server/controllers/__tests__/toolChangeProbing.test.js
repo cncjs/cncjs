@@ -1,5 +1,6 @@
 /* eslint-env jest */
 import config from '../../services/configstore';
+import { GRBL } from '../Grbl/constants';
 import GrblController from '../Grbl/GrblController';
 import MarlinController from '../Marlin/MarlinController';
 import SmoothieController from '../Smoothie/SmoothieController';
@@ -82,6 +83,9 @@ class MachineModel {
     return this.workOffset.z + this.toolOffset;
   }
 
+  /**
+   * @brief Reports the position. A controller polls it, so a new position arrives during a dwell.
+   */
   report() {
     const { x, y, z } = this.position;
     this.reportPosition({
@@ -216,6 +220,53 @@ const setup = ({ ControllerClass, isG53AlwaysAbsolute, createReporter }, policy)
   return { controller, machine, changeTool };
 };
 
+/**
+ * @brief Runs one tool change with a second line in flight, as after a start hook or at a Grbl prompt.
+ *
+ * The machine answers a line once it has run it, and the reply sends the next line. The controller
+ * learns a new position only while the machine dwells.
+ * @param controller - the controller
+ * @param machine - the machine model
+ * @param toolLength - the length of the new tool
+ * @return the machine position at each program pause
+ */
+const changeToolWithTwoLinesInFlight = ({ controller, machine }, toolLength) => {
+  const linesInFlight = [];
+  const positionsAtPause = [];
+  const reportPosition = machine.reportPosition;
+  let position = null;
+  machine.reportPosition = (nextPosition) => {
+    position = nextPosition;
+  };
+  machine.report();
+  controller.connection.write = (data) => linesInFlight.push(String(data).trim());
+
+  machine.toolLength = toolLength;
+  controller.command('tool:change');
+  controller.feeder.next();
+  while (linesInFlight.length > 0) {
+    const line = linesInFlight.shift();
+    if (line === 'M0') {
+      positionsAtPause.push({ ...machine.position });
+      controller.feeder.unhold();
+      controller.feeder.next();
+    }
+    machine.run(line);
+    if (line.startsWith('G4 ')) {
+      reportPosition(position);
+    }
+    if (line.startsWith('G10') && controller.type === GRBL) {
+      // The EEPROM write garbles the line that arrives meanwhile
+      linesInFlight.shift();
+      controller.feeder.next();
+    }
+    controller.feeder.next();
+  }
+
+  machine.reportPosition = reportPosition;
+  return positionsAtPause;
+};
+
 afterEach(() => {
   controllers.splice(0).forEach(controller => controller.destroy());
   jest.restoreAllMocks();
@@ -255,5 +306,24 @@ describe.each(CONTROLLERS)('$name', (entry) => {
     changeTool(22);
 
     expect(machine.probeTravels).toEqual([-TOOL_PROBE_DISTANCE]);
+  });
+
+  test.each([
+    ['WCS', TOOL_CHANGE_POLICY_MANUAL_TOOL_CHANGE_WCS],
+    ['TLO', TOOL_CHANGE_POLICY_MANUAL_TOOL_CHANGE_TLO],
+  ])('gives the same result with a second line in flight (%s)', (_policyName, policy) => {
+    const { controller, machine } = setup(entry, policy);
+
+    const results = [22, 35, 27].map(toolLength => {
+      const positionsAtPause = changeToolWithTwoLinesInFlight({ controller, machine }, toolLength);
+      return { positionsAtPause, stockHeight: machine.getWorkZeroZ() - toolLength };
+    });
+
+    const expectedResult = {
+      positionsAtPause: [TOOL_CHANGE_POSITION, TOOL_CHANGE_POSITION],
+      stockHeight: STOCK_HEIGHT,
+    };
+    expect(results).toEqual([expectedResult, expectedResult, expectedResult]);
+    expect(machine.probeTravels).toEqual([-TOOL_PROBE_DISTANCE, -TOOL_PROBE_DISTANCE, -TOOL_PROBE_DISTANCE]);
   });
 });

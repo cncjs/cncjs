@@ -34,18 +34,21 @@ import variables from './variables';
 
 const TOOL_PROBE_OVERRIDE_WCS_EXAMPLE = `
 ; Probe the tool
-G91 [tool_probe_command] F[tool_probe_feedrate] Z[tool_probe_z - mposz - tool_probe_distance]
+G91 [tool_probe_command] F[tool_probe_feedrate] Z[-tool_probe_distance]
 ; Set coordinate system offset
 G10 L20 P[mapWCSToPValue(modal.wcs)] Z[touch_plate_height]
+; Wait until the offset is stored
+%wait
 `.trim();
 
 const TOOL_PROBE_OVERRIDE_TLO_EXAMPLE = `
 ; Probe the tool
-G91 [tool_probe_command] F[tool_probe_feedrate] Z[tool_probe_z - mposz - tool_probe_distance]
+G91 [tool_probe_command] F[tool_probe_feedrate] Z[-tool_probe_distance]
 ; Cancel the previous tool length offset
 G49
 ; Pause for 1 second
 %wait 1
+%wait
 ; Set tool length offset
 G43.1 Z[posz - touch_plate_height]
 `.trim();
@@ -223,15 +226,20 @@ class Tool extends PureComponent {
 
       if (controller.type === GRBL || controller.type === SMOOTHIE) {
         lines.push('; Probe the tool');
-        lines.push('G91 [tool_probe_command] F[tool_probe_feedrate] Z[tool_probe_z - mposz - tool_probe_distance]');
+        lines.push('G91 [tool_probe_command] F[tool_probe_feedrate] Z[-tool_probe_distance]');
         if (toolChangePolicy === TOOL_CHANGE_POLICY_MANUAL_TOOL_CHANGE_WCS) {
           lines.push('; Set coordinate system offset');
           lines.push('G10 L20 P[mapWCSToPValue(modal.wcs)] Z[touch_plate_height]');
+          if (controller.type === GRBL) {
+            lines.push('; Wait until the offset is stored');
+            lines.push('%wait');
+          }
         } else if (toolChangePolicy === TOOL_CHANGE_POLICY_MANUAL_TOOL_CHANGE_TLO) {
           lines.push('; Cancel the previous tool length offset');
           lines.push('G49');
           lines.push('; Pause for 1 second');
           lines.push('%wait 1');
+          lines.push('%wait');
           lines.push('; Set tool length offset');
           lines.push('G43.1 Z[posz - touch_plate_height]');
         }
@@ -240,7 +248,7 @@ class Tool extends PureComponent {
 
       if (controller.type === TINYG) {
         lines.push('; Probe the tool');
-        lines.push('G91 [tool_probe_command] F[tool_probe_feedrate] Z[tool_probe_z - mposz - tool_probe_distance]');
+        lines.push('G91 [tool_probe_command] F[tool_probe_feedrate] Z[-tool_probe_distance]');
         if (toolChangePolicy === TOOL_CHANGE_POLICY_MANUAL_TOOL_CHANGE_WCS) {
           lines.push('; Set coordinate system offset');
           lines.push('G10 L20 P[mapWCSToPValue(modal.wcs)] Z[touch_plate_height]');
@@ -249,6 +257,7 @@ class Tool extends PureComponent {
           lines.push('G49');
           lines.push('; Pause for 1 second');
           lines.push('%wait 1');
+          lines.push('%wait');
           lines.push('; Set tool length offset');
           lines.push('{tofz:[posz - touch_plate_height]}');
         }

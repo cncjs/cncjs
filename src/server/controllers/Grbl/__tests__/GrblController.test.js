@@ -661,11 +661,13 @@ describe('GrblController', () => {
       ['MANUAL_TOOL_CHANGE_WCS', TOOL_CHANGE_POLICY_MANUAL_TOOL_CHANGE_WCS, [
         'G91 G38.2 F10 Z-1\n',
         'G10 L20 P1 Z0\n',
+        'G4 P0.5\n',
       ]],
       ['MANUAL_TOOL_CHANGE_TLO', TOOL_CHANGE_POLICY_MANUAL_TOOL_CHANGE_TLO, [
         'G91 G38.2 F10 Z-1\n',
         'G49\n',
         'G4 P1\n',
+        'G4 P0.5\n',
         'G43.1 Z0\n',
       ]],
     ])('%s drives the full tool change and probing sequence', (name, policy, probingLines) => {
@@ -716,6 +718,7 @@ describe('GrblController', () => {
         ...TOOL_CHANGE_IMPERIAL_PREFIX,
         'G91 G38.2 F0.3937 Z-0.0394\n',
         'G10 L20 P1 Z0\n',
+        'G4 P0.5\n',
         ...TOOL_CHANGE_IMPERIAL_SUFFIX,
       ]);
     });
