@@ -13,6 +13,12 @@ class Feeder extends events.EventEmitter {
 
   dataFilter = null;
 
+  // The command written last, until the controller answers it: next() is called on the answer
+  currentCommand = null;
+
+  // The running sequence: { finishedCommands, totalCommands, onProgress, onEnd }, or null
+  sequence = null;
+
   // @param {object} [options] The options object.
   // @param {function} [options.dataFilter] A function to be used to handle the data. The function accepts two arguments: The data to be sent to the controller, and the context.
   constructor(options) {
@@ -102,6 +108,80 @@ class Feeder extends events.EventEmitter {
     return true;
   }
 
+  /**
+   * @brief Queues commands that belong together: the controller must answer each one before the next is
+   *   sent, and when one fails the rest is not sent (see stopSequence()). The feeder must be empty.
+   * @param data - the commands
+   * @param context - the context associated with the commands
+   * @param onProgress - called with the number of finished commands each time one has finished
+   * @param onEnd - called once: with null when the controller has answered every command, or with
+   *   an Error when the sequence was stopped or discarded
+   * @return false when nothing was queued because the feeder is locked or not empty, true otherwise
+   */
+  feedSequence(data, context, { onProgress = () => {}, onEnd }) {
+    if (this.isLocked() || this.isSequenceRunning() || this.state.hold || this.state.queue.length > 0) {
+      return false;
+    }
+
+    this.state.pending = false;
+    this.sequence = { finishedCommands: 0, totalCommands: data.length, onProgress, onEnd };
+    this.state.queue = data.map(command => ({
+      command,
+      context,
+      isSequenceCommand: true,
+    }));
+    this.emit('change');
+
+    return true;
+  }
+
+  /**
+   * @brief Checks whether a sequence is running.
+   * @return true from feedSequence() until the controller has answered the last command of the
+   *   sequence, or the sequence was stopped
+   */
+  isSequenceRunning() {
+    return this.sequence !== null;
+  }
+
+  /**
+   * @brief Stops the running sequence: its unsent commands are discarded.
+   * @param reason - what went wrong, for the onEnd callback of the sequence
+   * @return false when no sequence is running, true otherwise
+   */
+  stopSequence(reason) {
+    if (!this.isSequenceRunning()) {
+      return false;
+    }
+
+    const { onEnd } = this.sequence;
+    this.sequence = null;
+    this.reset();
+    onEnd(new Error(reason));
+
+    return true;
+  }
+
+  /**
+   * @brief Counts a command of the sequence as finished, and ends the sequence after its last one.
+   */
+  finishSequenceCommand() {
+    if (!this.isSequenceRunning()) {
+      return;
+    }
+
+    const { onProgress, onEnd, totalCommands } = this.sequence;
+    this.sequence.finishedCommands += 1;
+    const { finishedCommands } = this.sequence;
+    if (finishedCommands === totalCommands) {
+      this.sequence = null;
+    }
+    onProgress(finishedCommands);
+    if (finishedCommands === totalCommands) {
+      onEnd(null);
+    }
+  }
+
   hold(reason) {
     if (this.state.hold) {
       return;
@@ -123,12 +203,22 @@ class Feeder extends events.EventEmitter {
   }
 
   clear() {
+    if (this.stopSequence('The sequence was stopped before it had finished.')) {
+      return;
+    }
+
+    this.currentCommand = null;
     this.state.queue = [];
     this.state.pending = false;
     this.emit('change');
   }
 
   reset() {
+    if (this.stopSequence('The sequence was stopped before it had finished.')) {
+      return;
+    }
+
+    this.currentCommand = null;
     this.state.hold = false;
     this.state.holdReason = null;
     this.state.queue = [];
@@ -149,17 +239,27 @@ class Feeder extends events.EventEmitter {
       return false;
     }
 
+    if (this.currentCommand?.isSequenceCommand) {
+      this.finishSequenceCommand();
+    }
+    this.currentCommand = null;
+
     while (!this.state.hold && this.state.queue.length > 0) {
-      let { command, context } = this.state.queue.shift();
+      const item = this.state.queue.shift();
+      let { command, context } = item;
 
       if (this.dataFilter) {
         command = this.dataFilter(command, context) || '';
         if (!command) { // Ignore blank lines
+          if (item.isSequenceCommand) {
+            this.finishSequenceCommand();
+          }
           continue;
         }
       }
 
       this.state.pending = true;
+      this.currentCommand = item;
       this.emit('data', command, context);
       this.emit('change');
       break;
