@@ -39,7 +39,7 @@ class ProbeDiagram extends PureComponent {
     if (name === 'workpiece') {
       return i18n._('Workpiece');
     }
-    if (name === 'plate') {
+    if (name === 'plate' || name === 'sideDistance') {
       return lengthText;
     }
     if (name === 'pocket') {

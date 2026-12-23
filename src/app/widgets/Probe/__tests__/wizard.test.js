@@ -10,9 +10,12 @@ import {
   getOperationParams,
   getResultRows,
   getStepDescription,
+  getWorkPositionFields,
+  getWorkPositions,
   getWarnings
 } from '../wizard';
 
+jest.mock('app/components/Tooltip', () => ({ Infotip: 'Infotip' }));
 jest.mock('app/lib/i18n', () => ({
   _: (text, values = {}) => text.replace(/{{(\w+)}}/g, (_match, name) => values[name])
 }));
@@ -61,7 +64,7 @@ test.each([
 
 test('describes every step of a corner, in both units', () => {
   const profile = createProfile('3d-probe');
-  const params = getOperationParams('corner', profile, { ...DEFAULT_PARAMS, workPositionX: 25.4 });
+  const params = getOperationParams('corner', profile, { ...DEFAULT_PARAMS, zeroOffsetX: -25.4 });
   const { steps } = planProbeOperation('corner', profile, params);
   const describeSteps = (units) => steps.map(step => getStepDescription(step, { units, wcs: 'G55' }));
 
@@ -79,10 +82,10 @@ test('describes every step of a corner, in both units', () => {
     'Wait 0.5 s',
     'Probe Y+ again slowly, at 25 mm/min',
     'Move Y to 5 mm from the contact',
-    'Set G55: the measured position becomes X25.4 Y0'
+    'Set G55: measured position = X25.4 Y0'
   ]);
   expect(describeSteps('in')[1]).toBe('Probe X+ up to 0.5906 in, at 3.94 in/min');
-  expect(describeSteps('in')[13]).toBe('Set G55: the measured position becomes X1 Y0');
+  expect(describeSteps('in')[13]).toBe('Set G55: measured position = X1 Y0');
 });
 
 test('describes the results, with the new position and the difference to the expected diameter', () => {
@@ -106,8 +109,12 @@ test('describes the results, with the new position and the difference to the exp
 
 describe('diagram', () => {
   const profile = createProfile('3d-probe');
-  const draw = (operation, params) => createProbeDiagram(operation, profile, { ...DEFAULT_PARAMS, ...params });
+  const draw = (operation, params) => {
+    const allParams = { ...DEFAULT_PARAMS, ...params };
+    return createProbeDiagram(operation, profile, { ...allParams, ...getWorkPositions(operation, allParams) });
+  };
   const getArrows = (shapes) => shapes.filter(({ type }) => type === 'arrow');
+  const getOffsets = (zeroOffset) => ({ zeroOffset, zeroOffsetX: zeroOffset, zeroOffsetY: zeroOffset });
   const VARIANTS = [
     ['z', {}],
     ...['left', 'right', 'front', 'back'].map(side => ['edge', { side }]),
@@ -135,7 +142,7 @@ describe('diagram', () => {
   });
 
   test.each(VARIANTS)('stays inside its box (%s %j)', (operation, params) => {
-    draw(operation, params).flatMap(shape => ({
+    [0, 10, -10].flatMap(offset => draw(operation, { ...params, ...getOffsets(offset) })).flatMap(shape => ({
       rect: [[shape.x, shape.y], [shape.x + shape.width, shape.y + shape.height]],
       circle: [[shape.cx - shape.r, shape.cy - shape.r], [shape.cx + shape.r, shape.cy + shape.r]],
       line: shape.points,
@@ -147,6 +154,18 @@ describe('diagram', () => {
       expect(y).toBeGreaterThanOrEqual(0);
       expect(y).toBeLessThanOrEqual(180);
     });
+  });
+
+  test.each([
+    // The corner is at 50,140 in the front left and 190,40 in the back right; the stock is between them
+    ['front-left', 10, [1, -1]],
+    ['front-left', -10, [-1, 1]],
+    ['back-right', 10, [-1, 1]]
+  ])('marks the zero point on its side of the corner (%s, %d)', (corner, offset, [signX, signY]) => {
+    const [cornerX, cornerY] = (corner === 'front-left') ? [50, 140] : [190, 40];
+    const { cx, cy } = draw('corner', { corner, ...getOffsets(offset) }).find(({ type, role }) => type === 'circle' && role === 'cross');
+
+    expect([Math.sign(cx - cornerX), Math.sign(cy - cornerY)]).toEqual([signX, signY]);
   });
 
   test('labels the new work position only when the run sets it', () => {
@@ -162,4 +181,35 @@ test('offers the same operations for each kind of probe as the server', () => {
     const isAccepted = (operation) => !validateProbeProfile({ name: 'Test', kind, operations: [operation] }).error;
     expect(['z', 'edge', 'corner', 'bore'].filter(isAccepted)).toEqual(KIND_OPERATIONS[kind]);
   });
+});
+
+test.each([
+  // operation, params, the offsets typed, the work position of the surface
+  ['z', {}, [20], { Z: 20 }],
+  ['edge', { side: 'left' }, [50], { X: -50 }],
+  ['edge', { side: 'back' }, [30], { Y: 30 }],
+  // Zero in the middle of a 100 x 60 stock
+  ['corner', { corner: 'front-left' }, [50, 30], { X: -50, Y: -30 }],
+  ['corner', { corner: 'back-right' }, [50, 30], { X: 50, Y: 30 }],
+  // Zero at the front left corner of the stock, for a pocket from 20 to 80
+  ['corner', { corner: 'front-left', isInside: true }, [20, 20], { X: 20, Y: 20 }],
+  ['corner', { corner: 'back-right', isInside: true }, [-80, -80], { X: 80, Y: 80 }],
+  ['bore', { axes: 'y' }, [-5], { Y: -5 }]
+])('an offset sets the work position on the correct side of the zero point (%s %j)', (operation, params, values, expected) => {
+  const profile = createProfile('3d-probe');
+  const allParams = { ...DEFAULT_PARAMS, ...params };
+  const fields = getWorkPositionFields(operation, allParams);
+  const typedParams = fields.reduce((acc, { key }, index) => ({ ...acc, [key]: values[index] }), allParams);
+
+  const { steps } = planProbeOperation(operation, profile, getOperationParams(operation, profile, typedParams));
+  const { positions } = steps[steps.length - 1];
+
+  expect(fields.map(({ axis }) => axis)).toEqual(Object.keys(expected));
+  expect(Object.fromEntries(positions.map(({ axis, surfaceValue }) => [axis, surfaceValue]))).toEqual(expected);
+});
+
+test('sends no request while an offset is not a number', () => {
+  const profile = createProfile('3d-probe');
+
+  expect(getOperationParams('corner', profile, { ...DEFAULT_PARAMS, zeroOffsetY: null })).toBeNull();
 });

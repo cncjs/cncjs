@@ -1,5 +1,6 @@
 import PropTypes from 'prop-types';
 import React, { PureComponent } from 'react';
+import { Infotip } from 'app/components/Tooltip';
 import { IMPERIAL_UNITS, METRIC_UNITS } from 'app/constants';
 import i18n from 'app/lib/i18n';
 import { in2mm, mapValueToUnits } from 'app/lib/units';
@@ -23,6 +24,8 @@ export const parseLength = (text, units) => {
 class LengthInput extends PureComponent {
   static propTypes = {
     label: PropTypes.string.isRequired,
+    // Explains the value in a tooltip next to the label
+    help: PropTypes.string,
     // In mm or mm/min; null while the text is not a number
     value: PropTypes.number,
     units: PropTypes.string.isRequired,
@@ -66,7 +69,7 @@ class LengthInput extends PureComponent {
   }
 
   render() {
-    const { label, value, units, isFeedrate, isDuration, min, disabled } = this.props;
+    const { label, help, value, units, isFeedrate, isDuration, min, disabled } = this.props;
     const isMetric = (units === METRIC_UNITS);
     const lengthUnits = isMetric ? i18n._('mm') : i18n._('in');
     const feedrateUnits = isMetric ? i18n._('mm/min') : i18n._('in/min');
@@ -75,7 +78,15 @@ class LengthInput extends PureComponent {
 
     return (
       <div className={isInvalid ? 'form-group has-error' : 'form-group'}>
-        <label className="control-label">{label}</label>
+        <label className="control-label">
+          {label}
+          {help && '\u00a0' /* keeps the icon next to the last word */}
+          {help && (
+            <Infotip placement="top" content={help} tooltipStyle={{ maxWidth: 280 }}>
+              <i className="fa fa-info-circle text-muted" />
+            </Infotip>
+          )}
+        </label>
         <div className="input-group input-group-sm">
           <input
             type="number"

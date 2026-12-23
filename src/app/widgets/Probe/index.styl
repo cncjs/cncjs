@@ -54,6 +54,11 @@ select.wcs {
     margin-left: 10px;
 }
 
+// The fields belong to the checkbox above them
+.work-position {
+    padding-left: 20px;
+}
+
 // The picture of a probe operation. Stylint takes some of the SVG properties for selectors.
 .diagram {
     display: block;
@@ -130,6 +135,13 @@ select.wcs {
     stroke-dasharray: 5 3; // @stylint ignore
 }
 
+// Marks a zero point or the center of a bore
+.diagram-cross {
+    fill: none;
+    stroke: var(--color-status-success-text);
+    stroke-width: 1.5;
+}
+
 text.diagram-work-position {
     font-size: 12px;
     font-weight: bold;
@@ -177,7 +189,7 @@ text.diagram-work-position {
 // `position` makes the list the offset parent of its items, see ProbeDialog.jsx
 .steps {
     position: relative;
-    max-height: 280px;
+    max-height: 340px;
     padding-left: 22px;
     overflow-y: auto;
 

@@ -54,7 +54,11 @@ export const DEFAULT_PARAMS = {
   side: 'left',
   corner: 'front-left',
   isInside: false,
-  workPosition: 0,
+  // From the measured surface to the zero point, positive in the direction the probe moves
+  zeroOffset: 0,
+  zeroOffsetX: 0,
+  zeroOffsetY: 0,
+  // The center of a bore
   workPositionX: 0,
   workPositionY: 0,
   sideDistance: 10,
@@ -118,6 +122,48 @@ export const getCornerName = (corner) => ({
 }[corner]);
 
 /**
+ * @brief Gets the direction in which an operation probes each axis. A bore is probed in both directions.
+ * @param operation - the operation
+ * @param params - the parameters of the wizard or of a request
+ * @return 1 or -1 for each probed axis, e.g. { X: 1, Y: -1 }
+ */
+export const getProbeDirections = (operation, params) => {
+  if (operation === PROBE_OPERATION_Z) {
+    return { Z: -1 };
+  }
+  if (operation === PROBE_OPERATION_EDGE) {
+    return { left: { X: 1 }, right: { X: -1 }, front: { Y: 1 }, back: { Y: -1 } }[params.side];
+  }
+  if (operation === PROBE_OPERATION_CORNER) {
+    // Inside a pocket, the probe moves outward
+    const direction = params.isInside ? -1 : 1;
+    return {
+      X: params.corner.endsWith('left') ? direction : -direction,
+      Y: params.corner.startsWith('front') ? direction : -direction
+    };
+  }
+  return {};
+};
+
+/**
+ * @brief Converts the offsets to the zero point to the work positions of the measured surfaces.
+ * @param operation - the operation
+ * @param params - the parameters of the wizard; an offset is null while its text is not a number
+ * @return the work position parameters for the server, NaN without an offset; empty for a bore, which has no
+ *   offsets
+ */
+export const getWorkPositions = (operation, params) => {
+  const directions = getProbeDirections(operation, params);
+  return Object.keys(directions).reduce((acc, axis) => {
+    const suffix = (operation === PROBE_OPERATION_CORNER) ? axis : '';
+    const offset = params[`zeroOffset${suffix}`];
+    // The zero point is further in the probe direction, so the surface is on its other side. Adding 0 turns
+    // -0 into 0.
+    return { ...acc, [`workPosition${suffix}`]: (offset === null) ? NaN : (-directions[axis] * offset) + 0 };
+  }, {});
+};
+
+/**
  * @brief Selects the parameters an operation uses.
  * @param operation - the operation
  * @param profile - the selected probe profile
@@ -128,27 +174,23 @@ export const getCornerName = (corner) => ({
 export const getOperationParams = (operation, profile, params, isMeasureOnly = false) => {
   const isTouchPlate = (profile.kind === PROBE_KIND_TOUCH_PLATE);
   const keys = {
-    [PROBE_OPERATION_Z]: ['workPosition'],
-    [PROBE_OPERATION_EDGE]: ['side', 'workPosition', isTouchPlate && 'toolDiameter'],
-    [PROBE_OPERATION_CORNER]: [
-      'corner',
-      'isInside',
-      'workPositionX',
-      'workPositionY',
-      params.isInside ? 'pocketSize' : 'sideDistance'
-    ],
+    [PROBE_OPERATION_Z]: [],
+    [PROBE_OPERATION_EDGE]: ['side', isTouchPlate && 'toolDiameter'],
+    [PROBE_OPERATION_CORNER]: ['corner', 'isInside', params.isInside ? 'pocketSize' : 'sideDistance'],
     [PROBE_OPERATION_BORE]: ['axes', 'workPositionX', 'workPositionY', 'diameter']
   }[operation].filter(Boolean);
+  const workPositions = getWorkPositions(operation, params);
 
   const isPositive = (key) => !keys.includes(key) || params[key] >= 0.1;
   const isValid = keys.every(key => params[key] !== null && params[key] !== undefined) &&
+    Object.values(workPositions).every(Number.isFinite) &&
     ['sideDistance', 'pocketSize', 'diameter'].every(isPositive) &&
     (!keys.includes('toolDiameter') || params.toolDiameter >= 0);
   if (!isValid) {
     return null;
   }
 
-  return keys.reduce((acc, key) => ({ ...acc, [key]: params[key] }), { isMeasureOnly });
+  return keys.reduce((acc, key) => ({ ...acc, [key]: params[key] }), { ...workPositions, isMeasureOnly });
 };
 
 /**
@@ -189,6 +231,50 @@ export const getWarnings = (operation, profile) => {
   }
   return warnings;
 };
+
+/**
+ * @brief Gets the fields for the work position an operation sets.
+ * @param operation - the operation
+ * @param params - the parameters of the wizard
+ * @return a list of { key, axis }: the parameter and its axis
+ */
+export const getWorkPositionFields = (operation, params) => {
+  if (operation === PROBE_OPERATION_BORE) {
+    return [
+      { key: 'workPositionX', axis: 'X' },
+      { key: 'workPositionY', axis: 'Y' }
+    ].filter(({ axis }) => params.axes.includes(axis.toLowerCase()));
+  }
+  return Object.keys(getProbeDirections(operation, params)).map(axis => ({
+    key: (operation === PROBE_OPERATION_CORNER) ? `zeroOffset${axis}` : 'zeroOffset',
+    axis
+  }));
+};
+
+export const getWorkPositionTitle = (operation) => ({
+  [PROBE_OPERATION_Z]: i18n._('Offset from the surface to the zero point'),
+  [PROBE_OPERATION_EDGE]: i18n._('Offset from the side to the zero point'),
+  [PROBE_OPERATION_CORNER]: i18n._('Offset from the corner to the zero point'),
+  [PROBE_OPERATION_BORE]: i18n._('The center becomes')
+}[operation]);
+
+/**
+ * @brief Explains a field of the work position.
+ * @param operation - the operation
+ * @param axis - the axis of the field
+ * @return the text of the tooltip
+ */
+export const getWorkPositionHelp = (operation, axis) => {
+  if (operation === PROBE_OPERATION_BORE) {
+    return i18n._('The {{axis}} position of the center in your program. Enter 0 if the center is the zero point.', { axis });
+  }
+  if (operation === PROBE_OPERATION_Z) {
+    return i18n._('How far the zero point of your program is below the surface. Enter 0 if it is on the surface, or the height of the stock if it is at the bottom. A negative value is above the surface. The thickness of a touch plate is already taken into account.');
+  }
+  return i18n._('How far the zero point of your program is from here in {{axis}}, in the direction the probe moves: into the stock. Enter 0 if the zero point is here, or half the size of the stock if it is in the middle. A negative value is in the opposite direction. The size of the probe is already taken into account.', { axis });
+};
+
+export const getSideDistanceHelp = () => i18n._('How far the probe moves sideways before it probes each side: the dashed line in the picture. The probe starts diagonally off the corner, so enter more than its distance to the corner. Otherwise it passes the workpiece without touching it. Enter more if the corner is rounded or chamfered.');
 
 const getDirectionName = (axis, distance) => `${axis}${(distance < 0) ? '−' : '+'}`;
 
@@ -234,7 +320,7 @@ export const getStepDescription = (step, { units, wcs }) => {
     return i18n._('Wait {{duration}} s', { duration: step.duration });
   }
   if (type === STEP_SET_WORK_POSITION) {
-    return i18n._('Set {{wcs}}: the measured position becomes {{position}}', {
+    return i18n._('Set {{wcs}}: measured position = {{position}}', {
       wcs,
       position: step.positions
         .map(({ axis, surfaceValue }) => `${axis}${formatLength(surfaceValue, units, { hasUnit: false })}`)

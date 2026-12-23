@@ -22,6 +22,7 @@ import {
   PROBE_OPERATION_EDGE,
   PROBE_OPERATION_Z
 } from './constants';
+import { getProbeDirections } from './wizard';
 
 export const DIAGRAM_WIDTH = 240;
 export const DIAGRAM_HEIGHT = 180;
@@ -52,6 +53,25 @@ const drawProbe = (cx, cy) => circle('probe', cx, cy, 6);
 const drawWorkPosition = (params, values, x, y, anchor = 'start') => (
   params.isMeasureOnly ? [] : [text(x, y, { name: 'workPosition', values }, { role: 'work-position', anchor })]
 );
+
+/**
+ * @brief Finds out on which side of a surface the zero point is.
+ * @param direction - the direction in which the surface is probed: 1 or -1
+ * @param workPosition - the work position of the surface
+ * @return 1 if the zero point is further in the probe direction, -1 if it is in the opposite direction, 0 if
+ *   it is on the surface or unknown
+ */
+const getZeroSide = (direction, workPosition) => Math.sign(-direction * workPosition) || 0;
+
+/**
+ * @brief Marks a point with a cross.
+ * @param x, y - the point
+ * @return the shapes
+ */
+const drawCross = (x, y) => [
+  line('cross', [[x - 8, y], [x + 8, y]]),
+  line('cross', [[x, y - 8], [x, y + 8]])
+];
 
 /**
  * @brief Moves the points of shapes.
@@ -109,6 +129,8 @@ const drawZ = (profile, params) => {
   const plateHeight = 14;
   const isTouchPlate = (profile.kind === PROBE_KIND_TOUCH_PLATE);
   const touchY = isTouchPlate ? surfaceY - plateHeight : surfaceY;
+  const zeroSide = getZeroSide(getProbeDirections(PROBE_OPERATION_Z, params).Z, params.workPosition);
+  const zeroY = { '-1': 96, '0': surfaceY, '1': 160 }[zeroSide];
 
   return [
     rect('workpiece', 30, surfaceY, 180, 44),
@@ -126,7 +148,8 @@ const drawZ = (profile, params) => {
       circle('probe', 120, 66, 4)
     ]),
     arrow([138, 60], [138, touchY - 2], 0),
-    ...(params.isMeasureOnly ? [] : [line('work-position', [[22, surfaceY], [218, surfaceY]])]),
+    ...(params.isMeasureOnly ? [] : [line('work-position', [[22, zeroY], [218, zeroY]])]),
+    ...(zeroSide ? drawWorkPosition(params, { Z: 0 }, 200, zeroY - 4, 'end') : []),
     ...drawWorkPosition(params, { Z: params.workPosition }, 26, surfaceY - 5)
   ];
 };
@@ -136,6 +159,8 @@ const drawEdge = (profile, params) => {
   const isTouchPlate = (profile.kind === PROBE_KIND_TOUCH_PLATE);
   const wallWidth = isTouchPlate ? 10 : 0;
   const isAlongX = ['left', 'right'].includes(side);
+  const [direction] = Object.values(getProbeDirections(PROBE_OPERATION_EDGE, params));
+  const zeroSide = getZeroSide(direction, workPosition);
 
   // Drawn at the left side. For the front, x becomes the distance below the front.
   const toFront = ([x, y]) => [MIDDLE_X + (y - MIDDLE_Y), FRONT + (LEFT - x)];
@@ -145,17 +170,28 @@ const drawEdge = (profile, params) => {
     arrow([touchX - 14, MIDDLE_Y], [touchX - 3, MIDDLE_Y], 0),
     drawProbe(touchX - 22, MIDDLE_Y)
   ];
+  const zeroX = LEFT + ((zeroSide > 0) ? 112 : -38);
+  const zeroY = FRONT - ((zeroSide > 0) ? 75 : -36);
+  const hasZeroLine = !params.isMeasureOnly && (zeroSide !== 0);
 
   const shapes = isAlongX ? [
     drawWorkpiece(),
     line('surface', [[LEFT, WORKPIECE.y], [LEFT, FRONT]]),
     ...moving,
-    ...drawWorkPosition(params, { X: workPosition }, LEFT + 4, WORKPIECE.y - 6)
+    ...drawWorkPosition(params, { X: workPosition }, LEFT + 4, WORKPIECE.y - 6),
+    ...(hasZeroLine ? [
+      line('work-position', [[zeroX, WORKPIECE.y - 6], [zeroX, FRONT + 6]]),
+      ...drawWorkPosition(params, { X: 0 }, zeroX, WORKPIECE.y - 10, 'middle')
+    ] : [])
   ] : [
     drawWorkpiece(),
     line('surface', [[LEFT, FRONT], [LEFT + WORKPIECE.width, FRONT]]),
     ...mapShapes(moving, toFront),
-    ...drawWorkPosition(params, { Y: workPosition }, LEFT + WORKPIECE.width + 4, FRONT - 4)
+    ...drawWorkPosition(params, { Y: workPosition }, LEFT + WORKPIECE.width + 4, FRONT - 4),
+    ...(hasZeroLine ? [
+      line('work-position', [[LEFT - 6, zeroY], [LEFT + WORKPIECE.width + 6, zeroY]]),
+      ...drawWorkPosition(params, { Y: 0 }, LEFT + WORKPIECE.width + 10, zeroY + 4)
+    ] : [])
   ];
 
   return [
@@ -164,7 +200,25 @@ const drawEdge = (profile, params) => {
   ];
 };
 
-const drawOutsideCorner = (params, values) => {
+/**
+ * @brief Marks the zero point of a corner operation, if it is not the corner itself. Its place only shows the
+ *   direction, not the distance.
+ * @param params - the operation parameters
+ * @param sides - where the zero point is, from getZeroSide(): { X, Y }
+ * @param corner - [x, y] of the corner
+ * @param distances - the distances to draw in the probe direction and against it: { along: [x, y], against: [x, y] }
+ * @return the shapes
+ */
+const drawZeroPoint = (params, sides, [cornerX, cornerY], { along, against }) => {
+  if (params.isMeasureOnly || (sides.X === 0 && sides.Y === 0)) {
+    return [];
+  }
+  const getDistance = (side, index) => ({ '-1': against[index], '0': 0, '1': along[index] }[side]);
+  const [x, y] = [cornerX + getDistance(sides.X, 0), cornerY + getDistance(sides.Y, 1)];
+  return [...drawCross(x, y), circle('cross', x, y, 5)];
+};
+
+const drawOutsideCorner = (params, values, zeroSides) => {
   const start = [LEFT - 22, FRONT + 22];
   const besideX = [start[0], FRONT - 20];
   const besideY = [LEFT + 20, start[1]];
@@ -176,13 +230,15 @@ const drawOutsideCorner = (params, values) => {
     line('move', [start, besideX]),
     arrow(besideX, [LEFT - 2, besideX[1]], 0),
     line('move', [start, besideY]),
+    text(start[0] + 12, start[1] + 14, { name: 'sideDistance', length: params.sideDistance }, { anchor: 'start' }),
     arrow(besideY, [besideY[0], FRONT + 2], 1),
     drawProbe(...start),
-    ...drawWorkPosition(params, values, LEFT + 6, FRONT - 6)
+    ...drawWorkPosition(params, values, LEFT + 6, FRONT - 6),
+    ...drawZeroPoint(params, zeroSides, [LEFT, FRONT], { along: [104, -74], against: [-12, 12] })
   ];
 };
 
-const drawInsideCorner = (params, values) => {
+const drawInsideCorner = (params, values, zeroSides) => {
   const pocket = { x: 72, y: 56, width: 96, height: 68 };
   const pocketFront = pocket.y + pocket.height;
   const [probeX, probeY] = [pocket.x + 26, pocketFront - 26];
@@ -195,13 +251,21 @@ const drawInsideCorner = (params, values) => {
     arrow([probeX - 8, probeY], [pocket.x + 3, probeY], 0),
     arrow([probeX, probeY + 8], [probeX, pocketFront - 3], 1),
     drawProbe(probeX, probeY),
-    ...drawWorkPosition(params, values, pocket.x + 40, pocketFront + 12)
+    ...drawWorkPosition(params, values, pocket.x + 40, pocketFront + 12),
+    ...drawZeroPoint(params, zeroSides, [pocket.x, pocketFront], { along: [-12, 8], against: [82, -30] })
   ];
 };
 
 const drawCorner = (profile, params) => {
   const values = { X: params.workPositionX, Y: params.workPositionY };
-  const shapes = params.isInside ? drawInsideCorner(params, values) : drawOutsideCorner(params, values);
+  const directions = getProbeDirections(PROBE_OPERATION_CORNER, params);
+  const zeroSides = {
+    X: getZeroSide(directions.X, values.X),
+    Y: getZeroSide(directions.Y, values.Y)
+  };
+  const shapes = params.isInside
+    ? drawInsideCorner(params, values, zeroSides)
+    : drawOutsideCorner(params, values, zeroSides);
 
   return mirrorShapes(shapes, {
     isRight: params.corner.endsWith('right'),
@@ -223,8 +287,7 @@ const drawBore = (profile, params) => {
   return [
     drawWorkpiece(),
     circle('pocket', MIDDLE_X, MIDDLE_Y, radius),
-    line('work-position', [[MIDDLE_X - 8, MIDDLE_Y], [MIDDLE_X + 8, MIDDLE_Y]]),
-    line('work-position', [[MIDDLE_X, MIDDLE_Y - 8], [MIDDLE_X, MIDDLE_Y + 8]]),
+    ...drawCross(MIDDLE_X, MIDDLE_Y),
     ...(hasX ? [
       arrow([probeX - 7, probeY], [MIDDLE_X - halfChordX, probeY], 0),
       arrow([probeX + 7, probeY], [MIDDLE_X + halfChordX, probeY], 1)

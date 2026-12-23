@@ -8,12 +8,13 @@ import { mm2in } from 'app/lib/units';
  * @param units - the display units
  * @param hasUnit - false to leave out the unit
  * @param isFixed - true to always show all decimals, for measured values
- * @return the text, e.g. "12.5 mm"
+ * @return the text, e.g. "12.5 mm" or "−12.5 mm"
  */
 export const formatLength = (value, units, { hasUnit = true, isFixed = false } = {}) => {
   const isImperial = (units === IMPERIAL_UNITS);
   const fixedText = (isImperial ? mm2in(value) : value).toFixed(isImperial ? 4 : 3);
-  const text = isFixed ? fixedText : String(Number(fixedText));
+  // A line can break after a hyphen, but not after a minus sign
+  const text = (isFixed ? fixedText : String(Number(fixedText))).replace('-', '−');
   if (!hasUnit) {
     return text;
   }

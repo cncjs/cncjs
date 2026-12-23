@@ -23,7 +23,12 @@ import {
   getCornerName,
   getOperationName,
   getOperationParams,
-  getSideName
+  getSideDistanceHelp,
+  getSideName,
+  getWorkPositionFields,
+  getWorkPositionHelp,
+  getWorkPositionTitle,
+  getWorkPositions
 } from './wizard';
 import styles from './index.styl';
 
@@ -255,20 +260,14 @@ class Wizard extends PureComponent {
   }
 
   renderOperation(profile, operation) {
-    const { params, measureOnlyOperations } = this.state;
+    const { params } = this.state;
     const isTouchPlate = (profile.kind === PROBE_KIND_TOUCH_PLATE);
-    const isMeasureOnly = measureOnlyOperations.includes(operation);
 
     if (operation === PROBE_OPERATION_Z) {
-      return (
-        <div className="row">
-          {!isMeasureOnly && this.renderNumber('workPosition', i18n._('Z of the surface'))}
-        </div>
-      );
+      return null;
     }
 
     if (operation === PROBE_OPERATION_EDGE) {
-      const isAlongX = ['left', 'right'].includes(params.side);
       return (
         <div>
           {this.renderChoice({
@@ -278,10 +277,11 @@ class Wizard extends PureComponent {
             getName: getSideName,
             onSelect: (side) => this.setParam('side', side)
           })}
-          <div className="row">
-            {!isMeasureOnly && this.renderNumber('workPosition', isAlongX ? i18n._('X of the side') : i18n._('Y of the side'))}
-            {isTouchPlate && this.renderNumber('toolDiameter', i18n._('Tool Diameter'), { min: 0 })}
-          </div>
+          {isTouchPlate && (
+            <div className="row">
+              {this.renderNumber('toolDiameter', i18n._('Tool Diameter'), { min: 0 })}
+            </div>
+          )}
         </div>
       );
     }
@@ -298,8 +298,6 @@ class Wizard extends PureComponent {
           })}
           <div className="row">
             {this.renderNumber('diameter', i18n._('Diameter (approx.)'), { min: 0.1 })}
-            {!isMeasureOnly && params.axes.includes('x') && this.renderNumber('workPositionX', i18n._('X of the center'))}
-            {!isMeasureOnly && params.axes.includes('y') && this.renderNumber('workPositionY', i18n._('Y of the center'))}
           </div>
         </div>
       );
@@ -325,9 +323,7 @@ class Wizard extends PureComponent {
         <div className="row">
           {params.isInside
             ? this.renderNumber('pocketSize', i18n._('Pocket width (approx.)'), { min: 0.1 })
-            : this.renderNumber('sideDistance', i18n._('Move along the side'), { min: 0.1 })}
-          {!isMeasureOnly && this.renderNumber('workPositionX', i18n._('X of the corner'))}
-          {!isMeasureOnly && this.renderNumber('workPositionY', i18n._('Y of the corner'))}
+            : this.renderNumber('sideDistance', i18n._('Sideways move'), { min: 0.1, help: getSideDistanceHelp() })}
         </div>
       </div>
     );
@@ -335,25 +331,38 @@ class Wizard extends PureComponent {
 
   renderWorkPosition(operation) {
     const { wcs, canSelectWCS } = this.props;
-    const { measureOnlyOperations, targetWCS } = this.state;
+    const { params, measureOnlyOperations, targetWCS } = this.state;
     const isMeasureOnly = measureOnlyOperations.includes(operation);
+    const title = getWorkPositionTitle(operation);
 
     return (
-      <div className="form-group">
-        <label className="checkbox-inline">
-          <input type="checkbox" checked={!isMeasureOnly} onChange={() => this.toggleMeasureOnly(operation)} />
-          {i18n._('Set the work position')}
-        </label>
-        {!isMeasureOnly && canSelectWCS && (
-          <select
-            className={classNames('form-control', 'input-sm', styles.wcs)}
-            aria-label={i18n._('Work Coordinate System')}
-            value={targetWCS}
-            onChange={(event) => this.setState({ targetWCS: event.target.value })}
-          >
-            <option value="">{i18n._('{{wcs}} (active)', { wcs })}</option>
-            {GRBL_WCS.filter(item => item !== wcs).map(item => <option key={item} value={item}>{item}</option>)}
-          </select>
+      <div>
+        <div className="form-group">
+          <label className="checkbox-inline">
+            <input type="checkbox" checked={!isMeasureOnly} onChange={() => this.toggleMeasureOnly(operation)} />
+            {i18n._('Set the work position')}
+          </label>
+          {!isMeasureOnly && canSelectWCS && (
+            <select
+              className={classNames('form-control', 'input-sm', styles.wcs)}
+              aria-label={i18n._('Work Coordinate System')}
+              value={targetWCS}
+              onChange={(event) => this.setState({ targetWCS: event.target.value })}
+            >
+              <option value="">{i18n._('{{wcs}} (active)', { wcs })}</option>
+              {GRBL_WCS.filter(item => item !== wcs).map(item => <option key={item} value={item}>{item}</option>)}
+            </select>
+          )}
+        </div>
+        {!isMeasureOnly && (
+          <div className={styles.workPosition} role="group" aria-label={title}>
+            <div>{title}</div>
+            <div className="row">
+              {getWorkPositionFields(operation, params).map(({ key, axis }) => (
+                this.renderNumber(key, axis, { help: getWorkPositionHelp(operation, axis) })
+              ))}
+            </div>
+          </div>
         )}
       </div>
     );
@@ -437,7 +446,7 @@ class Wizard extends PureComponent {
             <ProbeDiagram
               operation={operation}
               profile={profile}
-              params={{ ...params, isMeasureOnly }}
+              params={{ ...params, ...getWorkPositions(operation, params), isMeasureOnly }}
               units={units}
             />
             {this.renderOperation(profile, operation)}
