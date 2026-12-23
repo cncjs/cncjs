@@ -1711,13 +1711,17 @@ class MarlinController {
           if (toolChangePolicy === TOOL_CHANGE_POLICY_MANUAL_TOOL_CHANGE_WCS) {
             // Probe the tool. The head is at the tool probe position; posz is a work position and cannot be
             // subtracted from tool_probe_z, a machine position.
-            lines.push('G91 [tool_probe_command] F[tool_probe_feedrate] Z[-tool_probe_distance]');
+            // Marlin runs only the first G command of a line, so G91 needs its own line.
+            lines.push('G91');
+            lines.push('[tool_probe_command] F[tool_probe_feedrate] Z[-tool_probe_distance]');
             // Set the current work Z position (posz) to the touch plate height
             lines.push('G92 Z[touch_plate_height]');
           } else if (toolChangePolicy === TOOL_CHANGE_POLICY_MANUAL_TOOL_CHANGE_TLO) {
             // Probe the tool. The head is at the tool probe position; posz is a work position and cannot be
             // subtracted from tool_probe_z, a machine position.
-            lines.push('G91 [tool_probe_command] F[tool_probe_feedrate] Z[-tool_probe_distance]');
+            // Marlin runs only the first G command of a line, so G91 needs its own line.
+            lines.push('G91');
+            lines.push('[tool_probe_command] F[tool_probe_feedrate] Z[-tool_probe_distance]');
             // Pause for 1 second
             lines.push('%wait 1');
             // Marlin has no tool length offset. G92 sets the work Z position itself, not an offset, so the

@@ -497,8 +497,8 @@ describe('MarlinController', () => {
     test.each([
       ['IGNORE_M6_COMMANDS', TOOL_CHANGE_POLICY_IGNORE_M6_COMMANDS, []],
       ['SEND_M6_COMMANDS', TOOL_CHANGE_POLICY_SEND_M6_COMMANDS, []],
-      ['MANUAL_TOOL_CHANGE_WCS', TOOL_CHANGE_POLICY_MANUAL_TOOL_CHANGE_WCS, ['G91 G38.2 F10 Z-1\n', 'G92 Z0\n']],
-      ['MANUAL_TOOL_CHANGE_TLO', TOOL_CHANGE_POLICY_MANUAL_TOOL_CHANGE_TLO, ['G91 G38.2 F10 Z-1\n', 'G4 S1\n', 'G92 Z0\n']],
+      ['MANUAL_TOOL_CHANGE_WCS', TOOL_CHANGE_POLICY_MANUAL_TOOL_CHANGE_WCS, ['G91\n', 'G38.2 F10 Z-1\n', 'G92 Z0\n']],
+      ['MANUAL_TOOL_CHANGE_TLO', TOOL_CHANGE_POLICY_MANUAL_TOOL_CHANGE_TLO, ['G91\n', 'G38.2 F10 Z-1\n', 'G4 S1\n', 'G92 Z0\n']],
       ['MANUAL_TOOL_CHANGE_CUSTOM_PROBING', TOOL_CHANGE_POLICY_MANUAL_TOOL_CHANGE_CUSTOM_PROBING, ['G53 G0 X5\n', 'G4 P100\n']],
     ])('%s writes the exact sequence', (name, policy, policyLines) => {
       runToolChange(policy);
@@ -509,7 +509,8 @@ describe('MarlinController', () => {
     test('converts pinned values to imperial units (G20)', () => {
       runToolChange(TOOL_CHANGE_POLICY_MANUAL_TOOL_CHANGE_WCS, 'G20');
       expect(writes.map(write => write.data)).toEqual(toolChangeSequence([
-        'G91 G38.2 F0.3937 Z-0.0394\n',
+        'G91\n',
+        'G38.2 F0.3937 Z-0.0394\n',
         'G92 Z0\n',
       ], IMPERIAL_ZERO));
     });

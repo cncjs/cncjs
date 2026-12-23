@@ -54,7 +54,8 @@ const TOOL_CONFIG = {
  *
  * Whether `G53` overrides `G91` follows the firmware sources: Grbl (gcode.c) and Smoothieware
  * (Robot.cpp) take a `G53` target as absolute; TinyG and g2core (`cm_set_model_target()`) and
- * Marlin (`get_destination_from_command()`) apply only the distance mode.
+ * Marlin (`get_destination_from_command()`) apply only the distance mode. Marlin runs only the first G
+ * command of a line, apart from the command after G53.
  */
 class MachineModel {
   position = { ...TOOL_CHANGE_POSITION };
@@ -69,7 +70,8 @@ class MachineModel {
 
   probeTravels = [];
 
-  constructor({ isG53AlwaysAbsolute, reportPosition }) {
+  constructor({ isG53AlwaysAbsolute, isFirstGCommandOnly, reportPosition }) {
+    this.isFirstGCommandOnly = isFirstGCommandOnly;
     this.isG53AlwaysAbsolute = isG53AlwaysAbsolute;
     this.reportPosition = reportPosition;
     this.report();
@@ -99,6 +101,11 @@ class MachineModel {
    * @param line - the line, with or without its line ending
    */
   run(line) {
+    if (this.isFirstGCommandOnly && !line.startsWith('G53')) {
+      // G91 G38.2 Z-1 -> G91
+      line = line.replace(/^(G[\d.]+)\s+G.*$/, '$1');
+    }
+
     const tofz = line.match(/^\{tofz:(.+)\}/);
     if (tofz) {
       this.toolOffset = Number(tofz[1]);
@@ -166,6 +173,7 @@ const CONTROLLERS = [
     name: 'Marlin',
     ControllerClass: MarlinController,
     isG53AlwaysAbsolute: false,
+    isFirstGCommandOnly: true,
     // M114 reports the work position only
     createReporter: (runner) => ({ wpos }) => {
       runner.state = { ...runner.state, pos: { ...runner.state.pos, ...wpos } };
@@ -182,7 +190,7 @@ const controllers = [];
  * @return the controller, the machine, and changeTool(toolLength), which runs one tool change and
  *   returns the machine position at each program pause
  */
-const setup = ({ ControllerClass, isG53AlwaysAbsolute, createReporter }, policy) => {
+const setup = ({ ControllerClass, isG53AlwaysAbsolute, isFirstGCommandOnly, createReporter }, policy) => {
   jest.spyOn(config, 'get').mockImplementation((key, defaultValue) => (
     { ...TOOL_CONFIG, 'tool.toolChangePolicy': policy, 'events': [] }[key] ?? defaultValue
   ));
@@ -192,6 +200,7 @@ const setup = ({ ControllerClass, isG53AlwaysAbsolute, createReporter }, policy)
 
   const machine = new MachineModel({
     isG53AlwaysAbsolute,
+    isFirstGCommandOnly,
     reportPosition: createReporter(controller.runner),
   });
   let positionsAtPause = [];

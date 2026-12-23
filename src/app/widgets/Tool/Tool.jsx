@@ -211,7 +211,8 @@ class Tool extends PureComponent {
 
       if (controller.type === MARLIN) {
         lines.push('; Probe the tool');
-        lines.push('G91 [tool_probe_command] F[tool_probe_feedrate] Z[-tool_probe_distance]');
+        lines.push('G91');
+        lines.push('[tool_probe_command] F[tool_probe_feedrate] Z[-tool_probe_distance]');
         if (toolChangePolicy === TOOL_CHANGE_POLICY_MANUAL_TOOL_CHANGE_WCS) {
           lines.push('; Set the current work Z position (posz) to the touch plate height');
           lines.push('G92 Z[touch_plate_height]');
