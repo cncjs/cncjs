@@ -121,6 +121,31 @@ test('keeps the state from the server when the callback of a stopped run arrives
   expect(widget.state.run.status).toBe('stopped');
 });
 
+test.each(['failed', 'stopped'])('forgets a %s run once the user has dismissed its message', (status) => {
+  const widget = createWidget();
+  const message = 'Grbl was reset.';
+
+  widget.actions.openProbeDialog({ operation: 'z' });
+  widget.controllerEvents['probe:state']({ status, message });
+  widget.actions.closeProbeDialog();
+  expect(widget.renderRun()).toBeNull();
+
+  // A run of another client has no dialog here, so the widget shows the message
+  widget.controllerEvents['probe:state']({ status, message });
+  expect(widget.renderRun()).not.toBeNull();
+  widget.actions.dismissRun();
+  expect(widget.renderRun()).toBeNull();
+});
+
+test('does not forget a run that is going on', () => {
+  const widget = createWidget();
+
+  widget.controllerEvents['probe:state']({ status: 'running', request: { operation: 'z' } });
+  widget.actions.dismissRun();
+
+  expect(widget.state.run.status).toBe('running');
+});
+
 test('a run from another client blocks this one, and its details can be shown', () => {
   const widget = createWidget();
   setGrblState(widget, { activeState: 'Idle' });

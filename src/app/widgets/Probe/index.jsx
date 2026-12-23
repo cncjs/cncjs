@@ -167,8 +167,14 @@ class ProbeWidget extends PureComponent {
       openRunDialog: () => {
         this.setState(({ run }) => ({ dialogRequest: run.request }));
       },
+      // The user has read the result, so the widget does not show it again
       closeProbeDialog: () => {
         this.setState({ dialogRequest: null });
+        this.actions.dismissRun();
+      },
+      // Forgets a finished run
+      dismissRun: () => {
+        this.setState(({ run }) => (isBusy(run) ? {} : { run: { status: PROBE_STATUS_IDLE } }));
       },
       // The progress and the result come with the probe:state event. The callback also reports a request
       // that the server has refused.
@@ -527,7 +533,18 @@ class ProbeWidget extends PureComponent {
       if (status === PROBE_STATUS_SUCCEEDED || status === PROBE_STATUS_IDLE) {
         return null;
       }
-      return <div className="alert alert-danger" role="alert">{message}</div>;
+      // This run was not shown in the dialog, e.g. because another client has started it
+      return (
+        <div className="alert alert-danger alert-dismissible" role="alert">
+          <button
+            type="button" className="close" aria-label={i18n._('Dismiss')}
+            onClick={this.actions.dismissRun}
+          >
+            <span aria-hidden="true">&times;</span>
+          </button>
+          {message}
+        </div>
+      );
     }
 
     render() {
