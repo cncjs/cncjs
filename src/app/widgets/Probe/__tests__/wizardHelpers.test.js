@@ -2,7 +2,7 @@
 import { validateProbeProfile } from '../../../../server/lib/probe/profiles';
 import { getMeasurementResults, planProbeOperation } from '../../../../server/lib/probe/operations';
 import { parseLength } from '../LengthInput';
-import { createProbeDiagram } from '../probeDiagram';
+import { createProbeDiagram } from '../diagramShapes';
 import {
   DEFAULT_PARAMS,
   KIND_OPERATIONS,
@@ -13,7 +13,7 @@ import {
   getWorkPositionFields,
   getWorkPositions,
   getWarnings
-} from '../wizard';
+} from '../wizardHelpers';
 
 jest.mock('app/components/Tooltip', () => ({ Infotip: 'Infotip' }));
 jest.mock('app/lib/i18n', () => ({

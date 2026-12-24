@@ -15,7 +15,7 @@ import {
   STEP_PROBE
 } from './constants';
 import ProbeDiagram from './ProbeDiagram';
-import { getOperationName, getResultRows, getStartInstruction, getStepDescription, getWarnings } from './wizard';
+import { getOperationName, getResultRows, getStartInstruction, getStepDescription, getWarnings } from './wizardHelpers';
 import styles from './index.styl';
 
 const isComment = (line) => line.startsWith(';') || line.startsWith('%');

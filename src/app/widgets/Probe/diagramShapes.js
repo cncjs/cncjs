@@ -22,7 +22,7 @@ import {
   PROBE_OPERATION_EDGE,
   PROBE_OPERATION_Z
 } from './constants';
-import { getProbeDirections } from './wizard';
+import { getProbeDirections } from './wizardHelpers';
 
 export const DIAGRAM_WIDTH = 240;
 export const DIAGRAM_HEIGHT = 180;

@@ -9,7 +9,7 @@ import {
   PROBE_KIND_TOUCH_PLATE
 } from './constants';
 import LengthInput from './LengthInput';
-import { KIND_OPERATIONS, createProfile, getKindName, getOperationName } from './wizard';
+import { KIND_OPERATIONS, createProfile, getKindName, getOperationName } from './wizardHelpers';
 
 const KINDS = [PROBE_KIND_3D_PROBE, PROBE_KIND_TOUCH_PLATE, PROBE_KIND_NEEDLE];
 

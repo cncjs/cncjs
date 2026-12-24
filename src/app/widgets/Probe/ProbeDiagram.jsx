@@ -3,8 +3,8 @@ import PropTypes from 'prop-types';
 import React, { PureComponent } from 'react';
 import i18n from 'app/lib/i18n';
 import { formatLength } from './format';
-import { DIAGRAM_HEIGHT, DIAGRAM_WIDTH, createProbeDiagram, getArrowHead } from './probeDiagram';
-import { getOperationName } from './wizard';
+import { DIAGRAM_HEIGHT, DIAGRAM_WIDTH, createProbeDiagram, getArrowHead } from './diagramShapes';
+import { getOperationName } from './wizardHelpers';
 import styles from './index.styl';
 
 const joinPoints = (points) => points.map(point => point.join(',')).join(' ');
@@ -28,7 +28,7 @@ class ProbeDiagram extends PureComponent {
 
   /**
    * @brief Writes a label of the diagram.
-   * @param label - { name, length, values } (see probeDiagram.js); lengths are in mm, null while the user
+   * @param label - { name, length, values } (see diagramShapes.js); lengths are in mm, null while the user
    *   types
    * @return the text
    */

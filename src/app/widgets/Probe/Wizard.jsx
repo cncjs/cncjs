@@ -29,7 +29,7 @@ import {
   getWorkPositionHelp,
   getWorkPositionTitle,
   getWorkPositions
-} from './wizard';
+} from './wizardHelpers';
 import styles from './index.styl';
 
 const SIDES = ['left', 'right', 'front', 'back'];

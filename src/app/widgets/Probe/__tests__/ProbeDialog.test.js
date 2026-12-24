@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import controller from 'app/lib/controller';
 import { getMeasurementResults, planProbeOperation } from '../../../../server/lib/probe/operations';
 import ProbeDialog from '../ProbeDialog';
-import { createProfile } from '../wizard';
+import { createProfile } from '../wizardHelpers';
 
 jest.mock('app/lib/i18n', () => ({
   _: (text, values = {}) => text.replace(/{{(\w+)}}/g, (_match, name) => values[name])
