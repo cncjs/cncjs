@@ -57,7 +57,7 @@ const createGrblAnswers = (parse, getContactX) => (line, failure) => {
     parse('ok');
     return;
   }
-  if (PROBE_MOVE.test(line)) {
+  if (PROBE_MOVE.test(line) && failure !== 'no report') {
     parse(`[PRB:${(getContactX() + WORK_OFFSET_X).toFixed(3)},0.000,-5.000:1]`);
   }
   parse('ok');
@@ -125,7 +125,7 @@ const controllers = [];
  * @brief Connects a controller to a device that answers every line.
  * @param entry - the entry of CONTROLLERS
  * @param getFailure - optional; gets a line and the number of lines before it, and returns how the
- *   line fails: 'error', 'no contact', or undefined
+ *   line fails: 'error', 'no contact', 'no report' (Grbl and Smoothie), or undefined
  * @param contactsX - optional; the work X of each contact in turn
  * @return the controller, the lines written, answerAll() and the messages sent to the Console
  */
@@ -544,6 +544,23 @@ describe('Grbl reports', () => {
 
     expect(onEnd.mock.calls[0][0].message).toContain(message);
     expect(lines).toEqual([]);
+  });
+
+  test('ends the sequence if a contact is not reported', () => {
+    let probeMoves = 0;
+    const { controller, lines, answerAll, states } = setup(grbl, (line) => {
+      probeMoves += PROBE_MOVE.test(line) ? 1 : 0;
+      return (probeMoves === 2) ? 'no report' : undefined;
+    });
+    const onEnd = jest.fn();
+
+    controller.command('probe:run', REQUEST, onEnd);
+    answerAll();
+
+    expect(onEnd.mock.calls).toEqual([[{ message: expect.stringContaining('did not report the contact') }]]);
+    expect(states[states.length - 1]).toMatchObject({ status: 'failed', results: [] });
+    expect(lines.filter(line => OFFSET.test(line) || line.includes('NaN'))).toEqual([]);
+    expect(PROBE_MOVE.test(lines.filter(line => line.startsWith('G1 ') || PROBE_MOVE.test(line)).pop())).toBe(true);
   });
 
   test('a reset from outside ends the sequence', () => {

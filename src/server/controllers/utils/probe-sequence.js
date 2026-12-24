@@ -175,6 +175,10 @@ export class ProbeRunner {
       onProgress: (finishedLines) => {
         this.finishedLines = finishedLines;
         this.onChange(this.getState());
+        if (this.isContactMissing()) {
+          // The next lines would use no contact, or an earlier one
+          this.feeder.stopSequence('Probing stopped: the controller did not report the contact. The rest of the sequence was not sent.');
+        }
       },
       onEnd: (err) => {
         if (this.status === PROBE_STATUS_STOPPING) {
@@ -225,6 +229,16 @@ export class ProbeRunner {
     }
     this.contacts = [...this.contacts, { ...position }];
     this.onChange(this.getState());
+  }
+
+  /**
+   * @brief Checks whether a probe move was answered without a report of its contact.
+   * @return true if a finished probe step has no contact
+   */
+  isContactMissing() {
+    const { steps, finishedSteps, contacts } = this.getState();
+    const finishedProbeSteps = steps.slice(0, finishedSteps).filter(({ type }) => type === STEP_PROBE);
+    return finishedProbeSteps.length > contacts.length;
   }
 
   /**
