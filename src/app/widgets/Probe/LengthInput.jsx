@@ -48,10 +48,12 @@ class LengthInput extends PureComponent {
   };
 
   componentWillReceiveProps(nextProps) {
-    const isTypedValue = (nextProps.value === parseLength(this.state.text, this.getUnits(nextProps)));
-    if (nextProps.units !== this.props.units || !isTypedValue) {
-      this.setState({ text: this.formatValue(nextProps) });
-    }
+    const hasNewUnits = (nextProps.units !== this.props.units);
+    // While the user types, this.state does not have the new text yet
+    this.setState(({ text }) => {
+      const isTypedValue = (nextProps.value === parseLength(text, this.getUnits(nextProps)));
+      return (hasNewUnits || !isTypedValue) ? { text: this.formatValue(nextProps) } : {};
+    });
   }
 
   /**
