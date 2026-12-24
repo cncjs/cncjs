@@ -105,7 +105,7 @@
   "Continue": "Fortsett",
   "The connection to {{- port}} was lost. Check the machine before reconnecting.": "Tilkoblingen til {{- port}} ble brutt. Kontroller maskinen før du kobler til igjen.",
   "Reconnect": "Koble til igjen",
-  "Disconnected from the server.": "",
+  "Disconnected from the server.": "Koblet fra serveren.",
   "Reload": "Last på nytt",
   "Fork Widget": "Fork widget",
   "Are you sure you want to fork this widget?": "Er du sikker på at du vil forke denne widgeten?",

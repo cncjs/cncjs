@@ -118,7 +118,7 @@
   "Waiting for the planner to empty...": "Чекаємо, поки планувальник спорожніє...",
   "The connection to {{- port}} was lost. Check the machine before reconnecting.": "Підключення до {{- port}} втрачено. Перед повторним підключенням перевірте верстат.",
   "Reconnect": "Перепідключити",
-  "Disconnected from the server.": "",
+  "Disconnected from the server.": "З'єднання з сервером втрачено.",
   "Reload": "Перезавантажити",
   "Fork Widget": "Дублювати віджет",
   "Are you sure you want to fork this widget?": "Ви впевнені, що хочете дублювати цей віджет?",

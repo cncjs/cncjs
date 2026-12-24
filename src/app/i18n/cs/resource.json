@@ -105,7 +105,7 @@
   "Continue": "Pokračovat",
   "The connection to {{- port}} was lost. Check the machine before reconnecting.": "Připojení k {{- port}} bylo ztraceno. Před opětovným připojením zkontrolujte stroj.",
   "Reconnect": "Znovu připojit",
-  "Disconnected from the server.": "",
+  "Disconnected from the server.": "Odpojeno od serveru.",
   "Reload": "Obnovit",
   "Fork Widget": "Vytvořit kopii widgetu",
   "Are you sure you want to fork this widget?": "Opravdu chcete forkout tento widget?",

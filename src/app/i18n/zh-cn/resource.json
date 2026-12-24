@@ -105,7 +105,7 @@
   "Continue": "继续",
   "The connection to {{- port}} was lost. Check the machine before reconnecting.": "与 {{- port}} 的连接已断开。重新连接前请检查机器。",
   "Reconnect": "重新连接",
-  "Disconnected from the server.": "",
+  "Disconnected from the server.": "已与服务器断开连接。",
   "Reload": "重载",
   "Fork Widget": "复制组件",
   "Are you sure you want to fork this widget?": "你确定需要复制该组件吗？",

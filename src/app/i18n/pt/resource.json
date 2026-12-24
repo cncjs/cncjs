@@ -105,7 +105,7 @@
   "Continue": "Continuar",
   "The connection to {{- port}} was lost. Check the machine before reconnecting.": "A conexão a {{- port}} foi perdida. Verifique a máquina antes de voltar a ligar.",
   "Reconnect": "Reconectar",
-  "Disconnected from the server.": "",
+  "Disconnected from the server.": "Desconectado do servidor.",
   "Reload": "Recarregar",
   "Fork Widget": "Duplicar Módulo",
   "Are you sure you want to fork this widget?": "Tem certeza de que deseja duplicar este módulo?",

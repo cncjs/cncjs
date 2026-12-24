@@ -105,7 +105,7 @@
   "Continue": "続行",
   "The connection to {{- port}} was lost. Check the machine before reconnecting.": "{{- port}} との接続が失われました。再接続する前にマシンを確認してください。",
   "Reconnect": "再接続",
-  "Disconnected from the server.": "",
+  "Disconnected from the server.": "サーバーから切断されました。",
   "Reload": "リロード",
   "Fork Widget": "ウィジェットの複製",
   "Are you sure you want to fork this widget?": "本当にウィジェットを複製しますか？",

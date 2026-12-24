@@ -105,7 +105,7 @@
   "Continue": "Continuar",
   "The connection to {{- port}} was lost. Check the machine before reconnecting.": "Se perdió la conexión con {{- port}}. Compruebe la máquina antes de volver a conectar.",
   "Reconnect": "Reconectar",
-  "Disconnected from the server.": "",
+  "Disconnected from the server.": "Desconectado del servidor.",
   "Reload": "Recargar",
   "Fork Widget": "Bifurcar widget",
   "Are you sure you want to fork this widget?": "¿Está seguro que desea bifurcar este widget?",

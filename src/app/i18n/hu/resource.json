@@ -105,7 +105,7 @@
   "Continue": "Folytatás",
   "The connection to {{- port}} was lost. Check the machine before reconnecting.": "A kapcsolat a(z) {{- port}} porttal megszakadt. Az újracsatlakozás előtt ellenőrizze a gépet.",
   "Reconnect": "Újracsatlakozás",
-  "Disconnected from the server.": "",
+  "Disconnected from the server.": "A kapcsolat a szerverrel megszakadt.",
   "Reload": "Újratöltés",
   "Fork Widget": "Widget kettéválasztása",
   "Are you sure you want to fork this widget?": "Biztosan ketté akarja választani ezt a widgetet?",

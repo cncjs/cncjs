@@ -105,7 +105,7 @@
   "Continue": "Продолжить",
   "The connection to {{- port}} was lost. Check the machine before reconnecting.": "Подключение к {{- port}} потеряно. Перед повторным подключением проверьте станок.",
   "Reconnect": "Переподключить",
-  "Disconnected from the server.": "",
+  "Disconnected from the server.": "Соединение с сервером потеряно.",
   "Reload": "Перезагрузить",
   "Fork Widget": "Форкнуть виджет",
   "Are you sure you want to fork this widget?": "Вы уверены, что хотите форкнуть этот виджет?",

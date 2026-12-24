@@ -105,7 +105,7 @@
   "Continue": "Devam Et",
   "The connection to {{- port}} was lost. Check the machine before reconnecting.": "{{- port}} bağlantısı kesildi. Yeniden bağlanmadan önce makineyi kontrol edin.",
   "Reconnect": "Yeniden bağlan",
-  "Disconnected from the server.": "",
+  "Disconnected from the server.": "Sunucu bağlantısı kesildi.",
   "Reload": "Tekrar yükle",
   "Fork Widget": "Pencere Öğesini çoğalt",
   "Are you sure you want to fork this widget?": "Bu pencere öğesini çoğaltmak istediğinizden emin misiniz?",

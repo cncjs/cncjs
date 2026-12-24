@@ -105,7 +105,7 @@
   "Continue": "Ga Verder",
   "The connection to {{- port}} was lost. Check the machine before reconnecting.": "De verbinding met {{- port}} is verbroken. Controleer de machine voordat je opnieuw verbindt.",
   "Reconnect": "Opnieuw verbinden",
-  "Disconnected from the server.": "",
+  "Disconnected from the server.": "Verbinding met de server verbroken.",
   "Reload": "Herlaad",
   "Fork Widget": "Widget Binnenhalen",
   "Are you sure you want to fork this widget?": "Weet u zeker dat u deze widget wil binnenhalen?",
