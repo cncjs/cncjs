@@ -5,7 +5,7 @@ import GrblController from '../Grbl/GrblController';
 import MarlinController from '../Marlin/MarlinController';
 import SmoothieController from '../Smoothie/SmoothieController';
 import TinyGController from '../TinyG/TinyGController';
-import { createController } from './helpers/createController';
+import { answerParserStateQueries, createController } from './helpers/createController';
 
 jest.mock('../../lib/logger', () => {
   const createLogger = () => ({
@@ -29,6 +29,7 @@ const activeControllers = [];
 const setup = (ControllerClass) => {
   jest.spyOn(config, 'get').mockImplementation((key, defaultValue) => ((key === 'events') ? [] : defaultValue));
   const { controller, writes } = createController(ControllerClass);
+  answerParserStateQueries(controller);
   clearInterval(controller.queryTimer);
   clearInterval(controller.timer?.query);
   // An initialized connection: the first status report would otherwise run initController()

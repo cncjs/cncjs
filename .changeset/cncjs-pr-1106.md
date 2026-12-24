@@ -13,3 +13,4 @@ Applies to Grbl, Marlin, Smoothie and TinyG:
 - The built-in tool-change sequences start only when the machine has stopped at the M6. Resume is refused until the sequence has finished, and a failed or stopped sequence keeps the program paused.
 - The start hook runs before the program, and the stop hook runs once a stopped program has finished (on Grbl, after the reset that Stop sends from a feed hold).
 - A program cannot be loaded, unloaded or started while another one is active or still finishing after Stop.
+- On Grbl and Smoothie, the built-in tool change uses the units, the work coordinate system and the spindle state that the program has set. Before, it could use older values, leave the spindle off after the tool change, or move to positions in the wrong units.

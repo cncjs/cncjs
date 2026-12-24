@@ -10,7 +10,7 @@ import MarlinController from '../Marlin/MarlinController';
 import SmoothieController from '../Smoothie/SmoothieController';
 import TinyGController from '../TinyG/TinyGController';
 import { JOB_STREAM_FREE, M6_HANDOFF_SETTLED } from '../utils/job-stream-reservation';
-import { createController } from './helpers/createController';
+import { answerParserStateQueries, createController } from './helpers/createController';
 
 // The built-in tool-change sequence at an M6 pause (#1101 §6): it owns the Feeder, only its own
 // prompts continue or stop it (with their prompt ID), a failing line ends it, and the job cannot
@@ -35,7 +35,7 @@ jest.mock('../../lib/logger', () => {
 
 const activeControllers = [];
 
-const setup = (ControllerClass) => {
+const setup = (ControllerClass, { parserState = {} } = {}) => {
   jest.spyOn(config, 'get').mockImplementation((key, defaultValue) => {
     if (key === 'events') {
       return [];
@@ -46,6 +46,7 @@ const setup = (ControllerClass) => {
     return defaultValue;
   });
   const { controller, writes } = createController(ControllerClass);
+  answerParserStateQueries(controller, parserState);
   clearInterval(controller.queryTimer);
   clearInterval(controller.timer?.query);
   // An initialized connection: the first status report would otherwise run initController()
@@ -274,6 +275,24 @@ describe('Grbl built-in tool-change sequence', () => {
 
     // gcode:load ends every program with a %wait (G4 P0.5)
     expect(written(writes).slice(writesBeforeResume)).toEqual(['~', 'G0 X2\n', 'G4 P0.5\n']);
+  });
+
+  // While the program runs, cncjs does not ask for the parser state
+  test('uses the units, the work coordinate system and the spindle state that the program has set', () => {
+    const { controller, writes } = setup(GrblController, { parserState: { wcs: 'G55', units: 'G20', spindle: 'M3' } });
+    jest.spyOn(config, 'get').mockImplementation((key, defaultValue) => ({
+      'events': [],
+      'tool.toolChangePolicy': TOOL_CHANGE_POLICY_MANUAL_TOOL_CHANGE_WCS,
+      'tool.toolChangeX': 50.8,
+    }[key] ?? defaultValue));
+
+    startSequence(controller);
+    finishSequence(controller);
+
+    expect(written(writes)).toContain('G53 G0 X2.0000 Y0.0000\n');
+    expect(written(writes)).toContainEqual(expect.stringMatching(/^G10 L20 P2 Z/));
+    // The spindle restarts before the program goes on
+    expect(written(writes).slice(-2)).toEqual(['M3\n', 'G4 P5\n']);
   });
 
   test('receive buffer full at T2 M6: the prompt names T2 while Grbl reports T1, and Resume sends the block once', () => {

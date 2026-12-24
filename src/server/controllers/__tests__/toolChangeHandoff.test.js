@@ -17,7 +17,7 @@ import {
   M6_HANDOFF_PENDING,
   M6_HANDOFF_SETTLED,
 } from '../utils/job-stream-reservation';
-import { createController } from './helpers/createController';
+import { answerParserStateQueries, createController } from './helpers/createController';
 
 jest.mock('../../lib/logger', () => {
   const createLogger = () => ({
@@ -38,7 +38,7 @@ jest.mock('../../lib/logger', () => {
 
 const activeControllers = [];
 
-const setup = (ControllerClass, { toolChangePolicy = TOOL_CHANGE_POLICY_IGNORE_M6_COMMANDS } = {}) => {
+const setup = (ControllerClass, { toolChangePolicy = TOOL_CHANGE_POLICY_IGNORE_M6_COMMANDS, isParserStateAnswered = true } = {}) => {
   jest.spyOn(config, 'get').mockImplementation((key, defaultValue) => {
     if (key === 'events') {
       return [];
@@ -49,6 +49,9 @@ const setup = (ControllerClass, { toolChangePolicy = TOOL_CHANGE_POLICY_IGNORE_M
     return defaultValue;
   });
   const { controller, writes } = createController(ControllerClass);
+  if (isParserStateAnswered) {
+    answerParserStateQueries(controller);
+  }
   clearInterval(controller.queryTimer);
   clearInterval(controller.timer?.query);
   // An initialized connection: the first status report would otherwise run initController()
@@ -86,6 +89,69 @@ afterEach(() => {
     activeControllers.pop().destroy();
   }
   jest.restoreAllMocks();
+});
+
+describe.each([
+  ['Grbl', GrblController, '<Idle|MPos:0.000,0.000,0.000|FS:0,0>'],
+  ['Smoothie', SmoothieController, '<Idle|MPos:0.0000,0.0000,0.0000|WPos:0.0000,0.0000,0.0000>'],
+])('%s parser state at the M6', (_name, ControllerClass, IDLE) => {
+  const countQueries = (writes) => written(writes).filter((data) => data === '$G\n').length;
+
+  // The machine has stopped at the M6, and $G is not answered yet
+  const setupAtM6 = (toolChangePolicy) => {
+    const harness = setup(ControllerClass, { toolChangePolicy, isParserStateAnswered: false });
+    startAtM6(harness.controller);
+    harness.controller.runner.parse('ok');
+    harness.controller.runner.parse('ok');
+    expect(countQueries(harness.writes)).toBe(0);
+    harness.controller.runner.parse(IDLE);
+    expect(countQueries(harness.writes)).toBe(1);
+    return harness;
+  };
+
+  test.each([
+    ['Ignore M6', TOOL_CHANGE_POLICY_IGNORE_M6_COMMANDS],
+    ['built-in tool change', TOOL_CHANGE_POLICY_MANUAL_TOOL_CHANGE_WCS],
+  ])('%s: the handoff settles once the parser state is known', (_policyName, toolChangePolicy) => {
+    const { controller, writes } = setupAtM6(toolChangePolicy);
+    const writesAtM6 = written(writes);
+
+    // The next poll does not ask again
+    controller.queryStatusReport();
+    controller.runner.parse(IDLE);
+    expect(countQueries(writes)).toBe(1);
+    expect(written(writes).filter((data) => data !== '?')).toEqual(writesAtM6.filter((data) => data !== '?'));
+    expect(resumeCheck(controller).reason).toMatch(NOT_AT_M6);
+
+    controller.runner.parse('[GC:G0 G54 G17 G20 G90 G94 M3 M9 T1 F0 S1000]');
+    expect(handoffPhase(controller)).toBe(M6_HANDOFF_CONFIRMING);
+    controller.runner.parse('ok');
+    expect(handoffPhase(controller)).toBe(M6_HANDOFF_SETTLED);
+    expect(controller.runner.getModalGroup()).toMatchObject({ units: 'G20', spindle: 'M3' });
+    expect(controller.manualWrites.hasOutstandingWrites()).toBe(toolChangePolicy === TOOL_CHANGE_POLICY_MANUAL_TOOL_CHANGE_WCS);
+  });
+
+  test('asks again if the answer was lost', () => {
+    const { controller, writes } = setupAtM6();
+    controller.actionTime.queryParserState -= 2000;
+
+    controller.queryStatusReport();
+    controller.runner.parse(IDLE);
+
+    expect(countQueries(writes)).toBe(2);
+  });
+
+  test('an answer after Stop starts nothing', () => {
+    const { controller, writes } = setupAtM6(TOOL_CHANGE_POLICY_MANUAL_TOOL_CHANGE_WCS);
+    controller.command('gcode:stop');
+    const writesAtStop = written(writes);
+
+    controller.runner.parse('[GC:G0 G54 G17 G21 G90 G94 M3 M9 T1 F0 S1000]');
+    controller.runner.parse('ok');
+
+    expect(written(writes)).toEqual(writesAtStop);
+    expect(controller.feeder.size()).toBe(0);
+  });
 });
 
 describe('Grbl M6 handoff', () => {

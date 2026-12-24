@@ -88,6 +88,9 @@ import {
 const log = logger('controller:Grbl');
 const noop = _.noop;
 
+// How long the answer to $G at an M6 may take before it is asked for again, in ms
+const HANDOFF_PARSER_STATE_TIMEOUT = 2000;
+
 class GrblController {
     type = GRBL;
 
@@ -174,6 +177,9 @@ class GrblController {
     // refuses other G-code with error:9 while it jogs (gc_execute_line(), STATE_JOG).
     jogWriteCount = 0;
     isJogUnconfirmed = false;
+
+    // The machine has stopped at an M6, and the parser state there was asked for ($G)
+    isHandoffAwaitingParserState = false;
 
     // The tool the program selected last (its last T word sent), or null. The prompt of the
     // tool-change sequence names it: Grbl's parser state has not seen an M6 block's T word while
@@ -535,6 +541,7 @@ class GrblController {
 
               // Manual intervention waits until the machine has stopped at the M6
               this.jobStreamReservation.beginHandoff({ runToolChange: false });
+              this.isHandoffAwaitingParserState = false;
             } else if (toolChangePolicy === TOOL_CHANGE_POLICY_SEND_M6_COMMANDS) {
               // Send M6 commands
             } else if (isManualToolChange) {
@@ -549,6 +556,7 @@ class GrblController {
 
               // The tool-change sequence starts once the machine has stopped at the M6
               this.jobStreamReservation.beginHandoff({ runToolChange: true, tool: this.programTool });
+              this.isHandoffAwaitingParserState = false;
             }
           }
 
@@ -702,6 +710,7 @@ class GrblController {
             this.emit('serialport:read', res.raw);
           }
           this.actionMask.queryParserState.reply = false;
+          this.finishToolChangeHandoff();
           return;
         }
 
@@ -1079,10 +1088,7 @@ class GrblController {
         }
 
         if (this.isOpen()) {
-          this.actionMask.queryParserState.state = true;
-          this.actionMask.queryParserState.reply = false;
-          this.actionTime.queryParserState = now;
-          this.connection.write('$G\n');
+          this.writeParserStateQuery(now);
         }
       }, 500);
 
@@ -1255,6 +1261,7 @@ class GrblController {
       this.actionMask.replyStatusReport = false;
       this.actionTime.queryParserState = 0;
       this.actionTime.senderFinishTime = 0;
+      this.isHandoffAwaitingParserState = false;
 
       // After a confirmed reset or on a new connection, Grbl owes no status report and runs no jog
       this.statusQueries.clear();
@@ -1830,11 +1837,68 @@ class GrblController {
     }
 
     /**
+     * @brief Asks Grbl for its parser state ($G). The caller has checked that no other $G is unanswered.
+     * @param now - the current time in milliseconds
+     */
+    writeParserStateQuery(now) {
+      this.actionMask.queryParserState.state = true;
+      this.actionMask.queryParserState.reply = false;
+      this.actionTime.queryParserState = now;
+      this.connection.write('$G\n');
+    }
+
+    /**
+     * @brief Asks for the parser state at the M6. While a program runs, no $G is written, so the last one is
+     *   from before the start. The tool change needs what the program has set since: the units, the work
+     *   coordinate system and the spindle. Every program line is answered, so $G has room in the receive
+     *   buffer. Asks again if there is no answer in time.
+     */
+    requestHandoffParserState() {
+      const now = new Date().getTime();
+      const isUnanswered = this.isHandoffAwaitingParserState &&
+        (now - this.actionTime.queryParserState < HANDOFF_PARSER_STATE_TIMEOUT);
+      if (isUnanswered) {
+        return;
+      }
+
+      this.isHandoffAwaitingParserState = true;
+      this.writeParserStateQuery(now);
+    }
+
+    /**
+     * @brief Settles the M6 handoff once the parser state at the M6 is known. The built-in tool-change
+     *   sequence, if any, starts now.
+     */
+    finishToolChangeHandoff() {
+      if (!this.isHandoffAwaitingParserState) {
+        return;
+      }
+      this.isHandoffAwaitingParserState = false;
+
+      const phase = this.jobStreamReservation.getHandoffPhase();
+      if ((phase === null) || (phase === M6_HANDOFF_SETTLED)) {
+        return; // stopped in the meantime
+      }
+
+      const handoff = this.jobStreamReservation.settleHandoff();
+      log.debug(`The machine has stopped at the M6: runToolChange=${handoff.runToolChange}`);
+
+      if (handoff.runToolChange) {
+        this.jobStreamReservation.startToolChangeSequence();
+        this.command('tool:change', { tool: handoff.tool });
+      } else {
+        // Ignore M6: manual intervention, through the Console, widgets and macros, until Resume
+        this.feeder.unlock();
+        this.emit('serialport:read', 'The machine has stopped at the tool change (M6). Manual commands are accepted, one at a time, until you resume the program.');
+      }
+    }
+
+    /**
      * @brief Settles the M6 handoff on a status report that answers a query written after the last
      *   program reply, with no program line written since, and that shows Grbl Idle: every earlier
      *   line is answered and the motion has finished. A report that answers an earlier query is no
-     *   evidence, and a cached Idle is none either. The built-in tool-change sequence, if any,
-     *   starts now.
+     *   evidence, and a cached Idle is none either. The parser state is asked for before the handoff
+     *   settles.
      * @param activeState - the active state from the status report
      * @param queryReply - { mark } of the query the report answers, or null if no query was in line
      */
@@ -1849,17 +1913,7 @@ class GrblController {
         (mark.programLinesSent === this.sender.state.sent);
 
       if (isAfterLastProgramReply && (activeState === GRBL_ACTIVE_STATE_IDLE)) {
-        const handoff = this.jobStreamReservation.settleHandoff();
-        log.debug(`The machine has stopped at the M6: runToolChange=${handoff.runToolChange}`);
-
-        if (handoff.runToolChange) {
-          this.jobStreamReservation.startToolChangeSequence();
-          this.command('tool:change', { tool: handoff.tool });
-        } else {
-          // Ignore M6: manual intervention, through the Console, widgets and macros, until Resume
-          this.feeder.unlock();
-          this.emit('serialport:read', 'The machine has stopped at the tool change (M6). Manual commands are accepted, one at a time, until you resume the program.');
-        }
+        this.requestHandoffParserState();
         return;
       }
 

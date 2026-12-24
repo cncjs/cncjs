@@ -777,6 +777,8 @@ test('two clients share a tool-change prompt: it survives one client leaving, re
     controller.runner.parse('ok');
     controller.runner.parse('ok');
     controller.runner.parse(GRBL_IDLE);
+    controller.runner.parse('[GC:G0 G54 G17 G21 G90 G94 M5 M9 T1 F0 S0]');
+    controller.runner.parse('ok');
     for (let i = 0; (i < 20) && !controller.feeder.state.hold; ++i) {
       controller.runner.parse('ok');
     }

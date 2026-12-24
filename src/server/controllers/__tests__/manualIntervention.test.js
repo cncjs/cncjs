@@ -9,7 +9,7 @@ import {
 import GrblController from '../Grbl/GrblController';
 import MarlinController from '../Marlin/MarlinController';
 import { M6_HANDOFF_SETTLED } from '../utils/job-stream-reservation';
-import { createController } from './helpers/createController';
+import { answerParserStateQueries, createController } from './helpers/createController';
 
 jest.mock('../../lib/logger', () => {
   const createLogger = () => ({
@@ -41,6 +41,7 @@ const setup = (ControllerClass, { toolChangePolicy = TOOL_CHANGE_POLICY_IGNORE_M
     return defaultValue;
   });
   const { controller, writes } = createController(ControllerClass);
+  answerParserStateQueries(controller);
   clearInterval(controller.queryTimer);
   clearInterval(controller.timer?.query);
   // An initialized connection: the first status report would otherwise run initController()
