@@ -62,6 +62,14 @@ describe('evaluateExpression', () => {
     expect(res).toEqual(101);
   });
 
+  test('member expression with a variable as the key', () => {
+    const vars = { offsets: [10, 20, 30], i: 1, axis: { x: 5 }, name: 'x' };
+    expect(evaluateExpression('offsets[i]', vars)).toEqual(20);
+    expect(evaluateExpression('offsets[i + 1]', vars)).toEqual(30);
+    expect(evaluateExpression('axis[name]', vars)).toEqual(5);
+    expect(evaluateExpression('axis.x', vars)).toEqual(5);
+  });
+
   test('unresolved function expression', () => {
     const src = '(function(){console.log("Not Good")})';
     const res = evaluateExpression(src);
