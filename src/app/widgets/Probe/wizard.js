@@ -18,7 +18,7 @@ import {
 import { formatFeedrate, formatLength } from './format';
 
 // React escapes the texts, so i18next must not do it as well ("mm/min")
-const RAW_VALUES = { interpolation: { escapeValue: false } };
+const RAW_VALUES = { escapeValue: false };
 
 // The operations each kind of probe can be used for, as in the server's lib/probe/profiles.js
 export const KIND_OPERATIONS = {
@@ -293,7 +293,7 @@ export const getStepDescription = (step, { units, wcs }) => {
       direction: getDirectionName(axis, step.distance),
       distance: formatLength(Math.abs(step.distance), units),
       feedrate: formatFeedrate(step.feedrate, units),
-      ...RAW_VALUES
+      interpolation: RAW_VALUES
     };
     return step.isSlowPass
       ? i18n._('Probe {{direction}} again slowly, at {{feedrate}}', values)
@@ -303,14 +303,14 @@ export const getStepDescription = (step, { units, wcs }) => {
     return i18n._('Move {{direction}} by {{distance}}', {
       direction: getDirectionName(axis, step.distance),
       distance: formatLength(Math.abs(step.distance), units),
-      ...RAW_VALUES
+      interpolation: RAW_VALUES
     });
   }
   if (type === STEP_MOVE_TO) {
     return i18n._('Move {{axis}} to {{distance}} from the contact', {
       axis,
       distance: formatLength(Math.abs(step.offset), units),
-      ...RAW_VALUES
+      interpolation: RAW_VALUES
     });
   }
   if (type === STEP_MOVE_TO_MIDDLE) {
@@ -325,7 +325,7 @@ export const getStepDescription = (step, { units, wcs }) => {
       position: step.positions
         .map(({ axis, surfaceValue }) => `${axis}${formatLength(surfaceValue, units, { hasUnit: false })}`)
         .join(' '),
-      ...RAW_VALUES
+      interpolation: RAW_VALUES
     });
   }
   return type;
@@ -364,7 +364,7 @@ export const getResultRows = ({ request, results, steps, wcs }, units) => {
         ? i18n._('now {{wcs}} {{position}}', {
           wcs,
           position: `${axis}${formatLength(newPosition.surfaceValue, units, { hasUnit: false })}`,
-          ...RAW_VALUES
+          interpolation: RAW_VALUES
         })
         : ''
     };
