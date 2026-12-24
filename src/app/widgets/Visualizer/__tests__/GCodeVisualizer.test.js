@@ -26,6 +26,19 @@ describe('GCodeVisualizer theme refresh', () => {
     expect(workpiece.geometry.colorsNeedUpdate).toBe(true);
   });
 
+  test.each([
+    ['G17 G2 X10 Y0 Z3 I5 J0', 'z', 3],
+    ['G18 G3 X10 Y-3 Z0 I5 K0', 'y', -3],
+    ['G19 G2 X3 Y10 Z0 J5 K0', 'x', 3]
+  ])('interpolates the helical axis through the endpoint of %s', (code, axis, target) => {
+    const visualizer = new GCodeVisualizer();
+    const { vertices } = visualizer.render(code).children[0].geometry;
+
+    expect(vertices[0][axis]).toBeCloseTo(0);
+    expect(vertices[(vertices.length - 1) / 2][axis]).toBeCloseTo(target / 2);
+    expect(vertices[vertices.length - 1][axis]).toBeCloseTo(target);
+  });
+
   test('refreshColors does nothing without a toolpath', () => {
     const visualizer = new GCodeVisualizer();
     expect(() => visualizer.refreshColors()).not.toThrow();

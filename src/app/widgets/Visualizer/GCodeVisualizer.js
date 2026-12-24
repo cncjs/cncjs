@@ -83,7 +83,7 @@ class GCodeVisualizer {
 
         for (let i = 0; i < points.length; ++i) {
           const point = points[i];
-          const z = ((v2.z - v1.z) / points.length) * i + v1.z;
+          const z = v1.z + (v2.z - v1.z) * (i / divisions);
 
           if (plane === 'G17') { // XY-plane
             this.geometry.vertices.push(new THREE.Vector3(point.x, point.y, z));
