@@ -78,6 +78,15 @@ const createSimulatedController = () => {
 
       simulator.processLineAsync(line, parse);
     },
+    // Realtime commands arrive as raw bytes; hand them to the simulator as characters
+    writeBytes: (bytes) => {
+      const command = String.fromCharCode(...bytes);
+      written.push(command);
+      const response = simulator.processRealtimeCommand(command);
+      if (response) {
+        parse(response);
+      }
+    },
     close: (callback = () => {}) => callback(),
   };
 

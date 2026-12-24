@@ -406,8 +406,11 @@ describe('GrblController', () => {
       const { controller, writes } = setup();
 
       controller.command('gcode', ['G0 X0']);
+      // Start waits until the manual line is answered
+      controller.runner.parse('ok');
       controller.command('gcode:load', 'test.gcode', SHORT_PROGRAM);
       controller.command('gcode:start');
+      expect(controller.workflow.state).toBe(WORKFLOW_STATE_RUNNING);
       const writesAfterStart = writes.length;
       controller.command('feeder:start');
 
@@ -490,18 +493,31 @@ describe('GrblController', () => {
       expect(json).toEqual(expect.objectContaining({ name: 'test.gcode', total }));
     });
 
-    test('gcode:unload stops the workflow and clears the sender', () => {
+    test('gcode:unload clears the sender', () => {
       const { controller, writes, socketEvents } = setup();
 
       controller.command('gcode:load', 'test.gcode', SHORT_PROGRAM);
-      controller.command('gcode:start');
       controller.command('gcode:unload');
 
-      expect(writes.map(write => write.data)).toEqual(['G0 X0\n', 'G0 Y0\n', 'M30\n', 'G4 P0.5\n']);
+      expect(writes).toEqual([]);
       expect(controller.workflow.state).toBe(WORKFLOW_STATE_IDLE);
       expect(controller.sender.state.name).toBe('');
       expect(controller.sender.state.gcode).toBe('');
       expect(socketEvents.some(({ event }) => event === 'gcode:unload')).toBe(true);
+    });
+
+    test('gcode:unload is refused during a job and leaves the program and workflow as they are', () => {
+      const { controller, writes, socketEvents } = setup();
+
+      controller.command('gcode:load', 'test.gcode', SHORT_PROGRAM);
+      controller.command('gcode:start');
+      const workflowState = controller.workflow.state;
+      controller.command('gcode:unload');
+
+      expect(writes.map(write => write.data)).toEqual(['G0 X0\n', 'G0 Y0\n', 'M30\n', 'G4 P0.5\n']);
+      expect(controller.workflow.state).toBe(workflowState);
+      expect(controller.sender.state.name).toBe('test.gcode');
+      expect(socketEvents.some(({ event }) => event === 'gcode:unload')).toBe(false);
     });
 
     test('gcode:start streams the program up to the buffer limit and reports running state', () => {
@@ -536,7 +552,7 @@ describe('GrblController', () => {
       expect(controller.sender.state.hold).toBe(true);
     });
 
-    test('gcode:resume writes cycle start and streams the next line', () => {
+    test('gcode:resume writes cycle start; the next line waits until a reply frees receive buffer space', () => {
       const { controller, writes } = setup();
 
       controller.command('gcode:load', 'test.gcode', LONG_PROGRAM);
@@ -544,14 +560,40 @@ describe('GrblController', () => {
       controller.command('gcode:pause');
       controller.command('gcode:resume');
 
+      // Resume is no reply: the receive buffer is as full as before and no program line is written
       expect(writes.map(write => write.data)).toEqual([
         ...Array.from({ length: 17 }, () => 'G0 X10\n'),
         '!',
         '~',
-        'G0 X10\n',
       ]);
       expect(controller.workflow.state).toBe(WORKFLOW_STATE_RUNNING);
       expect(controller.sender.state.hold).toBe(false);
+      expect(controller.sender.state.received).toBe(0);
+      expect(controller.sender.sp.queue).toHaveLength(17);
+
+      // The oldest line's ok frees its bytes once, and the next line fits
+      controller.runner.parse('ok');
+      expect(controller.sender.state.received).toBe(1);
+      expect(writes.map(write => write.data).slice(19)).toEqual(['G0 X10\n']);
+      expect(controller.sender.sp.queue).toHaveLength(17);
+    });
+
+    test('an error after Resume frees the oldest line\'s bytes once and keeps the program-error policy', () => {
+      const { controller, writes } = setup();
+
+      controller.command('gcode:load', 'test.gcode', LONG_PROGRAM);
+      controller.command('gcode:start');
+      controller.command('gcode:pause');
+      controller.command('gcode:resume');
+      const { dataLength } = controller.sender.sp;
+
+      controller.runner.parse('error:20');
+
+      expect(controller.sender.state.received).toBe(1);
+      expect(controller.sender.sp.dataLength).toBe(dataLength - 'G0 X10\n'.length);
+      // The error pauses the program, so nothing more is written
+      expect(controller.workflow.state).toBe(WORKFLOW_STATE_PAUSED);
+      expect(writes.map(write => write.data).slice(19)).toEqual([]);
     });
 
     test('gcode:stop stops the workflow without writing', () => {

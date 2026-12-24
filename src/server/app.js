@@ -302,6 +302,13 @@ const appMain = () => {
     app.put(urljoin(settings.route, 'api/macros/:id'), api.macros.update);
     app.delete(urljoin(settings.route, 'api/macros/:id'), api.macros.__delete);
 
+    // Probe profiles
+    app.get(urljoin(settings.route, 'api/probe/profiles'), api.probe.fetch);
+    app.post(urljoin(settings.route, 'api/probe/profiles'), api.probe.create);
+    app.get(urljoin(settings.route, 'api/probe/profiles/:id'), api.probe.read);
+    app.put(urljoin(settings.route, 'api/probe/profiles/:id'), api.probe.update);
+    app.delete(urljoin(settings.route, 'api/probe/profiles/:id'), api.probe.__delete);
+
     // MDI
     app.get(urljoin(settings.route, 'api/mdi'), api.mdi.fetch);
     app.post(urljoin(settings.route, 'api/mdi'), api.mdi.create);

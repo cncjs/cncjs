@@ -47,7 +47,8 @@ test('blocks keypad jogging while collapsed and resumes it when expanded', () =>
   expect(controller.command).not.toHaveBeenCalled();
   widget.expand();
   widget.shuttleControlEvents.JOG(event(), { axis: 'x' });
-  expect(controller.command).toHaveBeenCalledTimes(3);
+  // G91, the move and G90 go as one request, so the server cannot refuse the G90 on its own
+  expect(controller.command.mock.calls).toEqual([['gcode', ['G91', 'G0 X1', 'G90']]]);
   widget.componentWillUnmount();
 });
 

@@ -23,6 +23,11 @@ class SPSendResponse {
       this.callback && this.callback(this);
     }
 
+    // Send-response keeps one line in flight and counts no buffer space
+    retireOldestLine() {
+      // Do nothing
+    }
+
     clear() {
       // Do nothing
     }
@@ -61,6 +66,14 @@ class SPCharCounting {
 
     process() {
       this.callback && this.callback(this);
+    }
+
+    // Frees the receive buffer space of the oldest line written and not yet answered
+    retireOldestLine() {
+      if (this.state.queue.length > 0) {
+        const lineLength = this.state.queue.shift();
+        this.state.dataLength -= lineLength;
+      }
     }
 
     reset() {
@@ -156,18 +169,19 @@ class Sender extends events.EventEmitter {
 
       // character-counting
       if (type === SP_TYPE_CHAR_COUNTING) {
+        // Sends lines into the free receive buffer space only; ack() frees a line's space when the
+        // line is answered, so next() without a reply (e.g. on Resume) cannot overfill the buffer
         this.sp = new SPCharCounting(options, (sp) => {
-          if (sp.queue.length > 0) {
-            const lineLength = sp.queue.shift();
-            sp.dataLength -= lineLength;
-          }
-
           while (!this.state.hold && (this.state.sent < this.state.total)) {
-            // Remove leading and trailing whitespace from both ends of a string
-            sp.line = sp.line || this.state.lines[this.state.sent].trim();
+            // A line that did not fit waits in sp.line, already filtered. The filter runs once per
+            // line: run again, it would pause again at an M0 or M1 the job has already paused at.
+            if (!sp.line) {
+              // Remove leading and trailing whitespace from both ends of a string
+              sp.line = this.state.lines[this.state.sent].trim();
 
-            if (this.dataFilter) {
-              sp.line = this.dataFilter(sp.line, this.state.context) || '';
+              if (this.dataFilter) {
+                sp.line = this.dataFilter(sp.line, this.state.context) || '';
+              }
             }
 
             // The newline character (\n) consumed the RX buffer space
@@ -179,7 +193,7 @@ class Sender extends events.EventEmitter {
             this.emit('change');
 
             if (sp.line.length === 0) {
-              this.ack(); // ack empty line
+              this.acknowledgeEmptyLine();
               continue;
             }
 
@@ -207,7 +221,7 @@ class Sender extends events.EventEmitter {
             this.emit('change');
 
             if (line.length === 0) {
-              this.ack(); // ack empty line
+              this.acknowledgeEmptyLine();
               continue;
             }
 
@@ -314,7 +328,8 @@ class Sender extends events.EventEmitter {
       this.emit('change');
     }
 
-    // Tells the sender an acknowledgement has received.
+    // Tells the sender the oldest unanswered line was answered (ok or error): counts it as received
+    // and, in character-counting, frees the receive buffer space it took. Sending more is next()'s job.
     // @return {boolean} Returns true on success, false otherwise.
     ack() {
       if (!this.state.gcode) {
@@ -326,12 +341,28 @@ class Sender extends events.EventEmitter {
       }
 
       this.state.received++;
+      this.sp && this.sp.retireOldestLine();
       this.emit('change');
 
       return true;
     }
 
-    // Tells the sender to send more data.
+    // Counts a line that is empty after filtering as answered. It is never written, so it takes no
+    // receive buffer space and gets no reply.
+    // @return {boolean} Returns true on success, false otherwise.
+    acknowledgeEmptyLine() {
+      if (this.state.received >= this.state.sent) {
+        return false;
+      }
+
+      this.state.received++;
+      this.emit('change');
+
+      return true;
+    }
+
+    // Tells the sender to send more data: as many lines as fit into the space that answered lines
+    // have freed (character-counting), or the next line (send-response).
     // @return {boolean} Returns true on success, false otherwise.
     next() {
       if (!this.state.gcode) {

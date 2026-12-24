@@ -8,6 +8,7 @@ import {
 import {
   MODAL_PREVIEW
 } from './constants';
+import { isPositiveProbeMove } from './probeCommands';
 import styles from './index.styl';
 
 class Probe extends PureComponent {
@@ -23,6 +24,7 @@ class Probe extends PureComponent {
         units,
         probeAxis,
         probeCommand,
+        isDirectionReversed,
         probeDepth,
         probeFeedrate,
         touchPlateHeight,
@@ -31,6 +33,7 @@ class Probe extends PureComponent {
       const displayUnits = (units === METRIC_UNITS) ? i18n._('mm') : i18n._('in');
       const feedrateUnits = (units === METRIC_UNITS) ? i18n._('mm/min') : i18n._('in/min');
       const step = (units === METRIC_UNITS) ? 1 : 0.1;
+      const isPositive = isPositiveProbeMove(probeCommand, isDirectionReversed);
 
       return (
         <div>
@@ -84,6 +87,32 @@ class Probe extends PureComponent {
               {probeAxis === 'Y' &&
                 <i>{i18n._('Probe Y Axis')}</i>}
             </p>
+          </div>
+          <div className="form-group">
+            <label className="control-label">{i18n._('Probe Direction')}</label>
+            <div className="btn-toolbar" role="toolbar" style={{ marginBottom: 5 }}>
+              <div className="btn-group btn-group-sm">
+                {[false, true].map(isPositiveButton => (
+                  <button
+                    key={String(isPositiveButton)}
+                    type="button"
+                    className={classNames(
+                      'btn',
+                      'btn-default',
+                      { 'btn-select': isPositive === isPositiveButton }
+                    )}
+                    aria-pressed={isPositive === isPositiveButton}
+                    onClick={() => {
+                      if (isPositive !== isPositiveButton) {
+                        actions.toggleDirection();
+                      }
+                    }}
+                  >
+                    {probeAxis}{isPositiveButton ? '+' : '-'}
+                  </button>
+                ))}
+              </div>
+            </div>
           </div>
           <div className="form-group">
             <label className="control-label">{i18n._('Probe Command')}</label>

@@ -18,6 +18,30 @@ export const SMOOTHIE_REALTIME_COMMANDS = [
   '\x18' // Reset (Ctrl-X)
 ];
 
+// Commands a client may send while a program runs or is paused: job controls (hold and cycle start
+// are the controller's suspend and resume lines), status and reset. Overrides are lines (M220,
+// M221) and are not listed.
+export const SMOOTHIE_COMMANDS_DURING_JOB = [
+  'gcode:stop',
+  'stop',
+  'gcode:pause',
+  'pause',
+  'gcode:resume',
+  'resume',
+  'feedhold',
+  'cyclestart',
+  'statusreport',
+  'reset',
+  'feeder:start',
+  'feeder:stop',
+];
+
+// Realtime commands a write may carry while a program runs or is paused: status and reset
+export const SMOOTHIE_REALTIME_COMMANDS_DURING_JOB = [
+  '?', // Current Status
+  '\x18', // Reset (Ctrl-X)
+];
+
 // http://linuxcnc.org/docs/html/gcode/overview.html#cap:modal-groups
 export const SMOOTHIE_MODAL_GROUPS = [
   { // Motion Mode (Defaults to G0)

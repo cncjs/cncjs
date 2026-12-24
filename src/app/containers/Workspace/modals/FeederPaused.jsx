@@ -7,9 +7,12 @@ import Modal from 'app/components/Modal';
 import controller from 'app/lib/controller';
 import i18n from 'app/lib/i18n';
 
+// promptId identifies a prompt of the built-in tool-change sequence. The server accepts Continue
+// and Stop for such a prompt only with its ID, once, so a stale dialog cannot answer a newer prompt.
 const FeederPaused = ({
   title,
   message,
+  promptId,
   onClose,
 }) => (
   <Modal
@@ -31,7 +34,7 @@ const FeederPaused = ({
         btnStyle="danger"
         onClick={chainedFunction(
           () => {
-            controller.command('feeder:stop');
+            controller.command('feeder:stop', { promptId });
           },
           onClose
         )}
@@ -41,7 +44,7 @@ const FeederPaused = ({
       <Button
         onClick={chainedFunction(
           () => {
-            controller.command('feeder:start');
+            controller.command('feeder:start', { promptId });
           },
           onClose
         )}
@@ -55,6 +58,7 @@ const FeederPaused = ({
 FeederPaused.propTypes = {
   title: PropTypes.string,
   message: PropTypes.string,
+  promptId: PropTypes.string,
   onClose: PropTypes.func
 };
 

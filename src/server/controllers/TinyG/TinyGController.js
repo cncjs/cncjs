@@ -8,6 +8,7 @@ import {
 import fsp from 'fs/promises';
 import * as gcodeParser from 'gcode-parser';
 import _ from 'lodash';
+import uuid from 'uuid';
 import * as autolevel from '../../lib/autolevel';
 import SerialConnection from '../../lib/SerialConnection';
 import EventTrigger from '../../lib/EventTrigger';
@@ -47,15 +48,49 @@ import {
   WRITE_SOURCE_FEEDER
 } from '../constants';
 import * as builtinCommand from '../utils/builtin-command';
+import {
+  checkClientRequestDuringJob,
+  checkFeederContinueRequest,
+  checkFeederStopRequest,
+  checkJobResumeRequest,
+  checkJobStartRequest,
+  checkProgramChangeDuringJob,
+  getPromptId,
+} from '../utils/client-requests';
 import { isM0, isM1, isM6, replaceM6 } from '../utils/gcode';
+import JobStreamReservation, {
+  JOB_STREAM_ACTIVE,
+  JOB_STREAM_AWAITING_DISCARD,
+  JOB_STREAM_SETTLING,
+  JOB_STREAM_STARTING,
+  M6_HANDOFF_CONFIRMING,
+  M6_HANDOFF_PENDING,
+  M6_HANDOFF_SETTLED,
+} from '../utils/job-stream-reservation';
+import ManualWriteTracker from '../utils/manual-writes';
+import {
+  PROBE_STOP_MAX_TIME,
+  PROBE_STOP_MIN_TIME,
+  ProbeRunner,
+  createModalRestoreLines,
+  createProbedPositionVariables,
+  createProbeSequence,
+  getProbeStartError,
+} from '../utils/probe-sequence';
+import { isRealtimeCommand } from '../utils/realtime';
+import { findToolNumber, getToolChangeMessage, isToolNumber } from '../utils/tool-change';
 import { in2mm, mapPositionToUnits, mapValueToUnits } from '../utils/units';
 import TinyGRunner from './TinyGRunner';
 import {
   TINYG,
   TINYG_PLANNER_BUFFER_LOW_WATER_MARK,
+  TINYG_SINGLE_CHARACTER_COMMANDS,
   TINYG_PLANNER_BUFFER_HIGH_WATER_MARK,
   TINYG_SERIAL_BUFFER_LIMIT,
-  TINYG_STATUS_CODES
+  TINYG_STATUS_CODES,
+  TINYG_COMMANDS_DURING_JOB,
+  TINYG_SINGLE_CHARACTER_COMMANDS_DURING_JOB,
+  TINYG_MACHINE_STATE_HOLD,
 } from './constants';
 
 const SENDER_STATUS_NONE = 'none';
@@ -171,11 +206,35 @@ class TinyGController {
       senderFinishTime: 0
     };
 
+    // The tool the program selected last (its last T word sent), or null. The prompt of the
+    // tool-change sequence names it.
+    programTool = null;
+
+    // The same as isToolChangeResponse, for a line of a probe sequence
+    isProbeSequenceResponse = false;
+
+    // True from a response to a line of the tool-change sequence until its footer: the footer's
+    // status decides whether the sequence goes on
+    isToolChangeResponse = false;
+
     // Message Slot
     messageSlot = null;
 
     // Event Trigger
     event = null;
+
+    // The work position in mm where the last probe move found the surface; null without a result
+    probedPosition = null;
+
+    // Runs the probe sequences
+    probeRunner = null;
+
+    // The lines that put back the modal state after a probe sequence that did not finish, until they
+    // are sent; or null
+    modalRestoreLines = null;
+
+    // When the user stopped the probe sequence, as a timestamp in ms
+    probeStopTime = 0;
 
     // Auto Level - Probe state tracking
     probeState = {
@@ -195,6 +254,26 @@ class TinyGController {
 
     // Feeder
     feeder = null;
+
+    // Manual writes: lines written outside the program stream, until TinyG answers them.
+    // - What counts: CR or LF ends a line. TinyG answers every line with a response ({"r":...}),
+    //   but not an empty line or a single-character command (TINYG_SINGLE_CHARACTER_COMMANDS).
+    //   g2core reads `%` as a command only during a feed hold or right after `!`; anywhere else it
+    //   is a G-code comment line and gets a response. The controller writes `%` only after `!`.
+    //   Source (synthetos/g2 edge): LineRXBuffer::_scanBuffer() in xio.cpp skips empty lines and
+    //   the line ending after a single-character command; _dispatch_kernel() in controller.cpp
+    //   handles those commands without a response.
+    // - Whose reply: a response that the Sender does not take (job running, or paused with program
+    //   lines unanswered) and that is not an unsolicited report. Queue and status reports
+    //   ({"qr":...}, {"sr":...}) are not responses.
+    // - Cleared: on the reset command and when the connection closes.
+    manualWrites = new ManualWriteTracker({
+      lineTerminator: /\r|\n/,
+      producesReply: (line) => {
+        const text = line.trim();
+        return (text.length > 0) && !TINYG_SINGLE_CHARACTER_COMMANDS.includes(text);
+      },
+    });
 
     // Sender
     sender = null;
@@ -296,20 +375,20 @@ class TinyGController {
           if (words.find(isM0)) {
             log.debug('M0 Program Pause');
 
-            this.feeder.hold({
+            this.feeder.hold(this.toFeederPrompt({
               data: 'M0',
               msg: this.messageSlot.take() ?? originalLine,
-            });
+            }));
           }
 
           // M1 Program Pause
           if (words.find(isM1)) {
             log.debug('M1 Program Pause');
 
-            this.feeder.hold({
+            this.feeder.hold(this.toFeederPrompt({
               data: 'M1',
               msg: this.messageSlot.take() ?? originalLine,
-            });
+            }));
           }
 
           // M6 Tool Change
@@ -342,7 +421,7 @@ class TinyGController {
                 msg: this.messageSlot.take() ?? originalLine,
               });
 
-              this.command('tool:change');
+              this.command('tool:change', { tool: findToolNumber(words) });
             }
           }
 
@@ -371,11 +450,26 @@ class TinyGController {
           source: WRITE_SOURCE_FEEDER
         });
 
+        this.manualWrites.noteWrite(line + '\n');
         this.connection.write(line + '\n');
         log.silly(`> ${line}`);
       });
       this.feeder.on('hold', noop);
-      this.feeder.on('unhold', noop);
+      this.feeder.on('unhold', () => {
+        // The start hook may have waited at a %wait or a prompt as its last step
+        this.continueJobStart();
+      });
+
+      this.probeRunner = new ProbeRunner({
+        feeder: this.feeder,
+        onChange: (state) => {
+          this.emit('probe:state', state);
+        },
+      });
+
+      // The job's reservation of the serial stream, from Start until the stopped job has settled.
+      // It locks the Feeder while the job owns the stream.
+      this.jobStreamReservation = new JobStreamReservation({ feeder: this.feeder });
 
       // Sender
       this.sender = new Sender(SP_TYPE_SEND_RESPONSE, {
@@ -427,6 +521,12 @@ class TinyGController {
           });
           line = strippedLine;
 
+          // The tool the program selects, for the tool-change prompt
+          const toolNumber = findToolNumber(words);
+          if (toolNumber !== null) {
+            this.programTool = toolNumber;
+          }
+
           // M0 Program Pause
           if (words.find(isM0)) {
             log.debug(`M0 Program Pause: line=${x(originalLine)}, sent=${sent}, received=${received}`);
@@ -469,6 +569,9 @@ class TinyGController {
                 data: 'M6',
                 msg: this.messageSlot.take() ?? originalLine,
               });
+
+              // Manual intervention waits until the machine has stopped at the M6
+              this.jobStreamReservation.beginHandoff({ runToolChange: false });
             } else if (toolChangePolicy === TOOL_CHANGE_POLICY_SEND_M6_COMMANDS) {
               // Send M6 commands
             } else if (isManualToolChange) {
@@ -481,7 +584,8 @@ class TinyGController {
                 msg: this.messageSlot.take() ?? originalLine,
               });
 
-              this.command('tool:change');
+              // The tool-change sequence starts once the machine has stopped at the M6
+              this.jobStreamReservation.beginHandoff({ runToolChange: true, tool: this.programTool });
             }
           }
 
@@ -527,6 +631,7 @@ class TinyGController {
       this.workflow = new Workflow();
       this.workflow.on('start', (...args) => {
         this.emit('workflow:state', this.workflow.state);
+        this.programTool = null;
         this.blocked = false;
         this.senderStatus = SENDER_STATUS_NONE;
         this.sender.rewind();
@@ -552,6 +657,14 @@ class TinyGController {
 
         // Reset feeder prior to resume program execution
         this.feeder.reset();
+
+        // A tool-change sequence had the Feeder during the pause; the job owns the stream again
+        if (!this.jobStreamReservation.isFree()) {
+          this.feeder.lock();
+        }
+
+        // The pause at the M6, if any, is over
+        this.jobStreamReservation.endHandoff();
 
         // Resume program execution
         this.sender.unhold();
@@ -594,6 +707,10 @@ class TinyGController {
         // Handle probe response (prb)
         // TinyG returns probe results in the JSON response as {"r":{"prb":{"e":1,"x":0,"y":0,"z":-1.5}}}
         const prb = _.get(r, 'r.prb') || _.get(r, 'prb');
+        if (prb && prb.e !== 1) {
+          this.probedPosition = null;
+          this.failProbeSequence('the probe did not touch.');
+        }
         if (prb && prb.e === 1) {
           log.debug('[autolevel] TinyG probe response received:', prb);
 
@@ -638,6 +755,10 @@ class TinyGController {
             y: ensureFiniteNumber(prb.y) - Number(wco.y),
             z: ensureFiniteNumber(prb.z) - Number(wco.z),
           };
+
+          // The autolevel code below changes probedPos
+          this.probedPosition = { ...probedPos };
+          this.probeRunner.addContact(this.probedPosition);
 
           // Track probe data if probing is active
           log.debug('[autolevel] Checking probe state:', {
@@ -713,6 +834,15 @@ class TinyGController {
 
         const { hold, sent, received } = this.sender.state;
 
+        // A response that carries a queue or status report the runner did not emit as such (e.g. a
+        // queue report of 0) answers the controller's own query line, not a program line
+        const isJobStreaming = (this.workflow.state === WORKFLOW_STATE_RUNNING) ||
+          ((this.workflow.state === WORKFLOW_STATE_PAUSED) && (received < sent));
+        if (isJobStreaming && (_.has(r, 'qr') || _.has(r, 'sr'))) {
+          this.manualWrites.noteReply();
+          return;
+        }
+
         if (this.workflow.state === WORKFLOW_STATE_RUNNING) {
           const n = _.get(r, 'r.n') || _.get(r, 'n');
           if (n !== sent) {
@@ -748,10 +878,49 @@ class TinyGController {
           this.sender.ack();
           this.sender.next();
           this.senderStatus = SENDER_STATUS_NEXT;
+
+          // The last program response before the M6: ask for a queue report
+          this.advanceToolChangeHandoff();
           return;
         }
 
         console.assert(this.workflow.state !== WORKFLOW_STATE_RUNNING, `workflow.state !== '${WORKFLOW_STATE_RUNNING}'`);
+
+        // A late response to a line of the stopped program: it is no manual line's response
+        if (this.jobStreamReservation.noteProgramReply()) {
+          log.debug('Received a response to a line of the stopped program');
+          this.settleStoppedJob();
+          return;
+        }
+
+        // The response to a line from a client, a macro or the feeder
+        this.manualWrites.noteReply();
+
+        // A stopped job also waits for the manual lines written around the stop (e.g. its queue report)
+        this.settleStoppedJob();
+
+        // The response to the queue report at the M6: the tool-change sequence may own the Feeder now
+        if (this.advanceToolChangeHandoff()) {
+          return;
+        }
+
+        // A start hook line: its footer, which follows, decides whether the hook continues
+        if (this.jobStreamReservation.getPhase() === JOB_STREAM_STARTING) {
+          return;
+        }
+
+        // A line of the tool-change sequence: its footer, which follows, decides whether the
+        // sequence continues
+        if (this.jobStreamReservation.isToolChangeSequenceRunning()) {
+          this.isToolChangeResponse = true;
+          return;
+        }
+
+        // The same for a line of a probe sequence
+        if (this.feeder.isSequenceRunning()) {
+          this.isProbeSequenceResponse = true;
+          return;
+        }
 
         // Feeder
         this.feeder.next();
@@ -761,6 +930,8 @@ class TinyGController {
         log.silly(`planner queue: qr=${qr}, lw=${TINYG_PLANNER_BUFFER_LOW_WATER_MARK}, hw=${TINYG_PLANNER_BUFFER_HIGH_WATER_MARK}`);
 
         this.state.qr = qr;
+
+        this.settleStoppedJob();
 
         if (qr <= TINYG_PLANNER_BUFFER_LOW_WATER_MARK) {
           this.blocked = true;
@@ -805,10 +976,18 @@ class TinyGController {
           this.sender.ack();
           this.sender.next();
           this.senderStatus = SENDER_STATUS_NEXT;
+
+          // The last program response before the M6: ask for a queue report
+          this.advanceToolChangeHandoff();
           return;
         }
 
         console.assert(this.workflow.state !== WORKFLOW_STATE_RUNNING, `workflow.state !== '${WORKFLOW_STATE_RUNNING}'`);
+
+        // A queue report at the M6: the planner may have run empty
+        if (this.advanceToolChangeHandoff()) {
+          return;
+        }
 
         // Feeder
         if (this.feeder.state.hold) {
@@ -817,10 +996,24 @@ class TinyGController {
             this.feeder.unhold();
           }
         }
+
+        // The tool-change sequence goes on with each line's response (see the 'f' handler), not
+        // with queue reports, so that the line after a failing one is never sent
+        if (this.jobStreamReservation.isToolChangeSequenceRunning() || this.feeder.isSequenceRunning()) {
+          return;
+        }
+
         this.feeder.next();
       });
 
       this.runner.on('sr', (sr) => {
+        this.settleStoppedJob();
+
+        // A status report at the M6: the machine may have stopped
+        this.advanceToolChangeHandoff();
+
+        this.continueProbeStop();
+        this.restoreModalAfterProbing();
       });
 
       this.runner.on('fb', (fb) => {
@@ -829,7 +1022,25 @@ class TinyGController {
       this.runner.on('hp', (hp) => {
       });
 
-      this.runner.on('f', (f) => {
+      this.runner.on('f', (f, { isReceiveReport = true } = {}) => {
+        // The footer of a response to a line of the tool-change sequence
+        const isToolChangeResponse = this.isToolChangeResponse;
+        this.isToolChangeResponse = false;
+        const isProbeSequenceResponse = this.isProbeSequenceResponse;
+        this.isProbeSequenceResponse = false;
+
+        // A response that the runner emitted as a queue, status or settings report ('qr', 'sr', 'sys')
+        // answers a JSON query line, e.g. {"qr":""} after a hold or cycle start, {"sr":null} or a
+        // setting written at connect. Such a line is never a program line, so its response is a
+        // manual line's reply. Responses emitted as 'r' are counted in the 'r' handler.
+        if (!isReceiveReport) {
+          this.manualWrites.noteReply();
+          this.settleStoppedJob();
+
+          // The response to the queue report at the M6
+          this.advanceToolChangeHandoff();
+        }
+
         // https://github.com/synthetos/g2/wiki/Status-Codes
         const statusCode = f[1] || 0;
 
@@ -858,9 +1069,41 @@ class TinyGController {
           }
 
           this.emit('serialport:read', `error:${code} (${error.msg})`);
+
+          // A failed start hook line cancels the Start before the Feeder sends the hook's next line
+          if (this.cancelJobStart('Cancelled the program start: a line of the start hook failed.')) {
+            return;
+          }
+
+          // A failed line of a probe sequence: do not set an offset
+          if (isProbeSequenceResponse && this.failProbeSequence(`a line failed with error:${code} (${error.msg}).`)) {
+            return;
+          }
+
+          // A failed line of the tool-change sequence ends it before the Feeder sends its next line
+          if (isToolChangeResponse && this.abortToolChangeSequence(`a line failed with error:${code} (${error.msg}).`)) {
+            return;
+          }
+        }
+
+        // A probe sequence goes on only with the responses to its own lines
+        if (this.feeder.isSequenceRunning()) {
+          if (isProbeSequenceResponse) {
+            this.feeder.next();
+          }
+          return;
         }
 
         if (this.workflow.state === WORKFLOW_STATE_IDLE) {
+          this.feeder.next();
+
+          // The response may have answered the start hook's last line
+          this.continueJobStart();
+          return;
+        }
+
+        // The response to a line of the tool-change sequence succeeded: send its next line
+        if (isToolChangeResponse && this.jobStreamReservation.isToolChangeSequenceRunning()) {
           this.feeder.next();
         }
       });
@@ -871,6 +1114,10 @@ class TinyGController {
           // Serial port is closed
           return;
         }
+
+        // TinyG sends no status report while nothing changes
+        this.continueProbeStop();
+        this.restoreModalAfterProbing();
 
         // Feeder
         if (this.feeder.peek()) {
@@ -1088,6 +1335,9 @@ class TinyGController {
           coolant: ensureArray(modal.coolant).join('\n'),
         },
 
+        // Last probe result
+        ...createProbedPositionVariables(this.probedPosition, modal),
+
         // Tool
         tool: Number(tool) || 0,
 
@@ -1261,6 +1511,14 @@ class TinyGController {
       // Stop status query
       this.ready = false;
 
+      // No reply will arrive for lines written to the closed connection
+      this.manualWrites.reset();
+      this.failProbeSequence('the connection was closed.');
+      this.modalRestoreLines = null;
+
+      // The closed connection ends the job's hold on the stream
+      this.dropJobStream('the connection was closed');
+
       this.emit('serialport:close', {
         port: port,
         inuse: false,
@@ -1322,6 +1580,9 @@ class TinyGController {
         socket.emit('controller:state', TINYG, this.state);
         socket.emit('TinyG:state', this.state); // Backward compatibility
       }
+      if (this.probeRunner?.isBusy()) {
+        socket.emit('probe:state', this.probeRunner.getState());
+      }
       if (this.feeder) {
         // feeder status
         socket.emit('feeder:status', this.feeder.toJSON());
@@ -1366,6 +1627,464 @@ class TinyGController {
     // %            Queue Flush     Flush remaining moves during feedhold. Ignored if not in feedhold
     // ^d           Kill Job        Trigger ALARM to kill current job. Send {clear:n}, M2 or M30 to end ALARM state
     // ^x           Reset Board     Perform hardware reset to restart the board
+    /**
+     * @brief Moves a stopped job's reservation on from the reports. Hold keeps the job's moves in the
+     *   planner until a queue flush or a reset discards them. The job has settled when the machine
+     *   state is Ready, Stop or End and the queue report shows an empty planner, with every program
+     *   line and manual line (e.g. of a cancelled start hook) answered (after a flush or a reset, the
+     *   discarded lines get no response).
+     */
+    settleStoppedJob() {
+      const phase = this.jobStreamReservation.getPhase();
+
+      if ((phase !== JOB_STREAM_SETTLING) && (phase !== JOB_STREAM_AWAITING_DISCARD)) {
+        return;
+      }
+
+      const machineState = _.get(this.runner.state, 'sr.machineState');
+      if ((phase === JOB_STREAM_SETTLING) && (machineState === TINYG_MACHINE_STATE_HOLD)) {
+        this.jobStreamReservation.stop({ held: true });
+        return;
+      }
+
+      const plannerBufferPoolSize = this.runner.plannerBufferPoolSize;
+      const isPlannerEmpty = (plannerBufferPoolSize > 0) && (_.get(this.runner.state, 'qr') >= plannerBufferPoolSize);
+      if (!isPlannerEmpty || !this.runner.isIdle()) {
+        return;
+      }
+
+      const isEveryLineAnswered = !this.jobStreamReservation.hasUnansweredProgramLines() &&
+        (this.manualWrites.getUnansweredLineCount() === 0);
+      if ((phase === JOB_STREAM_SETTLING) && !isEveryLineAnswered) {
+        return;
+      }
+
+      this.releaseJobStream();
+    }
+
+    /**
+     * @brief Runs an event's system hooks and returns its G-code hooks' commands instead of feeding
+     *   them, for the caller to run when the stream allows it.
+     * @param eventKey - the event, e.g. 'gcode:start'
+     * @return the G-code hooks' commands, one entry per hook
+     */
+    triggerEventAndCollectGcode(eventKey) {
+      const gcodeCommands = [];
+
+      this.event.trigger(eventKey, (event, trigger, commands) => {
+        log.debug(`EventTrigger: event="${event}", trigger="${trigger}", commands="${commands}"`);
+        if (trigger === 'system') {
+          taskRunner.run(commands);
+        } else {
+          gcodeCommands.push(commands);
+        }
+      });
+
+      return gcodeCommands;
+    }
+
+    /**
+     * @brief Starts streaming the loaded program. The stream must be reserved for the job.
+     */
+    startProgram() {
+      this.workflow.start();
+
+      // Feeder
+      this.feeder.reset();
+
+      // Sender
+      this.sender.next();
+    }
+
+    /**
+     * @brief Starts the program once its start hook has finished: every hook line sent and answered,
+     *   and the Feeder not held at a %wait or a prompt.
+     * @return true if the program started
+     */
+    continueJobStart() {
+      if (this.jobStreamReservation.getPhase() !== JOB_STREAM_STARTING) {
+        return false;
+      }
+
+      const isStartHookDone = (this.feeder.size() === 0) && !this.feeder.state.hold &&
+        !this.manualWrites.hasOutstandingWrites();
+      if (!isStartHookDone) {
+        return false;
+      }
+
+      this.jobStreamReservation.activate();
+      this.startProgram();
+
+      return true;
+    }
+
+    /**
+     * @brief Cancels a Start that waits for its start hook. The hook's unsent lines are discarded, and
+     *   the stream stays reserved until the lines already sent are answered and the machine is idle,
+     *   so a late reply to a hook line cannot start the program.
+     * @param reason - the message for the Console
+     * @return true if a waiting Start was cancelled
+     */
+    cancelJobStart(reason) {
+      if (this.jobStreamReservation.getPhase() !== JOB_STREAM_STARTING) {
+        return false;
+      }
+
+      this.feeder.reset();
+      this.jobStreamReservation.stop();
+
+      log.warn(reason);
+      this.emit('serialport:read', reason);
+
+      return true;
+    }
+
+    /**
+     * @brief Ends the reservation of a stopped job that has settled, and runs the stop hook's G-code,
+     *   which waited for the free stream.
+     * @return true if stop hook lines were fed
+     */
+    releaseJobStream() {
+      const stopHookCommands = this.jobStreamReservation.release();
+      if (stopHookCommands.length === 0) {
+        return false;
+      }
+
+      this.command('gcode', stopHookCommands);
+      return true;
+    }
+
+    /**
+     * @brief Ends the reservation after a reset or a closed connection. The stop hook's G-code that
+     *   waited for the free stream is not run: the machine was reset, or is gone.
+     * @param reason - why the stop hook does not run, for the Console (e.g. 'TinyG was reset')
+     */
+    dropJobStream(reason) {
+      const stopHookCommands = this.jobStreamReservation.release();
+      if (stopHookCommands.length > 0) {
+        this.emit('serialport:read', `Did not run the stop hook: ${reason}.`);
+      }
+    }
+
+    /**
+     * @brief Tells whether TinyG has reached the point where the job paused (M0, M1 or M6): every
+     *   program line written is answered, the planner is empty, and the machine is stopped or in Hold.
+     * @return true if the machine has stopped at the pause point
+     */
+    hasReachedPausePoint() {
+      // At an M6: the M6 handoff has settled (see advanceToolChangeHandoff())
+      if (this.jobStreamReservation.getHandoffPhase() !== null) {
+        return this.jobStreamReservation.getHandoffPhase() === M6_HANDOFF_SETTLED;
+      }
+
+      const { sent, received } = this.sender.state;
+      const plannerBufferPoolSize = this.runner.plannerBufferPoolSize;
+      const isPlannerEmpty = (plannerBufferPoolSize > 0) && (_.get(this.runner.state, 'qr') >= plannerBufferPoolSize);
+      const isHeld = (_.get(this.runner.state, 'sr.machineState') === TINYG_MACHINE_STATE_HOLD);
+
+      return (received >= sent) && isPlannerEmpty && (this.runner.isIdle() || isHeld);
+    }
+
+    /**
+     * @brief Tells whether a job owns the stream and is paused, so that cycle start means its Resume.
+     * @return true while the job is paused
+     */
+    isJobPaused() {
+      return (this.jobStreamReservation.getPhase() === JOB_STREAM_ACTIVE) &&
+        (this.workflow.state === WORKFLOW_STATE_PAUSED);
+    }
+
+    /**
+     * @brief Collects the job and manual-write state that the admission checks decide on.
+     * @return { reservationPhase, workflowState, isProgramLoaded, isFeederIdle, unansweredManualLines,
+     *   hasPartialManualLine, isFeederHeld, isProbeSequenceRunning, pauseReason, hasReachedPausePoint,
+     *   isFeedHeldBeforePausePoint, manualIntervention, isJogging, isToolChangeRunning,
+     *   toolChangeAbortReason, feederPromptId } (see controllers/utils/client-requests.js)
+     */
+    getJobState() {
+      return {
+        reservationPhase: this.jobStreamReservation.getPhase(),
+        workflowState: this.workflow.state,
+        isProgramLoaded: (this.sender.state.total > 0),
+        isFeederIdle: (this.feeder.size() === 0) && !this.feeder.state.hold,
+        // The server's own queue report at the M6 is no operator's line
+        unansweredManualLines: this.manualWrites.getUnansweredLineCount() - (this.isHandoffQueryUnanswered() ? 1 : 0),
+        hasPartialManualLine: this.manualWrites.hasPartialLine(),
+        isFeederHeld: this.feeder.state.hold,
+        isProbeSequenceRunning: this.probeRunner.isBusy(),
+        pauseReason: _.get(this.sender.state, 'holdReason.data') || null,
+        hasReachedPausePoint: this.hasReachedPausePoint(),
+        isFeedHeldBeforePausePoint: this.isFeedHeldBeforePausePoint(),
+        manualIntervention: this.jobStreamReservation.getManualIntervention(),
+        isJogging: false, // jog lines queue in TinyG like any other line
+        isToolChangeRunning: this.jobStreamReservation.isToolChangeSequenceRunning(),
+        toolChangeAbortReason: this.jobStreamReservation.getToolChangeAbortReason(),
+        feederPromptId: this.feeder.state.hold ? _.get(this.feeder.state, 'holdReason.promptId', null) : null,
+      };
+    }
+
+    /**
+     * @brief Tells whether the operator held TinyG (feed hold) on its way to the M6 the job paused
+     *   at. The tool change waits for the machine to stop, so cycle start must release this hold
+     *   without resuming the program.
+     * @return true if TinyG is in Hold and the M6 handoff has not settled
+     */
+    isFeedHeldBeforePausePoint() {
+      const phase = this.jobStreamReservation.getHandoffPhase();
+      const machineState = _.get(this.runner.state, 'sr.machineState');
+
+      return (phase !== null) && (phase !== M6_HANDOFF_SETTLED) && (machineState === TINYG_MACHINE_STATE_HOLD);
+    }
+
+    /**
+     * @brief Tells whether the queue report written for the M6 handoff is still unanswered. It is
+     *   written after every program line is answered, while client lines are refused, so it is the
+     *   newest line in flight: TinyG answers in order, so it is unanswered as long as any line is.
+     * @return true if the handoff's queue report waits for its response
+     */
+    isHandoffQueryUnanswered() {
+      if (this.jobStreamReservation.getHandoffPhase() !== M6_HANDOFF_CONFIRMING) {
+        return false;
+      }
+
+      return this.manualWrites.getUnansweredLineCount() > 0;
+    }
+
+    /**
+     * @brief Moves the M6 handoff on: once every program line written before the M6 is answered,
+     *   asks for a queue report ({"qr":""}); once that is answered too, settles the handoff when the
+     *   planner queue is empty and the machine has stopped. TinyG pushes queue and status reports as
+     *   its planner drains and its machine state changes, so a report after the queue report's
+     *   response describes the machine after the last program line. The built-in tool-change
+     *   sequence, if any, starts now.
+     * @return true if the handoff moved on: the queue report was written or the handoff settled
+     */
+    advanceToolChangeHandoff() {
+      const phase = this.jobStreamReservation.getHandoffPhase();
+      if ((phase === null) || (phase === M6_HANDOFF_SETTLED)) {
+        return false;
+      }
+
+      const { sent, received } = this.sender.state;
+      if (received < sent) {
+        return false;
+      }
+
+      if (phase === M6_HANDOFF_PENDING) {
+        this.jobStreamReservation.confirmHandoff();
+        this.writeln('{"qr":""}'); // queue report
+        return true;
+      }
+
+      // The queue report, or a line written around it, is not answered yet
+      if (this.manualWrites.hasOutstandingWrites()) {
+        return false;
+      }
+
+      const plannerBufferPoolSize = this.runner.plannerBufferPoolSize;
+      const isPlannerEmpty = (plannerBufferPoolSize > 0) && (_.get(this.runner.state, 'qr') >= plannerBufferPoolSize);
+      if (!isPlannerEmpty || !this.runner.isIdle()) {
+        return false;
+      }
+
+      const handoff = this.jobStreamReservation.settleHandoff();
+      log.debug(`The machine has stopped at the M6: runToolChange=${handoff.runToolChange}`);
+      if (handoff.runToolChange) {
+        this.jobStreamReservation.startToolChangeSequence();
+        this.command('tool:change', { tool: handoff.tool });
+      } else {
+        // Ignore M6: manual intervention, through the Console, widgets and macros, until Resume
+        this.feeder.unlock();
+        this.emit('serialport:read', 'The machine has stopped at the tool change (M6). Manual commands are accepted, one at a time, until you resume the program.');
+      }
+
+      return true;
+    }
+
+    /**
+     * @brief Checks whether a client request may go to TinyG now.
+     * @param request - { type: 'command', cmd, args } or { type: 'write' | 'writeln', data }
+     * @return { allowed: true }, or { allowed: false, reason } with the refusal message for the requester
+     */
+    checkClientRequest(request) {
+      return checkClientRequestDuringJob(request, {
+        jobState: this.getJobState(),
+        commandsDuringJob: TINYG_COMMANDS_DURING_JOB,
+        realtimeCommandsDuringJob: TINYG_SINGLE_CHARACTER_COMMANDS_DURING_JOB,
+      });
+    }
+
+    /**
+     * @brief Checks whether the loaded program may be replaced or unloaded now.
+     * @param description - what asks for the change, for the refusal message (e.g. `upload "part.gcode"`)
+     * @return { allowed: true }, or { allowed: false, reason } with the refusal message
+     */
+    checkProgramChange(description) {
+      return checkProgramChangeDuringJob(this.getJobState(), description);
+    }
+
+    /**
+     * @brief Checks whether the job may resume now; every resume path goes through this check.
+     * @param description - what asks for the resume, for the refusal message (e.g. `command "gcode:resume"`)
+     * @return { allowed: true }, or { allowed: false, reason } with the refusal message
+     */
+    checkJobResume(description) {
+      return checkJobResumeRequest(this.getJobState(), description);
+    }
+
+    /**
+     * @brief Checks whether the Feeder may continue now: during a job, only at a Feeder prompt, and
+     *   at a prompt of the tool-change sequence only with its ID.
+     * @param description - what asks to continue, for the refusal message
+     * @param promptId - the prompt ID the request carries, if any
+     * @return { allowed: true }, or { allowed: false, reason } with the refusal message
+     */
+    checkFeederContinue(description, promptId = null) {
+      return checkFeederContinueRequest(this.getJobState(), description, promptId);
+    }
+
+    /**
+     * @brief Checks whether the Feeder may be stopped now: the tool-change sequence only at its
+     *   prompt, with the prompt's ID.
+     * @param description - what asks to stop, for the refusal message
+     * @param promptId - the prompt ID the request carries, if any
+     * @return { allowed: true }, or { allowed: false, reason } with the refusal message
+     */
+    checkFeederStop(description, promptId = null) {
+      return checkFeederStopRequest(this.getJobState(), description, promptId);
+    }
+
+    /**
+     * @brief Gives a Feeder prompt (M0 or M1) of the tool-change sequence a new ID. The prompt is
+     *   published with the Feeder status, and only feeder:start or feeder:stop with this ID answers
+     *   it (#1101 §6). A random ID cannot match a prompt from before a restart either.
+     * @param reason - the Feeder's hold reason
+     * @return the hold reason, with a promptId while the sequence runs
+     */
+    toFeederPrompt(reason) {
+      if (!this.jobStreamReservation.isToolChangeSequenceRunning()) {
+        return reason;
+      }
+
+      return { ...reason, promptId: uuid.v4() };
+    }
+
+    /**
+     * @brief Stops the machine and discards its remaining moves, with the commands the firmware knows.
+     */
+    writeJobKill() {
+      const firmwareBuild = ensureNumber(_.get(this.settings, 'fb'));
+
+      if (firmwareBuild >= 101) {
+        // https://github.com/synthetos/g2/releases/tag/101.02
+        // * Added explicit Job Kill ^d - has the effect of an M30 (program end)
+        this.writeln('\x04'); // kill job (^d)
+      } else if (firmwareBuild >= 100) {
+        this.writeln('\x04'); // kill job (^d)
+        this.writeln('M30'); // end of program
+      } else {
+        // https://github.com/synthetos/g2/wiki/Feedhold,-Resume,-and-Other-Simple-Commands#jogging-using-feedhold-and-queue-flush
+        // Send a ! to stop movement immediately.
+        // Send a % to flush remaining moves from planner buffer.
+        this.writeln('!'); // feedhold
+        this.writeln('%'); // queue flush
+        this.writeln('M30'); // end of program
+      }
+    }
+
+    /**
+     * @brief Ends the running probe sequence because it failed: its unsent lines are discarded.
+     * @param reason - what went wrong, for the Console and the client (e.g. 'a line failed with error:9 (...).')
+     * @return true if a running sequence was ended
+     */
+    failProbeSequence(reason) {
+      const message = `Probing stopped: ${reason} The rest of the sequence was not sent.`;
+      if (!this.probeRunner.fail(message)) {
+        return false;
+      }
+
+      log.warn(message);
+      this.emit('serialport:read', message);
+
+      return true;
+    }
+
+    /**
+     * @brief Puts back the modal state after a probe sequence that did not finish, e.g. G90. Waits until
+     *   the machine is idle: in an alarm, the lines would be refused.
+     */
+    restoreModalAfterProbing() {
+      const canSend = this.runner.isIdle() && this.jobStreamReservation.isFree() && !this.probeRunner.isBusy() &&
+        !this.manualWrites.hasOutstandingWrites() && (this.feeder.size() === 0) && !this.feeder.state.hold;
+      if (!this.modalRestoreLines || !canSend) {
+        return;
+      }
+
+      const lines = this.modalRestoreLines;
+      this.modalRestoreLines = null;
+      this.command('gcode', lines);
+    }
+
+    /**
+     * @brief Ends a requested Stop of the probe sequence once TinyG has stopped.
+     */
+    continueProbeStop() {
+      const elapsedTime = Date.now() - this.probeStopTime;
+      // An earlier report may still show the machine before the stop
+      if (!this.probeRunner.isStopping() || elapsedTime < PROBE_STOP_MIN_TIME) {
+        return;
+      }
+
+      if (this.runner.isIdle()) {
+        this.probeRunner.finishStop('Check the work position before you continue.');
+      } else if (elapsedTime >= PROBE_STOP_MAX_TIME) {
+        this.probeRunner.finishStop('The machine did not stop in time. Press Reset to end the probe move.');
+      }
+    }
+
+    /**
+     * @brief Collects what a probe sequence depends on.
+     * @return { controllerType, modal, isReady, isProbeActive } (see controllers/utils/probe-sequence.js)
+     */
+    getProbeMachineState() {
+      return {
+        controllerType: TINYG,
+        modal: this.runner.getModalGroup(),
+        isReady: this.runner.isIdle(),
+        isProbeActive: false,
+      };
+    }
+
+    /**
+     * @brief Aborts the running tool-change sequence: its unsent lines and its prompt are discarded,
+     *   and the job stays paused and refuses Resume past the unfinished tool change (#1101 §6).
+     * @param reason - what went wrong, for the Console and refusal messages (e.g. 'a line failed with error:...')
+     * @return true if a running sequence was aborted
+     */
+    abortToolChangeSequence(reason) {
+      const abortReason = `The tool change did not finish: ${reason}`;
+      if (!this.jobStreamReservation.abortToolChangeSequence(abortReason)) {
+        return false;
+      }
+
+      this.feeder.reset();
+
+      const message = `${abortReason} The rest of the tool change was not sent. The program stays paused; stop the program.`;
+      log.warn(message);
+      this.emit('serialport:read', message);
+
+      return true;
+    }
+
+    /**
+     * @brief Checks whether the loaded program may start now.
+     * @param description - what asks for the start, for the refusal message (e.g. `command "gcode:start"`)
+     * @return { allowed: true }, or { allowed: false, reason } with the refusal message
+     */
+    checkJobStart(description) {
+      return checkJobStartRequest(this.getJobState(), description);
+    }
+
     command(cmd, ...args) {
       const handler = {
         'gcode:load': () => {
@@ -1373,6 +2092,13 @@ class TinyGController {
           if (typeof context === 'function') {
             callback = context;
             context = {};
+          }
+
+          const programChange = this.checkProgramChange('command "gcode:load"');
+          if (!programChange.allowed) {
+            log.warn(programChange.reason);
+            callback(new Error(programChange.reason));
+            return;
           }
 
           // G4 P0 or P with a very small value will empty the planner queue and then
@@ -1396,6 +2122,12 @@ class TinyGController {
           callback(null, this.sender.toJSON());
         },
         'gcode:unload': () => {
+          const programChange = this.checkProgramChange('command "gcode:unload"');
+          if (!programChange.allowed) {
+            log.warn(programChange.reason);
+            return;
+          }
+
           this.workflow.stop();
 
           // Sender
@@ -1409,15 +2141,27 @@ class TinyGController {
           this.command('gcode:start');
         },
         'gcode:start': () => {
-          this.event.trigger('gcode:start');
+          // Check and reserve the stream before the start hook, the Workflow, the Feeder or the
+          // Sender change anything, so a refused or duplicate Start has no side effects
+          const jobStart = this.checkJobStart('command "gcode:start"');
+          if (!jobStart.allowed) {
+            log.warn(jobStart.reason);
+            return;
+          }
+          // Reserved before any hook runs. The start hook's G-code runs as a sequence before the
+          // program, which starts once its lines are answered (continueJobStart); system hooks run now.
+          this.jobStreamReservation.reserve({ withStartHook: true });
+          const startHookCommands = this.triggerEventAndCollectGcode('gcode:start');
+          if (startHookCommands.length > 0) {
+            this.feeder.unlock(); // the Feeder runs the start hook for the job
+            this.command('gcode', startHookCommands);
+            this.continueJobStart();
+            return;
+          }
 
-          this.workflow.start();
-
-          // Feeder
-          this.feeder.reset();
-
-          // Sender
-          this.sender.next();
+          // No start hook G-code: the program starts now
+          this.jobStreamReservation.activate();
+          this.startProgram();
         },
         'stop': () => {
           log.warn(`Warning: The "${cmd}" command is deprecated and will be removed in a future release.`);
@@ -1426,30 +2170,38 @@ class TinyGController {
         // @param {object} options The options object.
         // @param {boolean} [options.force] Whether to force stop a G-code program. Defaults to false.
         'gcode:stop': () => {
-          this.event.trigger('gcode:stop');
+          // Stop during the start hook cancels the waiting Start before anything else
+          this.cancelJobStart('Cancelled the program start: Stop arrived while the start hook was running.');
+
+          // The stop hook's G-code runs once the stopped job has released the stream
+          const stopHookCommands = this.triggerEventAndCollectGcode('gcode:stop');
+
+          // The stopped job keeps the stream until its unanswered lines are answered, the machine has
+          // stopped and the planner is empty. In Hold, TinyG keeps the job's moves until a queue flush
+          // or a reset discards them.
+          const { sent, received } = this.sender.state;
+          const isHeld = (_.get(this.runner.state, 'sr.machineState') === TINYG_MACHINE_STATE_HOLD);
+          const isJobStopped = !this.jobStreamReservation.isFree();
 
           this.workflow.stop();
+          this.jobStreamReservation.stop({
+            unansweredProgramLines: sent - received,
+            held: isHeld,
+            stopHookCommands,
+          });
+
+          if (isJobStopped) {
+            // Stop ends the job's tool-change sequence: its queued lines and its prompt are discarded
+            this.feeder.reset();
+          } else if (stopHookCommands.length > 0) {
+            // No job owns the stream: the stop hook runs now
+            this.command('gcode', stopHookCommands);
+          }
 
           const [options] = args;
           const { force = false } = { ...options };
           if (force) {
-            const firmwareBuild = ensureNumber(_.get(this.settings, 'fb'));
-
-            if (firmwareBuild >= 101) {
-              // https://github.com/synthetos/g2/releases/tag/101.02
-              // * Added explicit Job Kill ^d - has the effect of an M30 (program end)
-              this.writeln('\x04'); // kill job (^d)
-            } else if (firmwareBuild >= 100) {
-              this.writeln('\x04'); // kill job (^d)
-              this.writeln('M30'); // end of program
-            } else {
-              // https://github.com/synthetos/g2/wiki/Feedhold,-Resume,-and-Other-Simple-Commands#jogging-using-feedhold-and-queue-flush
-              // Send a ! to stop movement immediately.
-              // Send a % to flush remaining moves from planner buffer.
-              this.writeln('!'); // feedhold
-              this.writeln('%'); // queue flush
-              this.writeln('M30'); // end of program
-            }
+            this.writeJobKill();
           }
 
           this.writeln('{"qr":""}'); // queue report
@@ -1470,9 +2222,25 @@ class TinyGController {
           this.command('gcode:resume');
         },
         'gcode:resume': () => {
+          // Every resume path ends here: check before any cycle start write, workflow.resume() or
+          // sender.next()
+          const jobResume = this.checkJobResume('command "gcode:resume"');
+          if (!jobResume.allowed) {
+            log.warn(jobResume.reason);
+            return;
+          }
+
+          // A feed hold on the way to the M6: release it, and keep the program paused at the M6
+          if (this.isFeedHeldBeforePausePoint()) {
+            this.writeCycleStart();
+            this.writeln('{"qr":""}'); // queue report
+            this.emit('serialport:read', 'Released the feed hold. The program stays paused until the machine has stopped at the tool change (M6).');
+            return;
+          }
+
           this.event.trigger('gcode:resume');
 
-          this.writeln('~'); // cycle start
+          this.writeCycleStart();
           this.workflow.resume();
           this.writeln('{"qr":""}'); // queue report
         },
@@ -1484,12 +2252,29 @@ class TinyGController {
           if (this.workflow.state === WORKFLOW_STATE_RUNNING) {
             return;
           }
-          this.writeln('~'); // cycle start
+
+          // During a job, feeder:start continues a Feeder prompt, never the program
+          const [options] = args;
+          const feederContinue = this.checkFeederContinue('command "feeder:start"', getPromptId(options));
+          if (!feederContinue.allowed) {
+            log.warn(feederContinue.reason);
+            return;
+          }
+          this.writeCycleStart();
           this.writeln('{"qr":""}'); // queue report
           this.feeder.unhold();
           this.feeder.next();
         },
         'feeder:stop': () => {
+          const [options] = args;
+          const feederStop = this.checkFeederStop('command "feeder:stop"', getPromptId(options));
+          if (!feederStop.allowed) {
+            log.warn(feederStop.reason);
+            return;
+          }
+
+          this.cancelJobStart('Cancelled the program start: the start hook was stopped.');
+          this.abortToolChangeSequence('it was stopped at its prompt.');
           this.feeder.reset();
         },
         'feedhold': () => {
@@ -1499,9 +2284,15 @@ class TinyGController {
           this.writeln('{"qr":""}'); // queue report
         },
         'cyclestart': () => {
+          // At a paused job, Cycle Start is the job's Resume, with its checks
+          if (this.isJobPaused()) {
+            this.command('gcode:resume');
+            return;
+          }
+
           this.event.trigger('cyclestart');
 
-          this.writeln('~'); // cycle start
+          this.writeCycleStart();
           this.writeln('{"qr":""}'); // queue report
         },
         'statusreport': () => {
@@ -1521,9 +2312,21 @@ class TinyGController {
           this.writeln('{clear:null}'); // alarm clear
         },
         'reset': () => {
+          this.cancelJobStart('Cancelled the program start: the controller is being reset.');
+
+          // Taken before workflow.stop() rewinds the Sender: a reply written before the reset takes
+          // effect still belongs to the job
+          const { sent, received } = this.sender.state;
           this.workflow.stop();
+
+          // The job keeps the stream until TinyG reports an empty planner after the reset
+          this.jobStreamReservation.stop({ unansweredProgramLines: sent - received, held: true });
+
           this.feeder.reset();
           this.write('\x18'); // reset board (^x)
+
+          // The reset discards the lines TinyG has not answered
+          this.manualWrites.reset();
         },
         'jogCancel': () => {
           // https://github.com/synthetos/g2/wiki/Feedhold,-Resume,-and-Other-Simple-Commands#jogging-using-feedhold-and-queue-flush
@@ -1648,7 +2451,13 @@ class TinyGController {
               return line.trim().length > 0;
             });
 
-          this.feeder.feed(data, context);
+          if (!this.feeder.feed(data, context)) {
+            // The Feeder is locked while a job owns the stream (e.g. lines of an event hook)
+            const reason = `Refused command "gcode" (${data.length} line(s)): the feeder is locked while a program owns the serial stream.`;
+            log.warn(reason);
+            this.emit('serialport:read', reason);
+            return;
+          }
 
           if (!this.feeder.isPending()) {
             this.feeder.next();
@@ -1707,6 +2516,10 @@ class TinyGController {
           });
         },
         'tool:change': () => {
+          // The tool the M6 changes to, from the program; otherwise the controller's current tool
+          const [options] = args;
+          const { tool: programTool } = { ...options };
+          const tool = isToolNumber(programTool) ? programTool : this.runner.getTool();
           const modal = this.runner.getModalGroup();
           const units = {
             'G20': IMPERIAL_UNITS,
@@ -1773,7 +2586,7 @@ class TinyGController {
           lines.push('%wait');
 
           // Prompt the user to change the tool
-          lines.push('%msg Tool Change T[tool]');
+          lines.push(`%msg ${getToolChangeMessage(tool)}`);
           lines.push('M0');
 
           // Move to the tool probe position
@@ -1815,7 +2628,71 @@ class TinyGController {
           // Wait 5 seconds for the spindle to speed up
           lines.push('%wait 5');
 
+          // Once the machine has stopped at the M6, the job gives the Feeder to this sequence. Client requests stay
+          // refused while the job owns the stream, and Resume locks the Feeder again.
+          this.feeder.unlock();
+
           this.command('gcode', lines, context);
+        },
+        // Returns the steps and the G-code of a probe operation without running it
+        'probe:preview': () => {
+          const [request, callback = noop] = args;
+          try {
+            const { profile, wcs, steps, lines } = createProbeSequence(request, this.getProbeMachineState());
+            callback(null, { profile, wcs, steps, lines });
+          } catch (err) {
+            callback({ message: err.message });
+          }
+        },
+        // Runs a probe operation. The callback reports the end of the sequence, and probe:state events
+        // the progress.
+        'probe:run': () => {
+          const [request, callback = noop] = args;
+          const machineState = this.getProbeMachineState();
+          const startError = getProbeStartError(this.getJobState(), machineState);
+          if (startError) {
+            log.warn(startError.message);
+            callback({ message: startError.message });
+            return;
+          }
+
+          let sequence;
+          try {
+            sequence = createProbeSequence(request, machineState);
+          } catch (err) {
+            callback({ message: err.message });
+            return;
+          }
+
+          this.probedPosition = null;
+
+          // An autolevel run that did not finish would take the results of this sequence for its own
+          if (this.probeState.probedPositions.length < this.probeState.probePoints.length) {
+            this.probeState.probePoints = [];
+          }
+
+          const onEnd = (err) => {
+            if (err) {
+              this.modalRestoreLines = createModalRestoreLines(machineState.modal, TINYG);
+            }
+            callback(err);
+          };
+          if (!this.probeRunner.start(request, sequence, onEnd)) {
+            callback({ message: 'The feeder is not available for probing.' });
+            return;
+          }
+
+          this.feeder.next();
+        },
+        // Stops the running probe sequence and the machine
+        'probe:stop': () => {
+          if (!this.probeRunner.requestStop()) {
+            return;
+          }
+
+          this.probeStopTime = Date.now();
+          this.writeJobKill();
+          this.writeln('{"qr":""}'); // queue report
         },
         'autolevel:start': () => {
           const [params = {}] = args;
@@ -2017,6 +2894,24 @@ class TinyGController {
       handler();
     }
 
+    /**
+     * @brief Writes cycle start (~), as writeln('~') did, without taking it for the job's Resume.
+     *   TinyG reads the line ending after a single-character command as part of it.
+     */
+    writeCycleStart() {
+      if (this.isClose()) {
+        log.error(`Serial port "${this.options.port}" is not accessible`);
+        return;
+      }
+
+      const data = '~\n';
+      this.emit('serialport:write', data, {
+        source: WRITE_SOURCE_CLIENT
+      });
+      this.connection.write(data);
+      log.silly(`> ${JSON.stringify(data)}`);
+    }
+
     write(data, context) {
       // Assertion check
       if (this.isClose()) {
@@ -2024,10 +2919,20 @@ class TinyGController {
         return;
       }
 
+      // Cycle start at a paused job is the job's Resume, with its checks; it resumes the Workflow too
+      if (isRealtimeCommand(data, ['~']) && this.isJobPaused()) {
+        this.command('gcode:resume');
+        return;
+      }
+
       this.emit('serialport:write', data, {
         ...context,
         source: WRITE_SOURCE_CLIENT
       });
+      // A single-character command (feedhold, cycle start, queue flush, ...) gets no response
+      if (!isRealtimeCommand(data, TINYG_SINGLE_CHARACTER_COMMANDS)) {
+        this.manualWrites.noteWrite(data);
+      }
       this.connection.write(data);
       log.silly(`> ${data}`);
     }

@@ -138,6 +138,9 @@ class GrblSimulator {
         // G92 coordinate offset
         this.g92Offset = { x: 0, y: 0, z: 0 };
 
+        // Tool length offset (G43.1) in mm, applies to Z
+        this.toolLengthOffset = 0;
+
         // Parser state (modal groups)
         this.parserState = {
             motion: 'G0', // G0, G1, G2, G3, G38.2, G38.3, G38.4, G38.5, G80
@@ -210,6 +213,12 @@ class GrblSimulator {
         // Start planner executor
         this.startPlannerExecutor();
     }
+
+    // The callback of the probe line that waits for the end of its move, or null
+    #probeCallback = null;
+
+    // When a feed hold has stopped the motion, or null
+    #holdTime = null;
 
     /**
      * Get machine state
@@ -363,6 +372,10 @@ class GrblSimulator {
         // Debug logging (can be enabled with DEBUG_PLANNER env var)
         const debug = process.env.DEBUG_PLANNER === '1';
 
+        if (this.#holdTime !== null) {
+            return; // Feed hold
+        }
+
         // Update current motion state
         if (this.#motionState.active) {
             const now = Date.now();
@@ -382,6 +395,7 @@ class GrblSimulator {
                     this.setMotionState({ active: false });
                     this.#plannerBuffer.queue = []; // Clear remaining commands
                     this.#plannerBuffer.executing = null;
+                    this.#probeCallback = null;
                     // Note: In real scenario, server should send ALARM:2 message
                     return;
                 }
@@ -419,7 +433,7 @@ class GrblSimulator {
         }
 
         // Process waiting commands if planner has space
-        while (this.#waitingQueue.length > 0) {
+        while (this.#waitingQueue.length > 0 && !this.#probeCallback) {
             const plannerUsed = this.#plannerBuffer.queue.length + (this.#plannerBuffer.executing ? 1 : 0);
             if (plannerUsed < this.#plannerBuffer.size) {
                 // Space available - process next waiting command
@@ -432,26 +446,7 @@ class GrblSimulator {
                 const result = this.processLine(waiting.line);
 
                 // Send response
-                if (typeof result === 'string') {
-                    waiting.callback(result);
-                } else if (result && result.waitForPlannerEmpty) {
-                    // Handle dwell
-                    const waitForPlannerEmpty = () => {
-                        const plannerEmpty = this.#plannerBuffer.queue.length === 0 && !this.#motionState.active;
-                        if (plannerEmpty) {
-                            setTimeout(() => waiting.callback('ok\r\n'), result.duration);
-                        } else {
-                            setTimeout(waitForPlannerEmpty, 10);
-                        }
-                    };
-                    waitForPlannerEmpty();
-                } else if (result && result.waitForCompletion) {
-                    waiting.callback('ok\r\n');
-                } else if (result && result.error) {
-                    waiting.callback(result.error);
-                } else {
-                    waiting.callback('ok\r\n');
-                }
+                this.respond(result, waiting.callback);
             } else {
                 // Still full - stop processing waiting queue
                 break;
@@ -490,6 +485,12 @@ class GrblSimulator {
         // Command uses planner buffer if it's one of these
         const isMotionCmd = isJogCmd || isG2830 || isG38 || isG0123WithAxis;
 
+        // Grbl reads the next line only after a probe move has ended
+        if (this.#probeCallback) {
+            this.#waitingQueue.push({ line: line, callback: callback });
+            return;
+        }
+
         if (isMotionCmd) {
             const plannerUsed = this.#plannerBuffer.queue.length + (this.#plannerBuffer.executing ? 1 : 0);
             if (plannerUsed >= this.#plannerBuffer.size) {
@@ -502,6 +503,15 @@ class GrblSimulator {
         // Process the command now (buffer has space or non-motion command)
         const result = this.processLine(line);
 
+        this.respond(result, callback);
+    }
+
+    /**
+     * Send the response to a processed line
+     * @param {string|object} result - Result of processLine()
+     * @param {function} callback - Called with the response
+     */
+    respond(result, callback) {
         // Handle different result types
         if (typeof result === 'string') {
             // String response (ok, error, feedback message)
@@ -521,6 +531,9 @@ class GrblSimulator {
                 }
             };
             waitForPlannerEmpty();
+        } else if (result && result.isProbe) {
+            // Probe move: sends ok after the move has ended and its result was reported
+            this.#probeCallback = callback;
         } else if (result && result.waitForCompletion) {
             // Motion command queued - send ok after adding to planner
             callback('ok\r\n');
@@ -645,14 +658,22 @@ class GrblSimulator {
                 // Feed hold
                 if (this.machineState === 'Run' || this.machineState === 'Jog') {
                     this.machineState = 'Hold';
+                    this.#holdTime = Date.now();
                 }
                 return '';
 
             case '~':
                 // Cycle start / resume
                 if (this.machineState === 'Hold') {
-                    this.machineState = 'Idle';
+                    this.machineState = this.#motionState.active ? 'Run' : 'Idle';
+                    if (this.#motionState.active && this.#holdTime !== null) {
+                        // Continue the motion where it was held
+                        const heldTime = Date.now() - this.#holdTime;
+                        this.#motionState.startTime += heldTime;
+                        this.#motionState.endTime += heldTime;
+                    }
                 }
+                this.#holdTime = null;
                 return '';
 
             case '\x18': // Ctrl-X (0x18)
@@ -852,6 +873,11 @@ class GrblSimulator {
         const upperLine = line.toUpperCase();
         const parsed = this.parseGCodeLine(upperLine);
 
+        // A word without a number, e.g. "ZNaN"
+        if (/[XYZF](?![+-]?\.?\d)/.test(upperLine.replace(/\(.*?\)|;.*/g, '').replace(/\s/g, ''))) {
+            return 'error:2\r\n'; // Bad number format
+        }
+
         // Update feed rate and spindle speed if present (before motion)
         if (parsed.words.F !== null) {
             this.feedRate = parsed.words.F;
@@ -884,6 +910,9 @@ class GrblSimulator {
             }
         }
 
+        // Lengths are kept in mm
+        const unitFactor = (this.parserState.units === 'G20') ? 25.4 : 1;
+
         // Handle coolant commands separately (M7 and M8 can be active simultaneously)
         // Grbl uses bit flags: PL_COND_FLAG_COOLANT_MIST and PL_COND_FLAG_COOLANT_FLOOD
         // M9 turns off both, M7 turns on mist (independent of flood), M8 turns on flood (independent of mist)
@@ -914,7 +943,17 @@ class GrblSimulator {
             // If neither M7 nor M8 in this command and neither already active, keep current state
         }
 
-        // Handle G10 L2 (Set Work Coordinate System)
+        // Handle G43.1 and G49 (Tool Length Offset)
+        if (parsed.commands.includes('G43.1') || parsed.commands.includes('G49')) {
+            const hasOffset = parsed.commands.includes('G43.1');
+            this.parserState.toolLength = hasOffset ? 'G43.1' : 'G49';
+            this.toolLengthOffset = hasOffset ? (parsed.coords.z ?? 0) * unitFactor : 0;
+            this.reportWcoCounter = 0; // Report WCO immediately on next status report
+            this.updateWorkPosition();
+            return 'ok\r\n';
+        }
+
+        // Handle G10 L2 and G10 L20 (Set Work Coordinate System)
         if (parsed.commands.includes('G10')) {
             const lMatch = upperLine.match(/L(\d+)/);
             const pMatch = upperLine.match(/P(\d+)/);
@@ -923,19 +962,21 @@ class GrblSimulator {
                 const l = parseInt(lMatch[1], 10);
                 const p = parseInt(pMatch[1], 10);
 
-                if (l === 2 && p >= 1 && p <= 6) {
-                    // G10 L2 P1-6: Set WCS offset
+                if ((l === 2 || l === 20) && p >= 0 && p <= 6) {
+                    // G10 L2 P1-6: Set WCS offset. P0 is the active WCS
+                    // G10 L20 P1-6: Set WCS offset so that the current position becomes the given value
                     const wcsNames = ['G54', 'G55', 'G56', 'G57', 'G58', 'G59'];
-                    const wcsName = wcsNames[p - 1];
+                    const wcsName = (p === 0) ? this.activeWCS : wcsNames[p - 1];
+                    const position = this.getPlannedEndPosition();
 
-                    if (parsed.coords.x !== null) {
-                        this.workCoordinateOffsets[wcsName].x = parsed.coords.x;
-                    }
-                    if (parsed.coords.y !== null) {
-                        this.workCoordinateOffsets[wcsName].y = parsed.coords.y;
-                    }
-                    if (parsed.coords.z !== null) {
-                        this.workCoordinateOffsets[wcsName].z = parsed.coords.z;
+                    for (const axis of ['x', 'y', 'z']) {
+                        if (parsed.coords[axis] !== null) {
+                            const value = parsed.coords[axis] * unitFactor;
+                            const toolOffset = (axis === 'z') ? this.toolLengthOffset : 0;
+                            this.workCoordinateOffsets[wcsName][axis] = (l === 2)
+                                ? value
+                                : position[axis] - this.g92Offset[axis] - toolOffset - value;
+                        }
                     }
 
                     this.reportWcoCounter = 0; // Report WCO immediately on next status report
@@ -955,7 +996,8 @@ class GrblSimulator {
                 if (parsed.coords[axis] !== null) {
                     const desiredWPos = parsed.coords[axis];
                     // MPos = WPos + WCS + G92, so: G92 = MPos - WCS - WPos
-                    this.g92Offset[axis] = this.machinePosition[axis] - wcsOffset[axis] - desiredWPos;
+                    this.g92Offset[axis] = this.machinePosition[axis] - wcsOffset[axis] - desiredWPos -
+                        (axis === 'z' ? this.toolLengthOffset : 0);
                 }
             }
 
@@ -1005,7 +1047,7 @@ class GrblSimulator {
             if (result.error) {
                 return result.error;
             }
-            return 'ok\r\n';
+            return result;
         }
 
         // Handle motion commands (G0/G00, G1/G01, G2/G02, G3/G03)
@@ -1030,7 +1072,7 @@ class GrblSimulator {
                 return result;
             } else {
                 // Linear motion (G0, G1)
-                const result = this.executeLinearMotion(parsed.coords, line);
+                const result = this.executeLinearMotion(parsed.coords, parsed.commands.includes('G53'));
 
                 if (result.error) {
                     return result.error;
@@ -1095,6 +1137,8 @@ class GrblSimulator {
             y: endPosition.y,
             z: Math.max(contactZ, endPosition.z) // Don't go below target depth
         };
+        // Only the surface is simulated: a move in X or Y finds a contact at its end
+        const hasContact = (endPosition.z >= startPosition.z) || (contactZ >= endPosition.z);
 
         // Calculate distance to contact point
         const dx = probeContactPosition.x - startPosition.x;
@@ -1102,7 +1146,7 @@ class GrblSimulator {
         const dz = probeContactPosition.z - startPosition.z;
         const distance = Math.sqrt(dx * dx + dy * dy + dz * dz);
         // Apply feed override (10-200%)
-        const probeFeedRate = this.feedRate * (this.feedOverride / 100);
+        const probeFeedRate = this.getMetricFeedRate() * (this.feedOverride / 100);
         const probeTime = (distance / probeFeedRate) * 60 * 1000;
 
         this.#plannerBuffer.queue.push({
@@ -1122,22 +1166,27 @@ class GrblSimulator {
 
                 // Store probe result
                 this.probePosition = probeContactPosition;
-                this.probeSuccess = true;
+                this.probeSuccess = hasContact;
             },
             onComplete: () => {
-                // Emit PRB response when probe motion completes (simulates real Grbl behavior)
-                const wcsOffset = this.workCoordinateOffsets[this.activeWCS];
-                const workPos = {
-                    x: this.probePosition.x - wcsOffset.x - this.g92Offset.x,
-                    y: this.probePosition.y - wcsOffset.y - this.g92Offset.y,
-                    z: this.probePosition.z - wcsOffset.z - this.g92Offset.z
-                };
-                const prbResponse = `[PRB:${workPos.x.toFixed(3)},${workPos.y.toFixed(3)},${workPos.z.toFixed(3)}:1]\r\n`;
-                this.emit && this.emit('data', prbResponse);
+                if (!hasContact && signalError) {
+                    this.machineState = 'Alarm';
+                    this.alarmCode = 5;
+                    this.#plannerBuffer.queue = [];
+                    this.emit('data', 'ALARM:5\r\n');
+                }
+
+                // Report the result in machine coordinates, and answer the line afterwards, as Grbl does
+                const { x, y, z } = this.probePosition;
+                this.emit('data', `[PRB:${x.toFixed(3)},${y.toFixed(3)},${z.toFixed(3)}:${hasContact ? 1 : 0}]\r\n`);
+
+                const callback = this.#probeCallback;
+                this.#probeCallback = null;
+                callback?.('ok\r\n');
             }
         });
 
-        return { error: null, waitForCompletion: true, duration: probeTime };
+        return { error: null, waitForCompletion: true, isProbe: true, duration: probeTime };
     }
 
     /**
@@ -1239,12 +1288,13 @@ class GrblSimulator {
     /**
      * Execute linear motion (G0/G1)
      * @param {object} coords - Target coordinates
+     * @param {boolean} [isMachinePosition] - true if the coordinates are machine coordinates (G53)
      * @returns {object} Result with error if any
      */
-    executeLinearMotion(coords) {
+    executeLinearMotion(coords, isMachinePosition = false) {
         // Get the expected start position (end of last queued command or current position) and end position
         const startPosition = this.getPlannedEndPosition();
-        const endPosition = this.calculateMachinePosition(coords, startPosition);
+        const endPosition = this.calculateMachinePosition(coords, startPosition, isMachinePosition);
 
         // Calculate distance from planned start to end
         const dx = endPosition.x - startPosition.x;
@@ -1278,7 +1328,7 @@ class GrblSimulator {
                 return { error: 'error:22\r\n' }; // Undefined feed rate
             }
             // Apply feed override (10-200%)
-            motionFeedRate = this.feedRate * (this.feedOverride / 100);
+            motionFeedRate = this.getMetricFeedRate() * (this.feedOverride / 100);
             motionTime = (distance / motionFeedRate) * 60 * 1000; // Convert mm/min to milliseconds
         }
 
@@ -1432,7 +1482,7 @@ class GrblSimulator {
             return { error: 'error:22\r\n' }; // Undefined feed rate
         }
         // Apply feed override (10-200%)
-        const arcFeedRate = this.feedRate * (this.feedOverride / 100); // Capture for closure
+        const arcFeedRate = this.getMetricFeedRate() * (this.feedOverride / 100); // Capture for closure
         const motionTime = (totalDistance / arcFeedRate) * 60 * 1000; // Convert mm/min to milliseconds
 
         // Calculate center position for arc interpolation
@@ -1575,9 +1625,10 @@ class GrblSimulator {
      * Calculate machine position from parsed G-code coordinates
      * @param {object} coords - Parsed coordinates from G-code
      * @param {object} [referencePosition] - Reference position for incremental mode and defaults
+     * @param {boolean} [isMachinePosition] - true if the coordinates are machine coordinates (G53)
      * @returns {object} Machine position (after applying units, distance mode, WCS offsets)
      */
-    calculateMachinePosition(coords, referencePosition = this.machinePosition) {
+    calculateMachinePosition(coords, referencePosition = this.machinePosition, isMachinePosition = false) {
         const target = { ...referencePosition };
 
         // Apply coordinate system based on distance mode (G90/G91)
@@ -1585,8 +1636,7 @@ class GrblSimulator {
         const isInches = this.parserState.units === 'G20';
         const MM_PER_INCH = 25.4;
 
-        // Get work coordinate system offset
-        const wcsOffset = this.workCoordinateOffsets[this.activeWCS];
+        const workOffset = this.getWorkOffset();
 
         for (const axis of ['x', 'y', 'z']) {
             if (coords[axis] !== null) {
@@ -1597,9 +1647,9 @@ class GrblSimulator {
                     value *= MM_PER_INCH;
                 }
 
-                if (isAbsolute) {
-                    // Absolute mode: MPos = WPos + WCS + G92
-                    target[axis] = value + wcsOffset[axis] + this.g92Offset[axis];
+                if (isAbsolute || isMachinePosition) {
+                    // Absolute mode: MPos = WPos + WCS + G92 + TLO
+                    target[axis] = isMachinePosition ? value : value + workOffset[axis];
                 } else {
                     // Incremental mode: add to reference position
                     target[axis] = referencePosition[axis] + value;
@@ -1612,16 +1662,37 @@ class GrblSimulator {
 
     /**
      * Update work position based on machine position
-     * Formula: WPos = MPos - WCS - G92
+     * Formula: WPos = MPos - WCS - G92 - TLO
      */
     updateWorkPosition() {
-        const wcsOffset = this.workCoordinateOffsets[this.activeWCS];
+        const workOffset = this.getWorkOffset();
 
         this.workPosition = {
-            x: this.machinePosition.x - wcsOffset.x - this.g92Offset.x,
-            y: this.machinePosition.y - wcsOffset.y - this.g92Offset.y,
-            z: this.machinePosition.z - wcsOffset.z - this.g92Offset.z
+            x: this.machinePosition.x - workOffset.x,
+            y: this.machinePosition.y - workOffset.y,
+            z: this.machinePosition.z - workOffset.z
         };
+    }
+
+    /**
+     * Get the offset between machine and work position
+     * @returns {object} Sum of the WCS, G92 and tool length offsets, in mm
+     */
+    getWorkOffset() {
+        const wcsOffset = this.workCoordinateOffsets[this.activeWCS];
+        return {
+            x: wcsOffset.x + this.g92Offset.x,
+            y: wcsOffset.y + this.g92Offset.y,
+            z: wcsOffset.z + this.g92Offset.z + this.toolLengthOffset
+        };
+    }
+
+    /**
+     * Get the programmed feed rate
+     * @returns {number} Feed rate in mm/min, also when it was programmed in inches
+     */
+    getMetricFeedRate() {
+        return this.feedRate * (this.parserState.units === 'G20' ? 25.4 : 1);
     }
 
     /**
@@ -1633,7 +1704,7 @@ class GrblSimulator {
             return { ...this.machinePosition };
         }
 
-        const now = Date.now();
+        const now = this.#holdTime ?? Date.now();
         if (now >= this.#motionState.endTime) {
             return { ...this.#motionState.endPosition };
         }
@@ -1689,11 +1760,11 @@ class GrblSimulator {
     generateStatusReport() {
         // Get current position (interpolated if in motion)
         const currentMPos = this.getCurrentPosition();
-        const wcsOffset = this.workCoordinateOffsets[this.activeWCS];
+        const totalWCO = this.getWorkOffset();
         const currentWPos = {
-            x: currentMPos.x - wcsOffset.x - this.g92Offset.x,
-            y: currentMPos.y - wcsOffset.y - this.g92Offset.y,
-            z: currentMPos.z - wcsOffset.z - this.g92Offset.z
+            x: currentMPos.x - totalWCO.x,
+            y: currentMPos.y - totalWCO.y,
+            z: currentMPos.z - totalWCO.z
         };
 
         const mpos = `${currentMPos.x.toFixed(3)},${currentMPos.y.toFixed(3)},${currentMPos.z.toFixed(3)}`;
@@ -1713,7 +1784,9 @@ class GrblSimulator {
             reportedFeedRate = this.#motionState.currentFeedRate;
         }
 
-        let report = `<${this.machineState}|${posType}:${posValue}|FS:${reportedFeedRate.toFixed(1)},${this.spindleSpeed.toFixed(0)}`;
+        // A hold is complete at once, because the simulator does not decelerate
+        const stateName = (this.machineState === 'Hold') ? 'Hold:0' : this.machineState;
+        let report = `<${stateName}|${posType}:${posValue}|FS:${reportedFeedRate.toFixed(1)},${this.spindleSpeed.toFixed(0)}`;
 
         // Add line number if available (Ln:)
         // $10 bit 2 controls line number reporting (BITFLAG_RT_STATUS_LINE_NUMBERS)
@@ -1757,11 +1830,6 @@ class GrblSimulator {
                 this.reportOvrCounter = 1;
             }
             // Report WCO
-            const totalWCO = {
-                x: wcsOffset.x + this.g92Offset.x,
-                y: wcsOffset.y + this.g92Offset.y,
-                z: wcsOffset.z + this.g92Offset.z
-            };
             report += `|WCO:${totalWCO.x.toFixed(3)},${totalWCO.y.toFixed(3)},${totalWCO.z.toFixed(3)}`;
         }
 
@@ -1886,7 +1954,7 @@ class GrblSimulator {
         output += `[G92:${this.g92Offset.x.toFixed(3)},${this.g92Offset.y.toFixed(3)},${this.g92Offset.z.toFixed(3)}]\r\n`;
 
         // Tool length offset
-        output += '[TLO:0.000]\r\n';
+        output += `[TLO:${this.toolLengthOffset.toFixed(3)}]\r\n`;
 
         // Probe position (with success flag: 1 = success, 0 = fail)
         const probeSuccess = this.probeSuccess ? 1 : 0;
@@ -1975,7 +2043,14 @@ class GrblSimulator {
      */
     reset() {
         // Check if reset during motion - triggers alarm
-        const wasInMotion = this.#motionState.active || this.#plannerBuffer.queue.length > 0;
+        // Grbl keeps the position if a feed hold has stopped the motion before
+        const wasInMotion = (this.#holdTime === null) &&
+            (this.#motionState.active || this.#plannerBuffer.queue.length > 0);
+        if (this.#holdTime !== null) {
+            this.machinePosition = this.getCurrentPosition();
+        }
+        this.#holdTime = null;
+        this.#probeCallback = null;
 
         // Clear all buffers
         this.#receiveBuffer.queue = [];
@@ -1988,6 +2063,9 @@ class GrblSimulator {
         this.resetMotionState();
 
         // Clear parser state
+        this.activeWCS = 'G54';
+        this.toolLengthOffset = 0;
+        this.reportWcoCounter = 0; // Report WCO immediately on next status report
         this.feedRate = 0;
         this.spindleSpeed = 0;
 

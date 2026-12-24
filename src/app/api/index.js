@@ -484,6 +484,61 @@ macros.delete = (id) => new Promise((resolve, reject) => {
 });
 
 //
+// Probe Profiles
+//
+const probeProfiles = {};
+
+probeProfiles.fetch = () => new Promise((resolve, reject) => {
+  authrequest
+    .get('/api/probe/profiles')
+    .end((err, res) => {
+      if (err) {
+        reject(res);
+      } else {
+        resolve(res);
+      }
+    });
+});
+
+probeProfiles.create = (options) => new Promise((resolve, reject) => {
+  authrequest
+    .post('/api/probe/profiles')
+    .send(options)
+    .end((err, res) => {
+      if (err) {
+        reject(res);
+      } else {
+        resolve(res);
+      }
+    });
+});
+
+probeProfiles.update = (id, options) => new Promise((resolve, reject) => {
+  authrequest
+    .put('/api/probe/profiles/' + id)
+    .send(options)
+    .end((err, res) => {
+      if (err) {
+        reject(res);
+      } else {
+        resolve(res);
+      }
+    });
+});
+
+probeProfiles.delete = (id) => new Promise((resolve, reject) => {
+  authrequest
+    .delete('/api/probe/profiles/' + id)
+    .end((err, res) => {
+      if (err) {
+        reject(res);
+      } else {
+        resolve(res);
+      }
+    });
+});
+
+//
 // MDI
 //
 const mdi = {};
@@ -756,5 +811,6 @@ export default {
   machines,
   macros,
   mdi,
+  probeProfiles,
   users,
 };

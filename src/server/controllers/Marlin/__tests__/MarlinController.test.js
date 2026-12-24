@@ -5,7 +5,8 @@ import path from 'path';
 import logger from '../../../lib/logger';
 import config from '../../../services/configstore';
 import monitor from '../../../services/monitor';
-import MarlinController from '../MarlinController';
+import MarlinController, { isChainedG53Line } from '../MarlinController';
+import { QUERY_TYPE_POSITION } from '../constants';
 import {
   TOOL_CHANGE_POLICY_IGNORE_M6_COMMANDS,
   TOOL_CHANGE_POLICY_SEND_M6_COMMANDS,
@@ -15,6 +16,7 @@ import {
   WRITE_SOURCE_CLIENT,
   WRITE_SOURCE_FEEDER,
   WRITE_SOURCE_SENDER,
+  WRITE_SOURCE_SERVER,
 } from '../../constants';
 import { createController } from '../../__tests__/helpers/createController';
 
@@ -377,6 +379,101 @@ describe('MarlinController', () => {
     });
   });
 
+  // Marlin answers "G53 G0 ..." twice: the chained command's ok, then the G53 line's (G53() in
+  // G53-G59.cpp). Found on the simulator: the built-in tool-change sequence writes such lines.
+  describe('G53-prefixed lines', () => {
+    const ok = () => controller.runner.emit('ok', { raw: 'ok' });
+
+    test('isChainedG53Line recognizes a command chained after G53', () => {
+      expect(isChainedG53Line('G53 G0 Z0.000')).toBe(true);
+      expect(isChainedG53Line('G53G1 X5')).toBe(true);
+      expect(isChainedG53Line('g053 g0 x1')).toBe(true);
+      expect(isChainedG53Line('G53')).toBe(false);
+      expect(isChainedG53Line('G0 Z0')).toBe(false);
+      expect(isChainedG53Line('G54 G0 X1')).toBe(false);
+    });
+
+    test('a Feeder line gets its reply with the second ok, so the next line waits for it', () => {
+      setup();
+      controller.command('gcode', 'G53 G0 Z0\nG0 X1');
+      expect(writes.map(write => write.data)).toEqual(['G53 G0 Z0\n']);
+      controller.noteWrittenLine(WRITE_SOURCE_FEEDER, 'G53 G0 Z0');
+
+      ok();
+      expect(writes.map(write => write.data)).toEqual(['G53 G0 Z0\n']);
+      expect(controller.manualWrites.getUnansweredLineCount()).toBe(1);
+
+      ok();
+      expect(writes.map(write => write.data)).toEqual(['G53 G0 Z0\n', 'G0 X1\n']);
+    });
+
+    test('a program line counts once', () => {
+      setup();
+      controller.command('gcode:load', 'test', 'G53 G0 Z5\nG0 X1');
+      controller.command('gcode:start');
+      controller.noteWrittenLine(WRITE_SOURCE_SENDER, 'G53 G0 Z5');
+
+      ok();
+      expect(controller.sender.state.received).toBe(0);
+      expect(writes.map(write => write.data)).toEqual(['G53 G0 Z5\n']);
+
+      ok();
+      expect(controller.sender.state.received).toBe(1);
+      expect(writes.map(write => write.data)).toEqual(['G53 G0 Z5\n', 'G0 X1\n']);
+    });
+
+    test('without CNC_COORDINATE_SYSTEMS, G53 is unknown and the line gets one ok', () => {
+      setup();
+      controller.command('gcode', 'G53 G0 Z0\nG0 X1');
+      controller.noteWrittenLine(WRITE_SOURCE_FEEDER, 'G53 G0 Z0');
+
+      controller.runner.parse('echo:Unknown command: "G53 G0 Z0"');
+      ok();
+      expect(writes.map(write => write.data)).toEqual(['G53 G0 Z0\n', 'G0 X1\n']);
+    });
+  });
+
+  describe('status queries', () => {
+    // The harness connection skips the write filter that records the write history; do it here
+    const recordWriteHistory = () => {
+      const { write } = controller.connection;
+      controller.connection.write = (data, context) => {
+        controller.noteWrittenLine(context?.source ?? null, String(data).trim());
+        write(data, context);
+      };
+    };
+
+    test('a pending query waits for the reply to the Feeder\'s last queued line', () => {
+      setup();
+      recordWriteHistory();
+      controller.command('gcode', 'G91\nG90');
+      expect(writes.map(write => write.data)).toEqual(['G91\n']);
+
+      controller.query.type = QUERY_TYPE_POSITION;
+      controller.query.lastQueryTime = Date.now(); // not overdue: the starvation rule stays out of it
+      controller.runner.emit('ok', { raw: 'ok' });
+      expect(writes.map(write => write.data)).toEqual(['G91\n', 'G90\n']);
+      expect(controller.history.writeLine).toBe('G90');
+
+      controller.runner.emit('ok', { raw: 'ok' });
+      expect(writes.map(write => write.data)).toEqual(['G91\n', 'G90\n', 'M114\n']);
+      expect(writes[2].context.source).toBe(WRITE_SOURCE_SERVER);
+    });
+
+    test('a G53-prefixed last line keeps its extra ok', () => {
+      setup();
+      recordWriteHistory();
+      controller.command('gcode', 'G53 G0 Z10');
+      controller.query.type = QUERY_TYPE_POSITION;
+      controller.query.lastQueryTime = Date.now(); // not overdue: the starvation rule stays out of it
+
+      controller.runner.emit('ok', { raw: 'ok' });
+      controller.runner.emit('ok', { raw: 'ok' });
+      expect(writes.map(write => write.data)).toEqual(['G53 G0 Z10\n', 'M114\n']);
+      expect(controller.manualWrites.getUnansweredLineCount()).toBe(0);
+    });
+  });
+
   describe('sender workflow', () => {
     test('gcode:start sends the first program line', () => {
       setup();
@@ -386,7 +483,7 @@ describe('MarlinController', () => {
       expect(controller.workflow.state).toBe('running');
     });
 
-    test('gcode:pause holds and gcode:resume sends the next line', () => {
+    test('gcode:pause holds and gcode:resume sends the next line once the line in flight is answered', () => {
       setup();
       controller.command('gcode:load', 'test', 'G0 X0\nG0 Y2');
       controller.command('gcode:start');
@@ -394,31 +491,75 @@ describe('MarlinController', () => {
       expect(controller.workflow.state).toBe('paused');
       expect(writes.map(write => write.data)).toEqual(['G0 X0\n']);
 
+      // Send-response keeps one line in flight: Resume is no acknowledgement of G0 X0
       controller.command('gcode:resume');
+      expect(controller.workflow.state).toBe('running');
+      expect(writes.map(write => write.data)).toEqual(['G0 X0\n']);
+
+      controller.history.writeSource = WRITE_SOURCE_SENDER;
+      controller.history.writeLine = 'G0 X0';
+      controller.runner.emit('ok', { raw: 'ok' });
       expect(writes.map(write => write.data)).toEqual(['G0 X0\n', 'G0 Y2\n']);
       expect(writes[1].context.source).toBe(WRITE_SOURCE_SENDER);
+    });
+
+    test('gcode:resume sends the next line at once when every line is answered', () => {
+      setup();
+      controller.command('gcode:load', 'test', 'G0 X0\nG0 Y2');
+      controller.command('gcode:start');
+      controller.command('gcode:pause');
+      controller.history.writeSource = WRITE_SOURCE_SENDER;
+      controller.history.writeLine = 'G0 X0';
+      controller.runner.emit('ok', { raw: 'ok' });
+      expect(writes.map(write => write.data)).toEqual(['G0 X0\n']);
+
+      controller.command('gcode:resume');
+      expect(writes.map(write => write.data)).toEqual(['G0 X0\n', 'G0 Y2\n']);
     });
 
     test('gcode:stop stops the workflow and rewinds the sender', () => {
       setup();
       controller.command('gcode:load', 'test', 'G0 X0\nG0 Y2');
       controller.command('gcode:start');
+      // The serial connection's write filter keeps the last line written; the fake one does not
+      controller.history.writeSource = WRITE_SOURCE_SENDER;
+      controller.history.writeLine = 'G0 X0';
       controller.command('gcode:stop');
       expect(controller.workflow.state).toBe('idle');
       expect(writes.map(write => write.data)).toEqual(['G0 X0\n']);
 
+      // A new start waits until the stopped program's line is answered and an M400 confirms that
+      // its moves have finished
       controller.command('gcode:start');
-      expect(writes.map(write => write.data)).toEqual(['G0 X0\n', 'G0 X0\n']);
+      expect(writes.map(write => write.data)).toEqual(['G0 X0\n']);
+
+      controller.runner.emit('ok', { raw: 'ok' });
+      controller.history.writeSource = WRITE_SOURCE_SERVER;
+      controller.history.writeLine = 'M400';
+      controller.runner.emit('ok', { raw: 'ok' });
+
+      controller.command('gcode:start');
+      expect(writes.map(write => write.data)).toEqual(['G0 X0\n', 'M400\n', 'G0 X0\n']);
     });
 
     test('gcode:unload clears the sender', () => {
       setup();
       controller.command('gcode:load', 'test', 'G0 X0\nG0 Y2');
-      controller.command('gcode:start');
       controller.command('gcode:unload');
       expect(controller.sender.state.gcode).toBe('');
       expect(controller.sender.state.total).toBe(0);
       expect(controller.workflow.state).toBe('idle');
+      expect(writes).toEqual([]);
+    });
+
+    test('gcode:unload is refused during a job and leaves the program and workflow as they are', () => {
+      setup();
+      controller.command('gcode:load', 'test', 'G0 X0\nG0 Y2');
+      controller.command('gcode:start');
+      controller.command('gcode:unload');
+      expect(controller.sender.state.name).toBe('test');
+      expect(controller.sender.state.total).toBe(3);
+      expect(controller.workflow.state).toBe('running');
       expect(writes.map(write => write.data)).toEqual(['G0 X0\n']);
     });
 

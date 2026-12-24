@@ -104,7 +104,14 @@ class Controller {
          * @event autolevel:complete
          * @param {Array<{x: number, y: number, z: number}>} probedPositions - The full array of probe results
          */
-        'autolevel:complete': []
+        'autolevel:complete': [],
+
+        /**
+         * [Probe] Fired when a probe sequence starts, makes progress or ends.
+         * @event probe:state
+         * @param {object} state - The state of the run (see getState() in the server's probe-sequence.js)
+         */
+        'probe:state': []
     };
 
     context = {
@@ -416,8 +423,8 @@ class Controller {
     //   controller.command('gcode:resume')
     // - Feeder
     //   controller.command('feeder:feed')
-    //   controller.command('feeder:start')
-    //   controller.command('feeder:stop')
+    //   controller.command('feeder:start', { promptId /* optional */ })
+    //   controller.command('feeder:stop', { promptId /* optional */ })
     //   controller.command('feeder:clear')
     // - Feed Hold
     //   controller.command('feedhold')
