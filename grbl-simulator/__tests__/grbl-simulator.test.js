@@ -1264,3 +1264,135 @@ describe('GrblSimulator - Laser Mode ($32)', () => {
         expect(sim.laserPower).toBe(0);
     });
 });
+
+describe('GrblSimulator - Work Offsets', () => {
+    const createSimulator = (machinePosition) => {
+        const sim = new GrblSimulator();
+        sim.destroy(); // No motion in these tests
+        sim.machinePosition = machinePosition;
+        return sim;
+    };
+
+    it('should set the current position with G10 L20', () => {
+        const sim = createSimulator({ x: 10, y: 20, z: -3 });
+
+        sim.processLine('G10 L20 P1 Z1');
+        sim.processLine('G10 L20 P2 X0');
+
+        expect(sim.workPosition.z).toBe(1);
+        expect(sim.workCoordinateOffsets['G54']).toEqual({ x: 0, y: 0, z: -4 });
+        expect(sim.workCoordinateOffsets['G55']).toEqual({ x: 10, y: 0, z: 0 });
+    });
+
+    it('should read G10 offsets in inches with G20', () => {
+        const sim = createSimulator({ x: 0, y: 0, z: 0 });
+
+        sim.processLine('G20');
+        sim.processLine('G10 L2 P1 X1');
+
+        expect(sim.workCoordinateOffsets['G54'].x).toBeCloseTo(25.4);
+    });
+
+    it('should apply and cancel a tool length offset', () => {
+        const sim = createSimulator({ x: 0, y: 0, z: -3 });
+
+        sim.processLine('G43.1 Z-5');
+        expect(sim.workPosition.z).toBe(2);
+        expect(sim.listParameters()).toContain('[TLO:-5.000]');
+
+        sim.processLine('G49');
+        expect(sim.workPosition.z).toBe(-3);
+    });
+
+    it('should move to machine positions with G53, also in G91', () => {
+        const sim = createSimulator({ x: 5, y: 0, z: 0 });
+        sim.processLine('G10 L2 P1 X100');
+        sim.processLine('G91');
+
+        sim.processLine('G53 G0 X20');
+
+        expect(sim.getPlannedEndPosition().x).toBe(20);
+    });
+
+    it('should reject a word without a number', () => {
+        const sim = createSimulator({ x: 0, y: 0, z: 0 });
+
+        expect(sim.processLine('G1 ZNaN F300')).toBe('error:2\r\n');
+    });
+});
+
+describe('GrblSimulator - Probing', () => {
+    let sim;
+    let output;
+
+    beforeEach(() => {
+        jest.useFakeTimers();
+        sim = new GrblSimulator();
+        output = [];
+        sim.on('data', (data) => output.push(data.trim()));
+    });
+
+    afterEach(() => {
+        sim.destroy();
+        jest.useRealTimers();
+    });
+
+    const send = (line) => sim.processLineAsync(line, (response) => output.push(`${line} -> ${response.trim()}`));
+
+    it('should answer a probe move after its result, and read the next line afterwards', () => {
+        sim.processLine('G10 L2 P1 Z50'); // The result is in machine coordinates
+        sim.processLine('G91');
+
+        send('G38.2 Z-5 F100');
+        send('G90');
+        expect(output).toEqual([]);
+
+        jest.advanceTimersByTime(5000);
+        expect(output).toEqual(['[PRB:0.000,0.000,-2.850:1]', 'G38.2 Z-5 F100 -> ok', 'G90 -> ok']);
+    });
+
+    it('should raise an alarm if G38.2 does not touch', () => {
+        send('G38.2 Z-1 F100');
+        jest.advanceTimersByTime(5000);
+
+        expect(output).toEqual(['ALARM:5', '[PRB:0.000,0.000,-1.000:0]', 'G38.2 Z-1 F100 -> ok']);
+        expect(sim.machineState).toBe('Alarm');
+    });
+
+    it('should not raise an alarm if G38.3 does not touch', () => {
+        send('G38.3 Z-1 F100');
+        jest.advanceTimersByTime(5000);
+
+        expect(output).toEqual(['[PRB:0.000,0.000,-1.000:0]', 'G38.3 Z-1 F100 -> ok']);
+        expect(sim.machineState).toBe('Idle');
+    });
+
+    it('should stop during a feed hold, and keep the position in a reset', () => {
+        send('G38.2 Z-5 F60'); // 1 mm/s
+        jest.advanceTimersByTime(1000);
+
+        sim.processRealtimeCommand('!');
+        const { z } = sim.getCurrentPosition();
+        jest.advanceTimersByTime(5000);
+        expect(z).toBeCloseTo(-1, 1);
+        expect(sim.getCurrentPosition().z).toBe(z);
+        expect(sim.processRealtimeCommand('?')).toContain('<Hold:0|');
+
+        const response = sim.processRealtimeCommand('\x18');
+        expect(response).not.toContain('ALARM');
+        expect(sim.machineState).toBe('Idle');
+        expect(sim.machinePosition.z).toBe(z);
+    });
+
+    it('should continue the motion after a feed hold', () => {
+        send('G38.2 Z-5 F60');
+        jest.advanceTimersByTime(1000);
+        sim.processRealtimeCommand('!');
+        jest.advanceTimersByTime(5000);
+
+        sim.processRealtimeCommand('~');
+        jest.advanceTimersByTime(5000);
+
+        expect(output).toEqual(['[PRB:0.000,0.000,-2.850:1]', 'G38.2 Z-5 F60 -> ok']);
+    });
+});

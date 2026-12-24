@@ -35,7 +35,7 @@ Or add to `~/.cncrc`:
 ## Features
 
 - **Grbl v1.1 Protocol** - Real-time commands (`?`, `!`, `~`, `Ctrl-X`), system commands (`$$`, `$#`, `$G`, `$H`, `$X`, `$J`)
-- **G-code Support** - G0/G1 linear, G2/G3 arcs, G10/G92 offsets, G20/G21 units, G90/G91 modes
+- **G-code Support** - G0/G1 linear, G2/G3 arcs, G10/G92/G43.1 offsets, G53, G38.x probing, G20/G21 units, G90/G91 modes
 - **Position Tracking** - Real-time interpolation during motion
 - **State Machine** - Idle, Run, Hold, Jog, Alarm, Door, Check, Home, Sleep
 - **Coordinate Systems** - MPos, WPos, G54-G59 offsets
