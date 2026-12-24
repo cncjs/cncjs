@@ -111,8 +111,11 @@ const TOOL_CHANGE_IMPERIAL_SUFFIX = [
   'G4 P0.5\n',
   'M0\n',
   'G90\n',
+  // Grbl reports the position in mm
+  'G21\n',
   'G0 X0 Y0\n',
   'G0 Z0\n',
+  'G20\n',
   'M5\n',
   'G4 P5\n',
 ];
@@ -720,6 +723,37 @@ describe('GrblController', () => {
         'G10 L20 P1 Z0\n',
         'G4 P0.5\n',
         ...TOOL_CHANGE_IMPERIAL_SUFFIX,
+      ]);
+    });
+
+    test('sets the tool length offset in inches from the position that Grbl reports in mm', () => {
+      const { controller, writes } = setup({
+        ...TOOL_CHANGE_CONFIG,
+        'tool.toolChangePolicy': TOOL_CHANGE_POLICY_MANUAL_TOOL_CHANGE_TLO,
+        'tool.touchPlateHeight': 25.4,
+      });
+      setUnitsG20(controller);
+      controller.runner.state = { ...controller.runner.state, status: { wpos: { x: '0', y: '0', z: '-50.800' } } };
+
+      controller.command('tool:change');
+      flushFeeder(controller);
+
+      expect(writes.map(write => write.data)).toContain('G43.1 Z-3\n');
+    });
+
+    test('returns to the program position in the units in which Grbl reports it ($13=1)', () => {
+      const { controller, writes } = setup({
+        ...TOOL_CHANGE_CONFIG,
+        'tool.toolChangePolicy': TOOL_CHANGE_POLICY_IGNORE_M6_COMMANDS,
+      });
+      controller.runner.settings = { ...controller.runner.settings, settings: { '$13': '1' } };
+
+      controller.command('tool:change');
+      flushFeeder(controller);
+
+      // The program is in mm
+      expect(writes.map(write => write.data).slice(-7)).toEqual([
+        'G90\n', 'G20\n', 'G0 X0 Y0\n', 'G0 Z0\n', 'G21\n', 'M5\n', 'G4 P5\n',
       ]);
     });
   });
