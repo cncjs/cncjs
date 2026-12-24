@@ -722,12 +722,6 @@ export const applyProbeCompensation = (gcodeStr, probeData = []) => {
       return;
     }
 
-    // Skip compensation for certain G-codes
-    if (words.some(word => /^(G38.+|G5.+|G10|G4.+|G92|G92.1)$/i.test(word))) {
-      results.push(line);
-      return;
-    }
-
     // Track positioning mode
     if (words.includes('G91')) {
       isAbsolutePositioning = false;
@@ -742,6 +736,12 @@ export const applyProbeCompensation = (gcodeStr, probeData = []) => {
     }
     if (words.includes('G21')) {
       units = METRIC_UNITS;
+    }
+
+    // Skip compensation for certain G-codes
+    if (words.some(word => /^(G38.+|G5.+|G10|G4.+|G92|G92.1)$/i.test(word))) {
+      results.push(line);
+      return;
     }
 
     // Extract coordinate values from words (single pass)
