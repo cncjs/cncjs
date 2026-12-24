@@ -528,6 +528,37 @@ describe('Stop', () => {
   }
 });
 
+describe('A reset', () => {
+  const [grbl, smoothie] = CONTROLLERS;
+
+  test.each([
+    ['Grbl', grbl, ({ parse }) => parse('Grbl 1.1h [\'$\' for help]')],
+    ['Smoothie', smoothie, ({ controller }) => controller.command('reset')],
+  ])('%s: does not leave a parser state query waiting for its answer', (_name, entry, reset) => {
+    const harness = setup(entry);
+    const { controller } = harness;
+    controller.writeParserStateQuery(1000);
+    expect(controller.actionMask.queryParserState.state).toBe(true);
+
+    reset(harness);
+
+    expect(controller.actionMask.queryParserState).toEqual({ state: false, reply: false });
+  });
+
+  test('Grbl: the parser state is asked for again with the next poll', () => {
+    const { controller, lines, parse } = setup(grbl);
+    controller.ready = true;
+    controller.throttledQueryParserState();
+    expect(lines).toEqual(['$G']);
+
+    parse('Grbl 1.1h [\'$\' for help]');
+    controller.throttledQueryParserState.cancel(); // Do not wait for the next poll
+    controller.throttledQueryParserState();
+
+    expect(lines).toEqual(['$G', '$G']);
+  });
+});
+
 describe('Grbl reports', () => {
   const [grbl] = CONTROLLERS;
 

@@ -1710,6 +1710,17 @@ class SmoothieController {
     }
 
     /**
+     * @brief Forgets the parser state query ($G) in flight, because a reset has discarded it. Otherwise
+     *   the next query would wait 10 seconds for its answer, and a command that depends on the units or
+     *   the work coordinate system would use those from before the reset.
+     */
+    discardParserStateQuery() {
+      this.actionMask.queryParserState.state = false;
+      this.actionMask.queryParserState.reply = false;
+      this.actionMask.replyParserState = false;
+    }
+
+    /**
      * @brief Asks Smoothie for its parser state ($G). The caller has checked that no other $G is unanswered.
      * @param now - the current time in milliseconds
      */
@@ -2218,6 +2229,7 @@ class SmoothieController {
 
           // The reset discards the lines Smoothie has not answered
           this.manualWrites.reset();
+          this.discardParserStateQuery();
         },
         // Feed Overrides
         // @param {number} value A percentage value between 10 and 200. A value of zero will reset to 100%.

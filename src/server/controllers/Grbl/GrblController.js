@@ -1032,6 +1032,7 @@ class GrblController {
 
         // The startup message follows a reset, which discards the lines Grbl has not answered
         this.manualWrites.reset();
+        this.discardParserStateQuery();
         if (this.probeRunner.isStopping()) {
           this.probeRunner.finishStop('Grbl was reset to discard the probe move. Check the work position before you continue. A tool length offset or G92 offset must be set again.');
         } else {
@@ -1890,6 +1891,17 @@ class GrblController {
       if (received >= sent) {
         this.queryStatusReport();
       }
+    }
+
+    /**
+     * @brief Forgets the parser state query ($G) in flight, because a reset has discarded it. Otherwise
+     *   the next query would wait 10 seconds for its answer, and a command that depends on the units or
+     *   the work coordinate system would use those from before the reset.
+     */
+    discardParserStateQuery() {
+      this.actionMask.queryParserState.state = false;
+      this.actionMask.queryParserState.reply = false;
+      this.actionMask.replyParserState = false;
     }
 
     /**
