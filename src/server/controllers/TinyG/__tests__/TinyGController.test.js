@@ -123,6 +123,7 @@ const toolChangeWrites = ({ changeZ, changeXY, probeXY, probeZ, policyLines }) =
   probeZ,
   'G4 P0.5',
   ...policyLines,
+  'G90',
   changeZ,
   changeXY,
   'G4 P0.5',
@@ -624,7 +625,7 @@ describe('TinyGController', () => {
         changeXY: 'G53 G0 X0.000 Y0.000',
         probeXY: 'G53 G0 X0.000 Y0.000',
         probeZ: 'G53 G0 Z0.000',
-        policyLines: ['G91 G38.2 F10 Z-1', 'G4 P1', '{tofz:0}'],
+        policyLines: ['G91 G38.2 F10 Z-1', 'G49', 'G4 P1', 'G4 P0.5', '{tofz:0}'],
       }));
     });
 

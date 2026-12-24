@@ -1782,20 +1782,27 @@ class TinyGController {
           lines.push('%wait');
 
           if (toolChangePolicy === TOOL_CHANGE_POLICY_MANUAL_TOOL_CHANGE_WCS) {
-            // Probe the tool
-            lines.push('G91 [tool_probe_command] F[tool_probe_feedrate] Z[tool_probe_z - mposz - tool_probe_distance]');
+            // Probe the tool. The head is at the tool probe position, so no reported position is needed.
+            lines.push('G91 [tool_probe_command] F[tool_probe_feedrate] Z[-tool_probe_distance]');
             // Set coordinate system offset
             lines.push('G10 L20 P[mapWCSToPValue(modal.wcs)] Z[touch_plate_height]');
           } else if (toolChangePolicy === TOOL_CHANGE_POLICY_MANUAL_TOOL_CHANGE_TLO) {
-            // Probe the tool
-            lines.push('G91 [tool_probe_command] F[tool_probe_feedrate] Z[tool_probe_z - mposz - tool_probe_distance]');
-            // Pause for 1 second
+            // Probe the tool. The head is at the tool probe position, so no reported position is needed.
+            lines.push('G91 [tool_probe_command] F[tool_probe_feedrate] Z[-tool_probe_distance]');
+            // Cancel the previous tool length offset, so that posz does not include it
+            lines.push('G49');
+            // Pause for 1 second, so that posz is reported without the previous offset. The Feeder can have a
+            // second line in flight, and then it evaluates the line after the first wait before that wait ends.
             lines.push('%wait 1');
+            lines.push('%wait');
             // Set tool length offset
             lines.push('{tofz:[posz - touch_plate_height]}');
           } else if (toolChangePolicy === TOOL_CHANGE_POLICY_MANUAL_TOOL_CHANGE_CUSTOM_PROBING) {
             lines.push(...toolProbeCustomCommands);
           }
+
+          // Restore absolute positioning after probing. TinyG and Marlin run a G53 move relative in G91.
+          lines.push('G90');
 
           // Move to the tool change position
           lines.push('G53 G0 Z[tool_change_z]');

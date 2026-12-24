@@ -302,19 +302,7 @@ class ToolWidget extends PureComponent {
         machinePosition,
         workPosition,
         isFetchingToolConfig: false,
-        toolConfig: {
-          toolChangePolicy: this.toolConfig.get('toolChangePolicy'),
-          toolChangeX: mapPositionToUnits(this.toolConfig.get('toolChangeX'), units),
-          toolChangeY: mapPositionToUnits(this.toolConfig.get('toolChangeY'), units),
-          toolChangeZ: mapPositionToUnits(this.toolConfig.get('toolChangeZ'), units),
-          toolProbeCommand: this.toolConfig.get('toolProbeCommand'),
-          toolProbeDistance: mapValueToUnits(this.toolConfig.get('toolProbeDistance'), units),
-          toolProbeFeedrate: mapValueToUnits(this.toolConfig.get('toolProbeFeedrate'), units),
-          toolProbeX: mapPositionToUnits(this.toolConfig.get('toolProbeX'), units),
-          toolProbeY: mapPositionToUnits(this.toolConfig.get('toolProbeY'), units),
-          toolProbeZ: mapPositionToUnits(this.toolConfig.get('toolProbeZ'), units),
-          touchPlateHeight: mapValueToUnits(this.toolConfig.get('touchPlateHeight'), units),
-        },
+        toolConfig: this.getToolConfigInUnits(units),
       });
     }
   };
@@ -343,20 +331,7 @@ class ToolWidget extends PureComponent {
 
       // The state reflects the values in the current display units
       this.setState({
-        toolConfig: {
-          toolChangePolicy: this.toolConfig.get('toolChangePolicy'),
-          toolChangeX: mapPositionToUnits(this.toolConfig.get('toolChangeX'), units),
-          toolChangeY: mapPositionToUnits(this.toolConfig.get('toolChangeY'), units),
-          toolChangeZ: mapPositionToUnits(this.toolConfig.get('toolChangeZ'), units),
-          toolProbeX: mapPositionToUnits(this.toolConfig.get('toolProbeX'), units),
-          toolProbeY: mapPositionToUnits(this.toolConfig.get('toolProbeY'), units),
-          toolProbeZ: mapPositionToUnits(this.toolConfig.get('toolProbeZ'), units),
-          toolProbeCustomCommands: this.toolConfig.get('toolProbeCustomCommands'),
-          toolProbeCommand: this.toolConfig.get('toolProbeCommand'),
-          toolProbeDistance: mapValueToUnits(this.toolConfig.get('toolProbeDistance'), units),
-          toolProbeFeedrate: mapValueToUnits(this.toolConfig.get('toolProbeFeedrate'), units),
-          touchPlateHeight: mapValueToUnits(this.toolConfig.get('touchPlateHeight'), units),
-        },
+        toolConfig: this.getToolConfigInUnits(units),
       });
 
       this.toolConfig.removeAllListeners();
@@ -456,6 +431,28 @@ class ToolWidget extends PureComponent {
         params: {}
       },
       toolConfig: null,
+    };
+  }
+
+  /**
+   * @brief Gets the complete tool configuration with positions and distances in the given units.
+   * @param units - the units to convert to; the stored configuration is in millimeters
+   * @return the tool configuration for the widget state
+   */
+  getToolConfigInUnits(units) {
+    return {
+      toolChangePolicy: this.toolConfig.get('toolChangePolicy'),
+      toolChangeX: mapPositionToUnits(this.toolConfig.get('toolChangeX'), units),
+      toolChangeY: mapPositionToUnits(this.toolConfig.get('toolChangeY'), units),
+      toolChangeZ: mapPositionToUnits(this.toolConfig.get('toolChangeZ'), units),
+      toolProbeX: mapPositionToUnits(this.toolConfig.get('toolProbeX'), units),
+      toolProbeY: mapPositionToUnits(this.toolConfig.get('toolProbeY'), units),
+      toolProbeZ: mapPositionToUnits(this.toolConfig.get('toolProbeZ'), units),
+      toolProbeCustomCommands: this.toolConfig.get('toolProbeCustomCommands'),
+      toolProbeCommand: this.toolConfig.get('toolProbeCommand'),
+      toolProbeDistance: mapValueToUnits(this.toolConfig.get('toolProbeDistance'), units),
+      toolProbeFeedrate: mapValueToUnits(this.toolConfig.get('toolProbeFeedrate'), units),
+      touchPlateHeight: mapValueToUnits(this.toolConfig.get('touchPlateHeight'), units),
     };
   }
 

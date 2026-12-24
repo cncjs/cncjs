@@ -1682,11 +1682,28 @@ class MarlinController {
           // Wait until the planner queue is empty
           lines.push('%wait');
 
+          // Marlin reports its position only on request, and no query is sent while a program is running
+          lines.push('M114');
+          lines.push('%wait');
+
           // Remember original position and spindle state
           lines.push('%_posx=posx');
           lines.push('%_posy=posy');
           lines.push('%_posz=posz');
           lines.push('%_modal_spindle=modal.spindle');
+
+          // Marlin starts without a workspace, and then G53 does not remove the offset that G92 has set. Select
+          // the workspace and keep the work position, so that G53 moves to machine positions.
+          // M114 reports millimeters, also in G20.
+          const isImperial = (units === IMPERIAL_UNITS);
+          if (isImperial) {
+            lines.push('G21');
+          }
+          lines.push('[modal.wcs]');
+          lines.push('G92 X[_posx] Y[_posy] Z[_posz]');
+          if (isImperial) {
+            lines.push('G20');
+          }
 
           // Stop the spindle
           lines.push('M5');
@@ -1709,20 +1726,30 @@ class MarlinController {
           lines.push('%wait');
 
           if (toolChangePolicy === TOOL_CHANGE_POLICY_MANUAL_TOOL_CHANGE_WCS) {
-            // Probe the tool
-            lines.push('G91 [tool_probe_command] F[tool_probe_feedrate] Z[tool_probe_z - posz - tool_probe_distance]');
+            // Probe the tool. The head is at the tool probe position; posz is a work position and cannot be
+            // subtracted from tool_probe_z, a machine position.
+            // Marlin runs only the first G command of a line, so G91 needs its own line.
+            lines.push('G91');
+            lines.push('[tool_probe_command] F[tool_probe_feedrate] Z[-tool_probe_distance]');
             // Set the current work Z position (posz) to the touch plate height
             lines.push('G92 Z[touch_plate_height]');
           } else if (toolChangePolicy === TOOL_CHANGE_POLICY_MANUAL_TOOL_CHANGE_TLO) {
-            // Probe the tool
-            lines.push('G91 [tool_probe_command] F[tool_probe_feedrate] Z[tool_probe_z - posz - tool_probe_distance]');
+            // Probe the tool. The head is at the tool probe position; posz is a work position and cannot be
+            // subtracted from tool_probe_z, a machine position.
+            // Marlin runs only the first G command of a line, so G91 needs its own line.
+            lines.push('G91');
+            lines.push('[tool_probe_command] F[tool_probe_feedrate] Z[-tool_probe_distance]');
             // Pause for 1 second
             lines.push('%wait 1');
-            // Adjust the work Z position by subtracting the touch plate height from the current work Z position (posz)
-            lines.push('G92 Z[posz - touch_plate_height]');
+            // Marlin has no tool length offset. G92 sets the work Z position itself, not an offset, so the
+            // tool touching the plate is at the touch plate height.
+            lines.push('G92 Z[touch_plate_height]');
           } else if (toolChangePolicy === TOOL_CHANGE_POLICY_MANUAL_TOOL_CHANGE_CUSTOM_PROBING) {
             lines.push(...toolProbeCustomCommands);
           }
+
+          // Restore absolute positioning after probing. TinyG and Marlin run a G53 move relative in G91.
+          lines.push('G90');
 
           // Move to the tool change position
           lines.push('G53 G0 Z[tool_change_z]');
@@ -1735,8 +1762,14 @@ class MarlinController {
 
           // Restore the position and spindle state
           lines.push('G90');
+          if (isImperial) {
+            lines.push('G21');
+          }
           lines.push('G0 X[_posx] Y[_posy]');
           lines.push('G0 Z[_posz]');
+          if (isImperial) {
+            lines.push('G20');
+          }
           lines.push('[_modal_spindle]');
 
           // Wait 5 seconds for the spindle to speed up
