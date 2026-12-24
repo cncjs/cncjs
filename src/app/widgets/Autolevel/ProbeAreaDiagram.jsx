@@ -59,9 +59,9 @@ const ProbeAreaDiagram = ({
   const displayY = sampleAxisPositions(createAxisPositions(startY, endY, stepY));
   const dots = [];
 
-  displayX.forEach((x) => {
-    displayY.forEach((y) => {
-      dots.push({ x: toSvgX(x), y: toSvgY(y) });
+  displayX.forEach((x, column) => {
+    displayY.forEach((y, row) => {
+      dots.push({ id: `${column},${row}`, x: toSvgX(x), y: toSvgY(y) });
     });
   });
 
@@ -109,9 +109,9 @@ const ProbeAreaDiagram = ({
       />
 
       {/* Grid dots */}
-      {dots.map((dot, idx) => (
+      {dots.map((dot) => (
         <circle
-          key={idx}
+          key={dot.id}
           cx={dot.x}
           cy={dot.y}
           r={dotRadius}

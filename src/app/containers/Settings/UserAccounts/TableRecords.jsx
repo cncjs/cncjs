@@ -19,6 +19,114 @@ import {
 } from './constants';
 import styles from './index.styl';
 
+/**
+ * @brief Renders what the table shows when it has no rows.
+ * @param api - the API state of the records: err and fetching
+ * @return the error, loading or empty text
+ */
+const renderEmptyText = (api) => {
+  if (api.err) {
+    return (
+      <span className="text-danger">
+        {i18n._('An unexpected error has occurred.')}
+      </span>
+    );
+  }
+
+  if (api.fetching) {
+    return (
+      <span>
+        <i className="fa fa-fw fa-spin fa-circle-o-notch" />
+        <Space width="8" />
+        {i18n._('Loading...')}
+      </span>
+    );
+  }
+
+  return i18n._('No data to display');
+};
+
+/**
+ * @brief Renders the table toolbar: the add button and the pagination.
+ * @param state - the section state
+ * @param actions - the section actions
+ * @return the toolbar element
+ */
+const renderToolbar = (state, actions) => (
+  <div className={styles.tableToolbar}>
+    <button
+      type="button"
+      className="btn btn-default"
+      onClick={() => {
+        actions.openModal(MODAL_CREATE_RECORD);
+      }}
+    >
+      <i className="fa fa-user-plus" />
+      <Space width="8" />
+      {i18n._('New Account')}
+    </button>
+    <TablePagination
+      style={{
+        position: 'absolute',
+        right: 0,
+        top: 0
+      }}
+      page={state.pagination.page}
+      pageLength={state.pagination.pageLength}
+      totalRecords={state.pagination.totalRecords}
+      onPageChange={({ page, pageLength }) => {
+        actions.fetchRecords({ page, pageLength });
+      }}
+    />
+  </div>
+);
+
+/**
+ * @brief Creates the render function for the delete confirmation that portal() shows.
+ * @param row - the record to delete
+ * @param actions - the section actions
+ * @return a function that renders the dialog and receives onClose from portal()
+ */
+const renderDeleteRecordModal = (row, actions) => ({ onClose }) => (
+  <Modal disableOverlay={false} size="xs" onClose={onClose}>
+    <Modal.Header>
+      <Modal.Title>
+        {i18n._('Settings')}
+        <Space width="8" />
+        &rsaquo;
+        <Space width="8" />
+        {i18n._('My Account')}
+      </Modal.Title>
+    </Modal.Header>
+    <Modal.Body>
+      <FormGroup>
+        {i18n._('Are you sure you want to delete the account?')}
+      </FormGroup>
+      <FormGroup>
+        {row.name}
+      </FormGroup>
+    </Modal.Body>
+    <Modal.Footer>
+      <Button
+        onClick={onClose}
+      >
+        {i18n._('Cancel')}
+      </Button>
+      <Button
+        btnStyle="primary"
+        onClick={chainedFunction(
+          () => {
+            actions.deleteRecord(row.id);
+          },
+          onClose
+        )}
+      >
+        {i18n._('OK')}
+      </Button>
+    </Modal.Footer>
+  </Modal>
+);
+
 class TableRecords extends PureComponent {
     static propTypes = {
       state: PropTypes.object,
@@ -36,57 +144,8 @@ class TableRecords extends PureComponent {
           rowKey={(record) => {
             return record.id;
           }}
-          emptyText={() => {
-            if (state.api.err) {
-              return (
-                <span className="text-danger">
-                  {i18n._('An unexpected error has occurred.')}
-                </span>
-              );
-            }
-
-            if (state.api.fetching) {
-              return (
-                <span>
-                  <i className="fa fa-fw fa-spin fa-circle-o-notch" />
-                  <Space width="8" />
-                  {i18n._('Loading...')}
-                </span>
-              );
-            }
-
-            return i18n._('No data to display');
-          }}
-          title={() => (
-            <div className={styles.tableToolbar}>
-              <button
-                type="button"
-                className="btn btn-default"
-                onClick={() => {
-                  actions.openModal(MODAL_CREATE_RECORD);
-                }}
-              >
-                <i className="fa fa-user-plus" />
-                <Space width="8" />
-                {i18n._('New Account')}
-              </button>
-              <TablePagination
-                style={{
-                  position: 'absolute',
-                  right: 0,
-                  top: 0
-                }}
-                page={state.pagination.page}
-                pageLength={state.pagination.pageLength}
-                totalRecords={state.pagination.totalRecords}
-                onPageChange={({ page, pageLength }) => {
-                  actions.fetchRecords({ page, pageLength });
-                }}
-                prevPageRenderer={() => <i className="fa fa-angle-left" />}
-                nextPageRenderer={() => <i className="fa fa-angle-right" />}
-              />
-            </div>
-          )}
+          emptyText={() => renderEmptyText(state.api)}
+          title={() => renderToolbar(state, actions)}
           columns={[
             {
               title: i18n._('Enabled'),
@@ -162,45 +221,7 @@ class TableRecords extends PureComponent {
                       className="btn btn-xs btn-default"
                       title={i18n._('Delete Account')}
                       onClick={(event) => {
-                        portal(({ onClose }) => (
-                          <Modal disableOverlay={false} size="xs" onClose={onClose}>
-                            <Modal.Header>
-                              <Modal.Title>
-                                {i18n._('Settings')}
-                                <Space width="8" />
-                                &rsaquo;
-                                <Space width="8" />
-                                {i18n._('My Account')}
-                              </Modal.Title>
-                            </Modal.Header>
-                            <Modal.Body>
-                              <FormGroup>
-                                {i18n._('Are you sure you want to delete the account?')}
-                              </FormGroup>
-                              <FormGroup>
-                                {row.name}
-                              </FormGroup>
-                            </Modal.Body>
-                            <Modal.Footer>
-                              <Button
-                                onClick={onClose}
-                              >
-                                {i18n._('Cancel')}
-                              </Button>
-                              <Button
-                                btnStyle="primary"
-                                onClick={chainedFunction(
-                                  () => {
-                                    actions.deleteRecord(row.id);
-                                  },
-                                  onClose
-                                )}
-                              >
-                                {i18n._('OK')}
-                              </Button>
-                            </Modal.Footer>
-                          </Modal>
-                        ));
+                        portal(renderDeleteRecordModal(row, actions));
                       }}
                     >
                       <i aria-hidden="true" className="fa fa-fw fa-trash" />
