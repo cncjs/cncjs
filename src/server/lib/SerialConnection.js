@@ -171,6 +171,22 @@ class SerialConnection extends EventEmitter {
 
       this.port.write(data);
     }
+
+    /**
+     * @brief Writes raw bytes, without the text write filter.
+     *
+     * Use it for realtime commands. A string goes through the write filter and is UTF-8 encoded by
+     * the serial port, so an extended ASCII character such as '\x91' would go out as two bytes (C2 91).
+     *
+     * @param bytes - the byte values to write, e.g. [0x91]
+     */
+    writeBytes(bytes) {
+      if (!this.port) {
+        return;
+      }
+
+      this.port.write(Buffer.from(bytes));
+    }
 }
 
 export { toIdent };

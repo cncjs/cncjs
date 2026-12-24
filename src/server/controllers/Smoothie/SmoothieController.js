@@ -7,6 +7,7 @@ import {
 import fsp from 'fs/promises';
 import * as gcodeParser from 'gcode-parser';
 import _ from 'lodash';
+import uuid from 'uuid';
 import * as autolevel from '../../lib/autolevel';
 import SerialConnection from '../../lib/SerialConnection';
 import EventTrigger from '../../lib/EventTrigger';
@@ -46,17 +47,45 @@ import {
   WRITE_SOURCE_FEEDER
 } from '../constants';
 import * as builtinCommand from '../utils/builtin-command';
+import {
+  checkClientRequestDuringJob,
+  checkFeederContinueRequest,
+  checkFeederStopRequest,
+  checkJobResumeRequest,
+  checkJobStartRequest,
+  checkProgramChangeDuringJob,
+  getPromptId,
+} from '../utils/client-requests';
 import { isM0, isM1, isM6, replaceM6 } from '../utils/gcode';
+import JobStreamReservation, {
+  JOB_STREAM_ACTIVE,
+  JOB_STREAM_FREE,
+  JOB_STREAM_SETTLING,
+  JOB_STREAM_STARTING,
+  M6_HANDOFF_SETTLED,
+} from '../utils/job-stream-reservation';
+import ManualWriteTracker from '../utils/manual-writes';
+import { isRealtimeCommand } from '../utils/realtime';
+import StatusQueries from '../utils/status-queries';
+import { findToolNumber, getToolChangeMessage, isToolNumber } from '../utils/tool-change';
 import { in2mm, mapPositionToUnits, mapValueToUnits } from '../utils/units';
+import { isUnknownConsoleCommandError, producesReply as producesSmoothieReply } from './replies';
 import SmoothieRunner from './SmoothieRunner';
 import {
   SMOOTHIE,
+  SMOOTHIE_ACTIVE_STATE_ALARM,
   SMOOTHIE_ACTIVE_STATE_HOLD,
-  SMOOTHIE_REALTIME_COMMANDS
+  SMOOTHIE_ACTIVE_STATE_IDLE,
+  SMOOTHIE_REALTIME_COMMANDS,
+  SMOOTHIE_COMMANDS_DURING_JOB,
+  SMOOTHIE_REALTIME_COMMANDS_DURING_JOB,
 } from './constants';
 
 const log = logger('controller:Smoothie');
 const noop = _.noop;
+
+// How long the answer to $G at an M6 may take before it is asked for again, in ms
+const HANDOFF_PARSER_STATE_TIMEOUT = 2000;
 
 class SmoothieController {
     type = SMOOTHIE;
@@ -114,7 +143,6 @@ class SmoothieController {
         state: false, // wait for a message containing the current G-code parser modal state
         reply: false // wait for an `ok` or `error` response
       },
-      queryStatusReport: false,
 
       // Respond to user input
       replyParserState: false, // $G
@@ -123,13 +151,27 @@ class SmoothieController {
 
     actionTime = {
       queryParserState: 0,
-      queryStatusReport: 0,
       senderFinishTime: 0
     };
+
+    // Status queries (?): one outstanding at a time, each report matched to its query
+    statusQueries = new StatusQueries({ timeout: 5000 });
+
+    // True from a suspend line until Smoothie reports that it has resumed ("// Resuming print") or was
+    // not suspended: while suspended, it finishes its queue, saves its state and may run
+    // after_suspend_gcode, and shows Idle meanwhile (Player.cpp)
+    isSuspended = false;
+
+    // The machine has stopped at an M6, and the parser state there was asked for ($G)
+    isHandoffAwaitingParserState = false;
 
     feedOverride = 100;
 
     spindleOverride = 100;
+
+    // The tool the program selected last (its last T word sent), or null. The prompt of the
+    // tool-change sequence names it.
+    programTool = null;
 
     // Message Slot
     messageSlot = null;
@@ -155,6 +197,25 @@ class SmoothieController {
 
     // Feeder
     feeder = null;
+
+    // Manual writes: lines written outside the program stream, until Smoothie answers them.
+    // - What counts: CR, LF or a CRLF pair ends a line. Smoothie answers G-code, comments, empty and
+    //   other uppercase lines, and some `$` commands; console commands (suspend, resume, version,
+    //   ...) and `$I`, `$S`, `$J` get no reply (see replies.js). Realtime commands
+    //   (SMOOTHIE_REALTIME_COMMANDS) get no reply and are not counted. A CRLF pair split across two
+    //   writes counts as two lines.
+    //   Source (Smoothieware edge): on_serial_char_received() in SerialConsole.cpp and USBSerial.cpp
+    //   (CR ends a line, the LF of a CRLF pair is dropped), on_console_line_received() in
+    //   GcodeDispatch.cpp and SimpleShell.cpp.
+    // - Whose reply: an `ok` or `error` that the Sender does not take (job running, or paused with
+    //   program lines unanswered) and that does not end the controller's own $G query.
+    // - Cleared: on the reset command and when the connection closes.
+    manualWrites = new ManualWriteTracker({
+      lineTerminator: /\r\n|\r|\n/,
+      producesReply: (line) => producesSmoothieReply(line, {
+        isHalted: _.get(this.runner, 'state.status.activeState') === SMOOTHIE_ACTIVE_STATE_ALARM,
+      }),
+    });
 
     // Sender
     sender = null;
@@ -257,20 +318,20 @@ class SmoothieController {
           if (words.find(isM0)) {
             log.debug('M0 Program Pause');
 
-            this.feeder.hold({
+            this.feeder.hold(this.toFeederPrompt({
               data: 'M0',
               msg: this.messageSlot.take() ?? originalLine,
-            });
+            }));
           }
 
           // M1 Program Pause
           if (words.find(isM1)) {
             log.debug('M1 Program Pause');
 
-            this.feeder.hold({
+            this.feeder.hold(this.toFeederPrompt({
               data: 'M1',
               msg: this.messageSlot.take() ?? originalLine,
-            });
+            }));
           }
 
           // M6 Tool Change
@@ -303,7 +364,7 @@ class SmoothieController {
                 msg: this.messageSlot.take() ?? originalLine,
               });
 
-              this.command('tool:change');
+              this.command('tool:change', { tool: findToolNumber(words) });
             }
           }
 
@@ -332,11 +393,19 @@ class SmoothieController {
           source: WRITE_SOURCE_FEEDER
         });
 
+        this.manualWrites.noteWrite(line + '\n');
         this.connection.write(line + '\n');
         log.silly(`> ${line}`);
       });
       this.feeder.on('hold', noop);
-      this.feeder.on('unhold', noop);
+      this.feeder.on('unhold', () => {
+        // The start hook may have waited at a %wait or a prompt as its last step
+        this.continueJobStart();
+      });
+
+      // The job's reservation of the serial stream, from Start until the stopped job has settled.
+      // It locks the Feeder while the job owns the stream.
+      this.jobStreamReservation = new JobStreamReservation({ feeder: this.feeder });
 
       // Sender
       this.sender = new Sender(SP_TYPE_CHAR_COUNTING, {
@@ -391,6 +460,12 @@ class SmoothieController {
           });
           line = strippedLine;
 
+          // The tool the program selects, for the tool-change prompt
+          const toolNumber = findToolNumber(words);
+          if (toolNumber !== null) {
+            this.programTool = toolNumber;
+          }
+
           // M0 Program Pause
           if (words.find(isM0)) {
             log.debug(`M0 Program Pause: line=${x(originalLine)}, sent=${sent}, received=${received}`);
@@ -433,6 +508,10 @@ class SmoothieController {
                 data: 'M6',
                 msg: this.messageSlot.take() ?? originalLine,
               });
+
+              // Manual intervention waits until the machine has stopped at the M6
+              this.jobStreamReservation.beginHandoff({ runToolChange: false });
+              this.isHandoffAwaitingParserState = false;
             } else if (toolChangePolicy === TOOL_CHANGE_POLICY_SEND_M6_COMMANDS) {
               // Send M6 commands
             } else if (isManualToolChange) {
@@ -445,7 +524,9 @@ class SmoothieController {
                 msg: this.messageSlot.take() ?? originalLine,
               });
 
-              this.command('tool:change');
+              // The tool-change sequence starts once the machine has stopped at the M6
+              this.jobStreamReservation.beginHandoff({ runToolChange: true, tool: this.programTool });
+              this.isHandoffAwaitingParserState = false;
             }
           }
 
@@ -485,11 +566,14 @@ class SmoothieController {
       this.workflow = new Workflow();
       this.workflow.on('start', (...args) => {
         this.emit('workflow:state', this.workflow.state);
+        this.programTool = null;
         this.sender.rewind();
+        this.isSuspended = false;
       });
       this.workflow.on('stop', (...args) => {
         this.emit('workflow:state', this.workflow.state);
         this.sender.rewind();
+        this.isSuspended = false;
       });
       this.workflow.on('pause', (...args) => {
         this.emit('workflow:state', this.workflow.state);
@@ -507,6 +591,14 @@ class SmoothieController {
         // Reset feeder prior to resume program execution
         this.feeder.reset();
 
+        // A tool-change sequence had the Feeder during the pause; the job owns the stream again
+        if (!this.jobStreamReservation.isFree()) {
+          this.feeder.lock();
+        }
+
+        // The pause at the M6, if any, is over
+        this.jobStreamReservation.endHandoff();
+
         // Resume program execution
         this.sender.unhold();
         this.sender.next();
@@ -518,12 +610,17 @@ class SmoothieController {
       this.runner.on('raw', noop);
 
       this.runner.on('status', (res) => {
-        this.actionMask.queryStatusReport = false;
+        // The query this report answers, matched by order
+        const queryReply = this.statusQueries.takeReport();
+
+        this.settleStoppedJob(res.activeState);
 
         if (this.actionMask.replyStatusReport) {
           this.actionMask.replyStatusReport = false;
           this.emit('serialport:read', res.raw);
         }
+
+        this.settleToolChangeHandoff(res.activeState, queryReply);
 
         // Check if the receive buffer is available in the status report (#115)
         // @see https://github.com/cncjs/cncjs/issues/115
@@ -556,10 +653,13 @@ class SmoothieController {
       this.runner.on('ok', (res) => {
         if (this.actionMask.queryParserState.reply) {
           if (this.actionMask.replyParserState) {
+            // A client's $G: its reply ends with this ok
             this.actionMask.replyParserState = false;
+            this.manualWrites.noteReply();
             this.emit('serialport:read', res.raw);
           }
           this.actionMask.queryParserState.reply = false;
+          this.finishToolChangeHandoff();
           return;
         }
 
@@ -584,17 +684,44 @@ class SmoothieController {
           }
           this.sender.ack();
           this.sender.next();
+
+          // The last program reply before the M6: ask where the machine is now
+          this.advanceToolChangeHandoff();
           return;
         }
 
+        // A late reply to a line of the stopped program: it is no manual line's reply
+        if (this.jobStreamReservation.noteProgramReply()) {
+          log.debug('Received a reply to a line of the stopped program');
+          return;
+        }
+
+        this.manualWrites.noteReply();
         this.emit('serialport:read', res.raw);
 
         // Feeder
         this.feeder.next();
+
+        // The reply may have answered the start hook's last line
+        this.continueJobStart();
       });
 
       this.runner.on('error', (res) => {
-        if (this.workflow.state === WORKFLOW_STATE_RUNNING) {
+        // SimpleShell's answer to an unknown console command (a lowercase line). Console commands
+        // get no reply otherwise, so no line waits for this one (see replies.js): it is shown and
+        // credited to no line, neither a program line nor a manual line still waiting.
+        if (isUnknownConsoleCommandError(res.raw)) {
+          this.emit('serialport:read', res.raw);
+          return;
+        }
+
+        // A program line answers before any manual line written later: while the job runs, and
+        // while it is paused with program lines still unanswered (an error can arrive after Pause)
+        const isRunning = (this.workflow.state === WORKFLOW_STATE_RUNNING);
+        const isPausedWithProgramPending = (this.workflow.state === WORKFLOW_STATE_PAUSED) &&
+          (this.sender.state.received < this.sender.state.sent);
+
+        if (isRunning || isPausedWithProgramPending) {
           const ignoreErrors = config.get('state.controller.exception.ignoreErrors');
           const pauseError = !ignoreErrors;
           const { lines, received } = this.sender.state;
@@ -617,7 +744,24 @@ class SmoothieController {
           return;
         }
 
+        // A late error for a line of the stopped program: show it, it is no manual line's reply
+        if (this.jobStreamReservation.noteProgramReply()) {
+          this.emit('serialport:read', res.raw);
+          return;
+        }
+
+        this.manualWrites.noteReply();
         this.emit('serialport:read', res.raw);
+
+        // A failed start hook line cancels the Start before the Feeder sends the hook's next line
+        if (this.cancelJobStart('Cancelled the program start: a line of the start hook failed.')) {
+          return;
+        }
+
+        // A failed line of the tool-change sequence ends it before the Feeder sends its next line
+        if (this.abortToolChangeSequence(`a line failed with ${res.raw}.`)) {
+          return;
+        }
 
         // Feeder
         this.feeder.next();
@@ -625,6 +769,9 @@ class SmoothieController {
 
       this.runner.on('alarm', (res) => {
         this.emit('serialport:read', res.raw);
+
+        // E.g. a probe that did not touch: the rest of the sequence must not run
+        this.abortToolChangeSequence(`Smoothie raised ${res.raw}.`);
       });
 
       // Action commands
@@ -777,6 +924,12 @@ class SmoothieController {
 
       this.runner.on('others', (res) => {
         this.emit('serialport:read', res.raw);
+
+        // Smoothie has resumed after a suspend, or was not suspended (resume_command() in Player.cpp)
+        if (/^\/\/ (Resuming print|Suspend cleared)|^Not suspended|^Resume aborted/.test(res.raw)) {
+          this.isSuspended = false;
+          this.advanceToolChangeHandoff();
+        }
       });
 
       const queryStatusReport = () => {
@@ -785,30 +938,7 @@ class SmoothieController {
           return;
         }
 
-        const now = new Date().getTime();
-
-        // The status report query (?) is a realtime command, it does not consume the receive buffer.
-        const lastQueryTime = this.actionTime.queryStatusReport;
-        if (lastQueryTime > 0) {
-          const timespan = Math.abs(now - lastQueryTime);
-          const toleranceTime = 5000; // 5 seconds
-
-          // Check if it has not been updated for a long time
-          if (timespan >= toleranceTime) {
-            log.debug(`Continue status report query: timespan=${timespan}ms`);
-            this.actionMask.queryStatusReport = false;
-          }
-        }
-
-        if (this.actionMask.queryStatusReport) {
-          return;
-        }
-
-        if (this.isOpen()) {
-          this.actionMask.queryStatusReport = true;
-          this.actionTime.queryStatusReport = now;
-          this.connection.write('?');
-        }
+        this.queryStatusReport();
       };
 
       // The throttle function is executed on the trailing edge of the timeout,
@@ -816,6 +946,14 @@ class SmoothieController {
       const queryParserState = _.throttle(() => {
         // Check the ready flag
         if (!(this.ready)) {
+          return;
+        }
+
+        // No $G while a job owns the stream: it takes receive buffer space the Sender counts on, and
+        // a missed poll is not made up for; the next one after the job releases the stream asks
+        // again. A $G sent just before Start is answered before the first program line, and its
+        // 3 bytes fit in the 8 bytes the Sender leaves free in the receive buffer.
+        if (!this.jobStreamReservation.isFree()) {
           return;
         }
 
@@ -845,10 +983,7 @@ class SmoothieController {
         }
 
         if (this.isOpen()) {
-          this.actionMask.queryParserState.state = true;
-          this.actionMask.queryParserState.reply = false;
-          this.actionTime.queryParserState = now;
-          this.connection.write('$G\n');
+          this.writeParserStateQuery(now);
         }
       }, 500);
 
@@ -1000,12 +1135,14 @@ class SmoothieController {
     clearActionValues() {
       this.actionMask.queryParserState.state = false;
       this.actionMask.queryParserState.reply = false;
-      this.actionMask.queryStatusReport = false;
       this.actionMask.replyParserState = false;
       this.actionMask.replyStatusReport = false;
       this.actionTime.queryParserState = 0;
-      this.actionTime.queryStatusReport = 0;
       this.actionTime.senderFinishTime = 0;
+      this.isHandoffAwaitingParserState = false;
+
+      // On a new connection, Smoothie owes no status report
+      this.statusQueries.clear();
     }
 
     destroy() {
@@ -1170,6 +1307,12 @@ class SmoothieController {
       // Stop status query
       this.ready = false;
 
+      // No reply will arrive for lines written to the closed connection
+      this.manualWrites.reset();
+
+      // The closed connection ends the job's hold on the stream
+      this.dropJobStream('the connection was closed');
+
       this.emit('serialport:close', {
         port: port,
         inuse: false,
@@ -1268,6 +1411,481 @@ class SmoothieController {
       });
     }
 
+    /**
+     * @brief Moves the job's reservation on from a status report. Alarm means Smoothie halted (reset,
+     *   kill or limit) and flushed its queue, so the job's lines and moves are gone. In a stopped job,
+     *   Hold keeps the moves until a reset discards them, and Idle with every program line and manual
+     *   line (e.g. of a cancelled start hook) answered means the job has settled. Smoothie writes replies and reports in order, so a report read
+     *   after the last reply describes the machine after that reply.
+     * @param activeState - the active state from the status report
+     */
+    settleStoppedJob(activeState) {
+      const phase = this.jobStreamReservation.getPhase();
+
+      if (phase === JOB_STREAM_FREE) {
+        return;
+      }
+
+      if (activeState === SMOOTHIE_ACTIVE_STATE_ALARM) {
+        this.cancelJobStart('Cancelled the program start: Smoothie halted.');
+        if (phase === JOB_STREAM_ACTIVE) {
+          this.emit('serialport:read', 'Stopped the program: Smoothie halted and discarded its remaining lines.');
+          this.workflow.stop();
+        }
+        this.dropJobStream('Smoothie halted');
+        return;
+      }
+
+      if (phase !== JOB_STREAM_SETTLING) {
+        return;
+      }
+
+      if (activeState === SMOOTHIE_ACTIVE_STATE_HOLD) {
+        this.jobStreamReservation.stop({ held: true });
+        return;
+      }
+
+      const isEveryLineAnswered = !this.jobStreamReservation.hasUnansweredProgramLines() &&
+        (this.manualWrites.getUnansweredLineCount() === 0);
+      if (isEveryLineAnswered && (activeState === SMOOTHIE_ACTIVE_STATE_IDLE)) {
+        this.releaseJobStream();
+      }
+    }
+
+    /**
+     * @brief Writes one of Smoothie's job-control lines (suspend, resume). Smoothie answers neither
+     *   with a reply (console commands, see replies.js). A suspend counts until Smoothie reports
+     *   that it has resumed.
+     * @param line - 'suspend' or 'resume'
+     */
+    writeJobControlLine(line) {
+      if (line === 'suspend') {
+        this.isSuspended = true;
+      }
+      this.writeln(line);
+    }
+
+    /**
+     * @brief Runs an event's system hooks and returns its G-code hooks' commands instead of feeding
+     *   them, for the caller to run when the stream allows it.
+     * @param eventKey - the event, e.g. 'gcode:start'
+     * @return the G-code hooks' commands, one entry per hook
+     */
+    triggerEventAndCollectGcode(eventKey) {
+      const gcodeCommands = [];
+
+      this.event.trigger(eventKey, (event, trigger, commands) => {
+        log.debug(`EventTrigger: event="${event}", trigger="${trigger}", commands="${commands}"`);
+        if (trigger === 'system') {
+          taskRunner.run(commands);
+        } else {
+          gcodeCommands.push(commands);
+        }
+      });
+
+      return gcodeCommands;
+    }
+
+    /**
+     * @brief Starts streaming the loaded program. The stream must be reserved for the job.
+     */
+    startProgram() {
+      this.workflow.start();
+
+      // Feeder
+      this.feeder.reset();
+
+      // Sender
+      this.sender.next();
+    }
+
+    /**
+     * @brief Starts the program once its start hook has finished: every hook line sent and answered,
+     *   and the Feeder not held at a %wait or a prompt.
+     * @return true if the program started
+     */
+    continueJobStart() {
+      if (this.jobStreamReservation.getPhase() !== JOB_STREAM_STARTING) {
+        return false;
+      }
+
+      const isStartHookDone = (this.feeder.size() === 0) && !this.feeder.state.hold &&
+        !this.manualWrites.hasOutstandingWrites();
+      if (!isStartHookDone) {
+        return false;
+      }
+
+      this.jobStreamReservation.activate();
+      this.startProgram();
+
+      return true;
+    }
+
+    /**
+     * @brief Cancels a Start that waits for its start hook. The hook's unsent lines are discarded, and
+     *   the stream stays reserved until the lines already sent are answered and the machine is idle,
+     *   so a late reply to a hook line cannot start the program.
+     * @param reason - the message for the Console
+     * @return true if a waiting Start was cancelled
+     */
+    cancelJobStart(reason) {
+      if (this.jobStreamReservation.getPhase() !== JOB_STREAM_STARTING) {
+        return false;
+      }
+
+      this.feeder.reset();
+      this.jobStreamReservation.stop();
+
+      log.warn(reason);
+      this.emit('serialport:read', reason);
+
+      return true;
+    }
+
+    /**
+     * @brief Ends the reservation of a stopped job that has settled, and runs the stop hook's G-code,
+     *   which waited for the free stream.
+     * @return true if stop hook lines were fed
+     */
+    releaseJobStream() {
+      const stopHookCommands = this.jobStreamReservation.release();
+      if (stopHookCommands.length === 0) {
+        return false;
+      }
+
+      this.command('gcode', stopHookCommands);
+      return true;
+    }
+
+    /**
+     * @brief Ends the reservation after a reset or a closed connection. The stop hook's G-code that
+     *   waited for the free stream is not run: the machine was reset, or is gone.
+     * @param reason - why the stop hook does not run, for the Console (e.g. 'Smoothie was reset')
+     */
+    dropJobStream(reason) {
+      const stopHookCommands = this.jobStreamReservation.release();
+      if (stopHookCommands.length > 0) {
+        this.emit('serialport:read', `Did not run the stop hook: ${reason}.`);
+      }
+    }
+
+    /**
+     * @brief Tells whether Smoothie has reached the point where the job paused (M0, M1 or M6): every
+     *   program line written is answered, and Smoothie is Idle or in Hold.
+     * @return true if the machine has stopped at the pause point
+     */
+    hasReachedPausePoint() {
+      // At an M6: the M6 handoff has settled (see settleToolChangeHandoff())
+      if (this.jobStreamReservation.getHandoffPhase() !== null) {
+        return this.jobStreamReservation.getHandoffPhase() === M6_HANDOFF_SETTLED;
+      }
+
+      const { sent, received } = this.sender.state;
+      const activeState = _.get(this.runner.state, 'status.activeState');
+
+      return (received >= sent) &&
+        ((activeState === SMOOTHIE_ACTIVE_STATE_IDLE) || (activeState === SMOOTHIE_ACTIVE_STATE_HOLD));
+    }
+
+    /**
+     * @brief Tells whether a job owns the stream and is paused, so that cycle start means its Resume.
+     * @return true while the job is paused
+     */
+    isJobPaused() {
+      return (this.jobStreamReservation.getPhase() === JOB_STREAM_ACTIVE) &&
+        (this.workflow.state === WORKFLOW_STATE_PAUSED);
+    }
+
+    /**
+     * @brief Tells whether the operator held Smoothie (suspend, or a raw feed hold) on its way to the
+     *   M6 the job paused at. The tool change waits for Idle, so cycle start must release this hold
+     *   without resuming the program.
+     * @return true if Smoothie is suspended or in Hold and the M6 handoff has not settled
+     */
+    isFeedHeldBeforePausePoint() {
+      const phase = this.jobStreamReservation.getHandoffPhase();
+      const activeState = _.get(this.runner.state, 'status.activeState');
+
+      return (phase !== null) && (phase !== M6_HANDOFF_SETTLED) &&
+        (this.isSuspended || (activeState === SMOOTHIE_ACTIVE_STATE_HOLD));
+    }
+
+    /**
+     * @brief Writes a status query (?) unless one is outstanding: the poll, the named statusreport
+     *   command and a client's raw ? share one outstanding query, and its report answers all of
+     *   them. The query keeps a mark of the program lines written and answered at this moment, so
+     *   its report can tell whether it describes Smoothie after the last program reply.
+     * @return true if a query was written
+     */
+    queryStatusReport() {
+      if (!this.isOpen()) {
+        return false;
+      }
+
+      const now = new Date().getTime();
+      if (this.statusQueries.isOverdue(now)) {
+        log.debug('Continue status report query: no report for 5 seconds');
+      }
+
+      if (!this.statusQueries.canQuery(now)) {
+        return false;
+      }
+
+      const { sent, received } = this.sender.state;
+      // A query written while a suspend is still in effect describes the suspended machine
+      const mark = {
+        programLinesSent: sent,
+        isAfterProgramReplies: (received >= sent) && !this.manualWrites.hasOutstandingWrites() && !this.isSuspended,
+      };
+      this.statusQueries.noteQuery(now, mark);
+      this.connection.write('?');
+      log.silly('> ?');
+
+      if (mark.isAfterProgramReplies) {
+        this.jobStreamReservation.confirmHandoff();
+      }
+
+      return true;
+    }
+
+    /**
+     * @brief Asks Smoothie for a status report once every line written before the M6 is answered;
+     *   its report settles the handoff (see settleToolChangeHandoff()).
+     */
+    advanceToolChangeHandoff() {
+      const phase = this.jobStreamReservation.getHandoffPhase();
+      if ((phase === null) || (phase === M6_HANDOFF_SETTLED)) {
+        return;
+      }
+
+      const { sent, received } = this.sender.state;
+      if ((received >= sent) && !this.manualWrites.hasOutstandingWrites()) {
+        this.queryStatusReport();
+      }
+    }
+
+    /**
+     * @brief Asks Smoothie for its parser state ($G). The caller has checked that no other $G is unanswered.
+     * @param now - the current time in milliseconds
+     */
+    writeParserStateQuery(now) {
+      this.actionMask.queryParserState.state = true;
+      this.actionMask.queryParserState.reply = false;
+      this.actionTime.queryParserState = now;
+      this.connection.write('$G\n');
+    }
+
+    /**
+     * @brief Asks for the parser state at the M6. While a program runs, no $G is written, so the last one is
+     *   from before the start. The tool change needs what the program has set since: the units, the work
+     *   coordinate system and the spindle. Every program line is answered, so $G has room in the receive
+     *   buffer. Asks again if there is no answer in time.
+     */
+    requestHandoffParserState() {
+      const now = new Date().getTime();
+      const isUnanswered = this.isHandoffAwaitingParserState &&
+        (now - this.actionTime.queryParserState < HANDOFF_PARSER_STATE_TIMEOUT);
+      if (isUnanswered) {
+        return;
+      }
+
+      this.isHandoffAwaitingParserState = true;
+      this.writeParserStateQuery(now);
+    }
+
+    /**
+     * @brief Settles the M6 handoff once the parser state at the M6 is known. The built-in tool-change
+     *   sequence, if any, starts now.
+     */
+    finishToolChangeHandoff() {
+      if (!this.isHandoffAwaitingParserState) {
+        return;
+      }
+      this.isHandoffAwaitingParserState = false;
+
+      const phase = this.jobStreamReservation.getHandoffPhase();
+      if ((phase === null) || (phase === M6_HANDOFF_SETTLED)) {
+        return; // stopped in the meantime
+      }
+
+      const handoff = this.jobStreamReservation.settleHandoff();
+      log.debug(`The machine has stopped at the M6: runToolChange=${handoff.runToolChange}`);
+
+      if (handoff.runToolChange) {
+        this.jobStreamReservation.startToolChangeSequence();
+        this.command('tool:change', { tool: handoff.tool });
+      } else {
+        // Ignore M6: manual intervention, through the Console, widgets and macros, until Resume
+        this.feeder.unlock();
+        this.emit('serialport:read', 'The machine has stopped at the tool change (M6). Manual commands are accepted, one at a time, until you resume the program.');
+      }
+    }
+
+    /**
+     * @brief Settles the M6 handoff on a status report that answers a query written after the last
+     *   program and job-control reply, with no program line written since, and that shows Smoothie
+     *   Idle and not suspended. Smoothie answers `suspend` before it has suspended: it waits for its
+     *   queue to empty, saves its state and may run after_suspend_gcode, and shows Idle meanwhile,
+     *   so Idle during a suspend is no evidence. A report that answers an earlier query is no
+     *   evidence either. The parser state is asked for before the handoff settles.
+     * @param activeState - the active state from the status report
+     * @param queryReply - { mark } of the query the report answers, or null if no query was in line
+     */
+    settleToolChangeHandoff(activeState, queryReply) {
+      const phase = this.jobStreamReservation.getHandoffPhase();
+      if ((phase === null) || (phase === M6_HANDOFF_SETTLED)) {
+        return;
+      }
+
+      const mark = queryReply ? queryReply.mark : null;
+      const isAfterLastReply = !!mark && mark.isAfterProgramReplies &&
+        (mark.programLinesSent === this.sender.state.sent);
+
+      if (isAfterLastReply && !this.isSuspended && (activeState === SMOOTHIE_ACTIVE_STATE_IDLE)) {
+        this.requestHandoffParserState();
+        return;
+      }
+
+      // The report answered a query from before the last reply: ask again now
+      if (!isAfterLastReply) {
+        this.advanceToolChangeHandoff();
+      }
+    }
+
+    /**
+     * @brief Collects the job and manual-write state that the admission checks decide on.
+     * @return { reservationPhase, workflowState, isProgramLoaded, isFeederIdle, unansweredManualLines,
+     *   hasPartialManualLine, isFeederHeld, pauseReason, hasReachedPausePoint,
+     *   isFeedHeldBeforePausePoint, manualIntervention, isJogging, isToolChangeRunning,
+     *   toolChangeAbortReason, feederPromptId } (see controllers/utils/client-requests.js)
+     */
+    getJobState() {
+      return {
+        reservationPhase: this.jobStreamReservation.getPhase(),
+        workflowState: this.workflow.state,
+        isProgramLoaded: (this.sender.state.total > 0),
+        isFeederIdle: (this.feeder.size() === 0) && !this.feeder.state.hold,
+        unansweredManualLines: this.manualWrites.getUnansweredLineCount(),
+        hasPartialManualLine: this.manualWrites.hasPartialLine(),
+        isFeederHeld: this.feeder.state.hold,
+        pauseReason: _.get(this.sender.state, 'holdReason.data') || null,
+        hasReachedPausePoint: this.hasReachedPausePoint(),
+        isFeedHeldBeforePausePoint: this.isFeedHeldBeforePausePoint(),
+        manualIntervention: this.jobStreamReservation.getManualIntervention(),
+        isJogging: false, // jog lines queue in Smoothie like any other line
+        isToolChangeRunning: this.jobStreamReservation.isToolChangeSequenceRunning(),
+        toolChangeAbortReason: this.jobStreamReservation.getToolChangeAbortReason(),
+        feederPromptId: this.feeder.state.hold ? _.get(this.feeder.state, 'holdReason.promptId', null) : null,
+      };
+    }
+
+    /**
+     * @brief Checks whether a client request may go to Smoothie now.
+     * @param request - { type: 'command', cmd, args } or { type: 'write' | 'writeln', data }
+     * @return { allowed: true }, or { allowed: false, reason } with the refusal message for the requester
+     */
+    checkClientRequest(request) {
+      return checkClientRequestDuringJob(request, {
+        jobState: this.getJobState(),
+        commandsDuringJob: SMOOTHIE_COMMANDS_DURING_JOB,
+        realtimeCommandsDuringJob: SMOOTHIE_REALTIME_COMMANDS_DURING_JOB,
+      });
+    }
+
+    /**
+     * @brief Checks whether the loaded program may be replaced or unloaded now.
+     * @param description - what asks for the change, for the refusal message (e.g. `upload "part.gcode"`)
+     * @return { allowed: true }, or { allowed: false, reason } with the refusal message
+     */
+    checkProgramChange(description) {
+      return checkProgramChangeDuringJob(this.getJobState(), description);
+    }
+
+    /**
+     * @brief Checks whether the job may resume now; every resume path goes through this check.
+     * @param description - what asks for the resume, for the refusal message (e.g. `command "gcode:resume"`)
+     * @return { allowed: true }, or { allowed: false, reason } with the refusal message
+     */
+    checkJobResume(description) {
+      return checkJobResumeRequest(this.getJobState(), description);
+    }
+
+    /**
+     * @brief Checks whether the Feeder may continue now: during a job, only at a Feeder prompt, and
+     *   at a prompt of the tool-change sequence only with its ID.
+     * @param description - what asks to continue, for the refusal message
+     * @param promptId - the prompt ID the request carries, if any
+     * @return { allowed: true }, or { allowed: false, reason } with the refusal message
+     */
+    checkFeederContinue(description, promptId = null) {
+      return checkFeederContinueRequest(this.getJobState(), description, promptId);
+    }
+
+    /**
+     * @brief Checks whether the Feeder may be stopped now: the tool-change sequence only at its
+     *   prompt, with the prompt's ID.
+     * @param description - what asks to stop, for the refusal message
+     * @param promptId - the prompt ID the request carries, if any
+     * @return { allowed: true }, or { allowed: false, reason } with the refusal message
+     */
+    checkFeederStop(description, promptId = null) {
+      return checkFeederStopRequest(this.getJobState(), description, promptId);
+    }
+
+    /**
+     * @brief Gives a Feeder prompt (M0 or M1) of the tool-change sequence a new ID. The prompt is
+     *   published with the Feeder status, and only feeder:start or feeder:stop with this ID answers
+     *   it (#1101 §6). A random ID cannot match a prompt from before a restart either.
+     * @param reason - the Feeder's hold reason
+     * @return the hold reason, with a promptId while the sequence runs
+     */
+    toFeederPrompt(reason) {
+      if (!this.jobStreamReservation.isToolChangeSequenceRunning()) {
+        return reason;
+      }
+
+      return { ...reason, promptId: uuid.v4() };
+    }
+
+    /**
+     * @brief Tells whether a line of the running tool-change sequence waits for its reply. The
+     *   sequence sends its next line only with that reply, one line at a time.
+     * @return true if the sequence runs and a line of it is unanswered
+     */
+    isToolChangeLineUnanswered() {
+      return this.jobStreamReservation.isToolChangeSequenceRunning() && this.manualWrites.hasOutstandingWrites();
+    }
+
+    /**
+     * @brief Aborts the running tool-change sequence: its unsent lines and its prompt are discarded,
+     *   and the job stays paused and refuses Resume past the unfinished tool change (#1101 §6).
+     * @param reason - what went wrong, for the Console and refusal messages (e.g. 'a line failed with error:...')
+     * @return true if a running sequence was aborted
+     */
+    abortToolChangeSequence(reason) {
+      const abortReason = `The tool change did not finish: ${reason}`;
+      if (!this.jobStreamReservation.abortToolChangeSequence(abortReason)) {
+        return false;
+      }
+
+      this.feeder.reset();
+
+      const message = `${abortReason} The rest of the tool change was not sent. The program stays paused; stop the program.`;
+      log.warn(message);
+      this.emit('serialport:read', message);
+
+      return true;
+    }
+
+    /**
+     * @brief Checks whether the loaded program may start now.
+     * @param description - what asks for the start, for the refusal message (e.g. `command "gcode:start"`)
+     * @return { allowed: true }, or { allowed: false, reason } with the refusal message
+     */
+    checkJobStart(description) {
+      return checkJobStartRequest(this.getJobState(), description);
+    }
+
     command(cmd, ...args) {
       const handler = {
         'gcode:load': () => {
@@ -1275,6 +1893,13 @@ class SmoothieController {
           if (typeof context === 'function') {
             callback = context;
             context = {};
+          }
+
+          const programChange = this.checkProgramChange('command "gcode:load"');
+          if (!programChange.allowed) {
+            log.warn(programChange.reason);
+            callback(new Error(programChange.reason));
+            return;
           }
 
           // G4 P0 or P with a very small value will empty the planner queue and then
@@ -1298,6 +1923,12 @@ class SmoothieController {
           callback(null, this.sender.toJSON());
         },
         'gcode:unload': () => {
+          const programChange = this.checkProgramChange('command "gcode:unload"');
+          if (!programChange.allowed) {
+            log.warn(programChange.reason);
+            return;
+          }
+
           this.workflow.stop();
 
           // Sender
@@ -1311,15 +1942,27 @@ class SmoothieController {
           this.command('gcode:start');
         },
         'gcode:start': () => {
-          this.event.trigger('gcode:start');
+          // Check and reserve the stream before the start hook, the Workflow, the Feeder or the
+          // Sender change anything, so a refused or duplicate Start has no side effects
+          const jobStart = this.checkJobStart('command "gcode:start"');
+          if (!jobStart.allowed) {
+            log.warn(jobStart.reason);
+            return;
+          }
+          // Reserved before any hook runs. The start hook's G-code runs as a sequence before the
+          // program, which starts once its lines are answered (continueJobStart); system hooks run now.
+          this.jobStreamReservation.reserve({ withStartHook: true });
+          const startHookCommands = this.triggerEventAndCollectGcode('gcode:start');
+          if (startHookCommands.length > 0) {
+            this.feeder.unlock(); // the Feeder runs the start hook for the job
+            this.command('gcode', startHookCommands);
+            this.continueJobStart();
+            return;
+          }
 
-          this.workflow.start();
-
-          // Feeder
-          this.feeder.reset();
-
-          // Sender
-          this.sender.next();
+          // No start hook G-code: the program starts now
+          this.jobStreamReservation.activate();
+          this.startProgram();
         },
         'stop': () => {
           log.warn(`Warning: The "${cmd}" command is deprecated and will be removed in a future release.`);
@@ -1328,13 +1971,32 @@ class SmoothieController {
         // @param {object} options The options object.
         // @param {boolean} [options.force] Whether to force stop a G-code program. Defaults to false.
         'gcode:stop': () => {
-          this.event.trigger('gcode:stop');
+          // Stop during the start hook cancels the waiting Start before anything else
+          this.cancelJobStart('Cancelled the program start: Stop arrived while the start hook was running.');
+
+          // The stop hook's G-code runs once the stopped job has released the stream
+          const stopHookCommands = this.triggerEventAndCollectGcode('gcode:stop');
+
+          // The stopped job keeps the stream until its unanswered lines are answered and Smoothie is
+          // Idle. In Hold, Smoothie keeps the job's moves until a reset discards them; writing
+          // `resume` here would run them to the end.
+          const { sent, received } = this.sender.state;
+          const isHeld = (_.get(this.state, 'status.activeState', '') === SMOOTHIE_ACTIVE_STATE_HOLD);
+          const isJobStopped = !this.jobStreamReservation.isFree();
 
           this.workflow.stop();
+          this.jobStreamReservation.stop({
+            unansweredProgramLines: sent - received,
+            held: isHeld,
+            stopHookCommands,
+          });
 
-          const activeState = _.get(this.state, 'status.activeState', '');
-          if (activeState === SMOOTHIE_ACTIVE_STATE_HOLD) {
-            this.writeln('resume'); // resume
+          if (isJobStopped) {
+            // Stop ends the job's tool-change sequence: its queued lines and its prompt are discarded
+            this.feeder.reset();
+          } else if (stopHookCommands.length > 0) {
+            // No job owns the stream: the stop hook runs now
+            this.command('gcode', stopHookCommands);
           }
         },
         'pause': () => {
@@ -1346,16 +2008,35 @@ class SmoothieController {
 
           this.workflow.pause();
 
-          this.writeln('suspend');
+          this.writeJobControlLine('suspend');
         },
         'resume': () => {
           log.warn(`Warning: The "${cmd}" command is deprecated and will be removed in a future release.`);
           this.command('gcode:resume');
         },
         'gcode:resume': () => {
+          // Every resume path ends here: check before any cycle start write, workflow.resume() or
+          // sender.next()
+          const jobResume = this.checkJobResume('command "gcode:resume"');
+          if (!jobResume.allowed) {
+            log.warn(jobResume.reason);
+            return;
+          }
+
+          // A hold on the way to the M6: release it, and keep the program paused at the M6
+          if (this.isFeedHeldBeforePausePoint()) {
+            if (this.isSuspended) {
+              this.writeJobControlLine('resume');
+            } else {
+              this.write('~');
+            }
+            this.emit('serialport:read', 'Released the hold. The program stays paused until the machine has stopped at the tool change (M6).');
+            return;
+          }
+
           this.event.trigger('gcode:resume');
 
-          this.writeln('resume');
+          this.writeJobControlLine('resume');
 
           this.workflow.resume();
         },
@@ -1367,22 +2048,50 @@ class SmoothieController {
           if (this.workflow.state === WORKFLOW_STATE_RUNNING) {
             return;
           }
-          this.writeln('resume');
+
+          // During a job, feeder:start continues a Feeder prompt, never the program
+          const [options] = args;
+          const feederContinue = this.checkFeederContinue('command "feeder:start"', getPromptId(options));
+          if (!feederContinue.allowed) {
+            log.warn(feederContinue.reason);
+            return;
+          }
+          this.writeJobControlLine('resume');
           this.feeder.unhold();
-          this.feeder.next();
+
+          // In the tool-change sequence, a line still unanswered sends the next one with its reply:
+          // one line of the sequence is in flight, so the line after a failing one does not run
+          if (!this.isToolChangeLineUnanswered()) {
+            this.feeder.next();
+          }
         },
         'feeder:stop': () => {
+          const [options] = args;
+          const feederStop = this.checkFeederStop('command "feeder:stop"', getPromptId(options));
+          if (!feederStop.allowed) {
+            log.warn(feederStop.reason);
+            return;
+          }
+
+          this.cancelJobStart('Cancelled the program start: the start hook was stopped.');
+          this.abortToolChangeSequence('it was stopped at its prompt.');
           this.feeder.reset();
         },
         'feedhold': () => {
           this.event.trigger('feedhold');
 
-          this.writeln('suspend');
+          this.writeJobControlLine('suspend');
         },
         'cyclestart': () => {
+          // At a paused job, Cycle Start is the job's Resume, with its checks
+          if (this.isJobPaused()) {
+            this.command('gcode:resume');
+            return;
+          }
+
           this.event.trigger('cyclestart');
 
-          this.writeln('resume');
+          this.writeJobControlLine('resume');
         },
         'statusreport': () => {
           this.write('?');
@@ -1401,11 +2110,22 @@ class SmoothieController {
           this.writeln('$X');
         },
         'reset': () => {
+          this.cancelJobStart('Cancelled the program start: the controller is being reset.');
+
+          // Taken before workflow.stop() rewinds the Sender: a reply written before the reset takes
+          // effect still belongs to the job
+          const { sent, received } = this.sender.state;
           this.workflow.stop();
+
+          // The job keeps the stream until Smoothie reports the halt that discards its moves
+          this.jobStreamReservation.stop({ unansweredProgramLines: sent - received, held: true });
 
           this.feeder.reset();
 
           this.write('\x18'); // ^x
+
+          // The reset discards the lines Smoothie has not answered
+          this.manualWrites.reset();
         },
         // Feed Overrides
         // @param {number} value A percentage value between 10 and 200. A value of zero will reset to 100%.
@@ -1499,7 +2219,13 @@ class SmoothieController {
               return line.trim().length > 0;
             });
 
-          this.feeder.feed(data, context);
+          if (!this.feeder.feed(data, context)) {
+            // The Feeder is locked while a job owns the stream (e.g. lines of an event hook)
+            const reason = `Refused command "gcode" (${data.length} line(s)): the feeder is locked while a program owns the serial stream.`;
+            log.warn(reason);
+            this.emit('serialport:read', reason);
+            return;
+          }
 
           if (!this.feeder.isPending()) {
             this.feeder.next();
@@ -1558,6 +2284,10 @@ class SmoothieController {
           });
         },
         'tool:change': () => {
+          // The tool the M6 changes to, from the program; otherwise the controller's current tool
+          const [options] = args;
+          const { tool: programTool } = { ...options };
+          const tool = isToolNumber(programTool) ? programTool : this.runner.getTool();
           const modal = this.runner.getModalGroup();
           const units = {
             'G20': IMPERIAL_UNITS,
@@ -1624,7 +2354,7 @@ class SmoothieController {
           lines.push('%wait');
 
           // Prompt the user to change the tool
-          lines.push('%msg Tool Change T[tool]');
+          lines.push(`%msg ${getToolChangeMessage(tool)}`);
           lines.push('M0');
 
           // Move to the tool probe position
@@ -1665,6 +2395,10 @@ class SmoothieController {
 
           // Wait 5 seconds for the spindle to speed up
           lines.push('%wait 5');
+
+          // Once the machine has stopped at the M6, the job gives the Feeder to this sequence. Client requests stay
+          // refused while the job owns the stream, and Resume locks the Feeder again.
+          this.feeder.unlock();
 
           this.command('gcode', lines, context);
         },
@@ -1874,6 +2608,28 @@ class SmoothieController {
         return;
       }
 
+      if (isRealtimeCommand(data, SMOOTHIE_REALTIME_COMMANDS)) {
+        // The character alone: Smoothie reads a line ending after it as an empty line and answers
+        // it with `ok`, which the Sender would take for a program line's reply
+        const realtimeCommand = data.charAt(0);
+
+        this.emit('serialport:write', realtimeCommand, {
+          ...context,
+          source: WRITE_SOURCE_CLIENT
+        });
+
+        // A client's status query shares the outstanding query, if any: its report answers both
+        if (realtimeCommand === '?') {
+          this.actionMask.replyStatusReport = true;
+          this.queryStatusReport();
+          return;
+        }
+
+        this.connection.write(realtimeCommand);
+        log.silly(`> ${JSON.stringify(realtimeCommand)}`);
+        return;
+      }
+
       const cmd = data.trim();
       this.actionMask.replyStatusReport = (cmd === '?') || this.actionMask.replyStatusReport;
       this.actionMask.replyParserState = (cmd === '$G') || this.actionMask.replyParserState;
@@ -1882,12 +2638,13 @@ class SmoothieController {
         ...context,
         source: WRITE_SOURCE_CLIENT
       });
+      this.manualWrites.noteWrite(data);
       this.connection.write(data);
       log.silly(`> ${data}`);
     }
 
     writeln(data, context) {
-      if (_.includes(SMOOTHIE_REALTIME_COMMANDS, data)) {
+      if (isRealtimeCommand(data, SMOOTHIE_REALTIME_COMMANDS)) {
         this.write(data, context);
       } else {
         this.write(data + '\n', context);

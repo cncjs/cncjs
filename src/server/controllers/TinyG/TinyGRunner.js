@@ -460,7 +460,9 @@ class TinyGRunner extends events.EventEmitter {
           this.footer.revision = payload.f[0];
           this.footer.statusCode = payload.f[1];
           this.footer.rxBufferInfo = payload.f[2];
-          this.emit('f', payload.f);
+          // Every response has a footer; isReceiveReport tells whether it was also emitted as 'r'
+          // (a queue, status or settings report in a response is emitted as 'qr', 'sr' or 'sys')
+          this.emit('f', payload.f, { isReceiveReport: (type === TinyGLineParserResultReceiveReports) });
         }
       }
     }
