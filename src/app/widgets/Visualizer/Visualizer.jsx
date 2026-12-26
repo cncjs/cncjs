@@ -1007,11 +1007,19 @@ class Visualizer extends Component {
       this.rebuildCoordinateSystems();
 
       { // Cutting Tool
-        Promise.all([
-          loadSTL('assets/models/stl/bit.stl').then(geometry => geometry),
-          loadTexture('assets/textures/brushed-steel-texture.jpg').then(texture => texture),
-        ]).then(result => {
-          const [geometry, texture] = result;
+        const pendingTool = Promise.all([
+          loadSTL('assets/models/stl/bit.stl'),
+          loadTexture('assets/textures/brushed-steel-texture.jpg'),
+        ]);
+        this.pendingTool = pendingTool;
+        pendingTool.then(([geometry, texture]) => {
+          // A cleared or replaced scene no longer owns this load.
+          if (this.pendingTool !== pendingTool) {
+            geometry.dispose();
+            texture.dispose();
+            return;
+          }
+          this.pendingTool = null;
 
           // Rotate the geometry 90 degrees about the X axis.
           geometry.rotateX(-Math.PI / 2);
@@ -1116,6 +1124,8 @@ class Visualizer extends Component {
     }
 
     clearScene() {
+      this.pendingTool = null;
+
       // Dispose probe visualization events before clearing
       if (this.probeVisualization && typeof this.probeVisualization.dispose === 'function') {
         this.probeVisualization.dispose();
