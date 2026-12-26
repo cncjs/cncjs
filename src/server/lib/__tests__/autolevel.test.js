@@ -369,6 +369,40 @@ describe('autolevel', () => {
       });
     });
 
+    describe('modal state on lines that are not compensated', () => {
+      // The surface is 25.4mm (1 inch) above the origin
+      const probeData = [
+        { x: 0, y: 0, z: 25.4 },
+        { x: 10, y: 0, z: 25.4 },
+        { x: 0, y: 10, z: 25.4 },
+        { x: 10, y: 10, z: 25.4 },
+      ];
+
+      test('should track G20 on a line with G40 and G49', () => {
+        const gcode = 'G20 G40 G49\nG0 X0 Y0 Z0';
+
+        const result = applyProbeCompensation(gcode, probeData);
+        const expectedResult = [
+          'G20 G40 G49',
+          'G0 X0.000 Y0.000 Z1.000',
+        ].join('\n');
+        expect(result).toEqual(expectedResult);
+      });
+
+      test('should track G90 and G91 on a line with G54', () => {
+        const gcode = 'G91 G54\nG0 X1\nG90 G54\nG0 X0 Y0 Z0';
+
+        const result = applyProbeCompensation(gcode, probeData);
+        const expectedResult = [
+          'G91 G54',
+          'G0 X1',
+          'G90 G54',
+          'G0 X0.000 Y0.000 Z25.400',
+        ].join('\n');
+        expect(result).toEqual(expectedResult);
+      });
+    });
+
     describe('segment subdivision', () => {
       test('should subdivide long moves based on detected grid size', () => {
         const gcode = 'G0 X0 Y0 Z0\nG0 X50 Y0 Z0';
