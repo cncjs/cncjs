@@ -170,7 +170,7 @@ const evaluateExpression = (src, vars) => {
       if (obj === UNRESOLVED) {
         return UNRESOLVED;
       }
-      if (node.property.type === 'Identifier') {
+      if (!node.computed && node.property.type === 'Identifier') {
         return obj[node.property.name];
       }
       const prop = walk(node.property);
