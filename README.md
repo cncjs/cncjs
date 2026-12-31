@@ -256,11 +256,18 @@ location /cnc/ {
     proxy_set_header Upgrade $http_upgrade;
     proxy_set_header Connection "upgrade";
     proxy_set_header Host $host;
-    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_set_header X-Forwarded-For $remote_addr;
+    client_max_body_size 256m;
 }
 ```
 
-Mount points are also served under the base path. For example, `--mount /pendant:/home/pi/tinyweb` is available at `/cnc/pendant/`. A pendant or widget that uses `/api` or `/socket.io` as an absolute path does not work under a base path until it is updated.
+CNCjs trusts the first address in `X-Forwarded-For` when it checks for remote access. Set the header to `$remote_addr` as shown. Do not use `$proxy_add_x_forwarded_for`, which lets a client send a fake local address.
+
+To allow access from outside your local network, start CNCjs with `--allow-remote-access` and create a user account first. Without an account, anyone who can reach the server can control the machine.
+
+Mount points are also served under the base path. For example, `--mount /pendant:/home/pi/tinyweb` is available at `/cnc/pendant/`. In the Custom widget settings, enter the URL as `widget/` or `/cnc/widget/`, not `/widget/`. A saved `/widget/` URL points outside CNCjs, and the session token is sent with it.
+
+A pendant or widget that uses `/api` or `/socket.io` as an absolute path does not work under a base path until it is updated.
 
 ### Configuration File
 
