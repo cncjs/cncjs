@@ -267,7 +267,21 @@ To allow access from outside your local network, start CNCjs with `--allow-remot
 
 Mount points are also served under the base path. For example, `--mount /pendant:/home/pi/tinyweb` is available at `/cnc/pendant/`. In the Custom widget settings, enter the URL as `widget/` or `/cnc/widget/`, not `/widget/`. A saved `/widget/` URL points outside CNCjs, and the session token is sent with it.
 
-A pendant or widget that uses `/api` or `/socket.io` as an absolute path does not work under a base path until it is updated.
+Many existing pendants and widgets, including cncjs-shopfloor-tablet and cncjs-pendant-tinyweb, request `/socket.io/` or `/api/` from the root of the host. CNCjs does not answer at the root when a base path is set, so these pages cannot connect. To use them without changes, you can optionally forward these two paths to CNCjs, if no other application on the host uses them:
+```nginx
+location ~ ^/(api|socket\.io)/ {
+    rewrite ^(.*)$ /cnc$1 break;
+    proxy_pass http://localhost:8000;
+    proxy_http_version 1.1;
+    proxy_set_header Upgrade $http_upgrade;
+    proxy_set_header Connection "upgrade";
+    proxy_set_header Host $host;
+    proxy_set_header X-Forwarded-For $remote_addr;
+    client_max_body_size 256m;
+}
+```
+
+Some pendants also redirect to `/` when the session is not valid. In that case, sign in at `/cnc/` and open the pendant again. To support any base path, a pendant or widget should use URLs relative to its own page, such as `../socket.io/` and `../api/`.
 
 ### Configuration File
 
