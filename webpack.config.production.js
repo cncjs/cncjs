@@ -16,12 +16,12 @@ dotenv.config({
   path: path.resolve('webpack.config.production.env'),
 });
 
-// Use publicPath for production
+// Use publicPath for production. It is relative to the page, so that any base path works.
 const publicPath = ((payload) => {
   const algorithm = 'sha1';
   const buf = String(payload);
   const hash = crypto.createHash(algorithm).update(buf).digest('hex');
-  return '/' + hash.substring(0, 8) + '/'; // 8 digits
+  return hash.substring(0, 8) + '/'; // 8 digits
 })(pkg.version);
 const buildVersion = pkg.version;
 
@@ -54,7 +54,12 @@ module.exports = {
       {
         test: /\.styl$/,
         use: [
-          MiniCssExtractPlugin.loader,
+          {
+            loader: MiniCssExtractPlugin.loader,
+            options: {
+              publicPath: '', // relative to the stylesheet
+            }
+          },
           {
             loader: 'css-loader',
             options: {
@@ -82,7 +87,12 @@ module.exports = {
       {
         test: /\.styl$/,
         use: [
-          MiniCssExtractPlugin.loader,
+          {
+            loader: MiniCssExtractPlugin.loader,
+            options: {
+              publicPath: '', // relative to the stylesheet
+            }
+          },
           {
             loader: 'css-loader',
             options: {

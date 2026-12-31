@@ -3,7 +3,7 @@ import sha1 from 'sha1';
 import log from 'app/lib/log';
 import pkg from '../../package.json';
 
-const webroot = '/';
+const webroot = './'; // relative to the page, so that any base path works
 
 const settings = {
   error: {

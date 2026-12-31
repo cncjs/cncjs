@@ -111,13 +111,13 @@ const showMainWindow = async () => {
   powerId = powerSaveBlocker.start('prevent-display-sleep');
 
   const res = await launchServer();
-  const { address, port, mountPoints } = { ...res };
+  const { address, port, basePath, mountPoints } = { ...res };
   if (!(address && port)) {
     console.error('Unable to start the server at ' + chalk.cyan(`http://${address}:${port}`));
     return;
   }
 
-  const applicationMenu = Menu.buildFromTemplate(createApplicationMenuTemplate({ address, port, mountPoints }));
+  const applicationMenu = Menu.buildFromTemplate(createApplicationMenuTemplate({ address, port, basePath, mountPoints }));
   const inputMenu = Menu.buildFromTemplate(inputMenuTemplate);
   const selectionMenu = Menu.buildFromTemplate(selectionMenuTemplate);
   Menu.setApplicationMenu(applicationMenu);
@@ -147,7 +147,7 @@ const showMainWindow = async () => {
   const webContentsSession = mainWindow.webContents.session;
   webContentsSession.setProxy({ proxyRules: 'direct://' })
     .then(() => {
-      const url = `http://${address}:${port}`;
+      const url = `http://${address}:${port}${basePath}`;
       mainWindow.loadURL(url);
     })
     .catch(err => {

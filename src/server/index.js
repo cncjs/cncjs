@@ -22,6 +22,7 @@ import cncengine from './services/cncengine';
 import monitor from './services/monitor';
 import config from './services/configstore';
 import logger, { setLevel } from './lib/logger';
+import normalizeBasePath from './lib/normalize-base-path';
 import urljoin from './lib/urljoin';
 
 const log = logger('init');
@@ -55,6 +56,10 @@ const createServer = (options, callback) => {
 
   // rcfile
   settings.rcfile = rcfile;
+
+  // basePath
+  const basePath = normalizeBasePath(options.basePath ?? config.get('basePath', '/'));
+  settings.route = basePath;
 
   { // secret
     if (!config.get('secret')) {
@@ -112,7 +117,10 @@ const createServer = (options, callback) => {
     }
 
     return true;
-  });
+  }).map(mount => ({
+    ...mount,
+    route: urljoin(basePath, mount.route),
+  }));
   const routes = [];
 
   mountPoints.forEach(mount => {
@@ -242,11 +250,12 @@ const createServer = (options, callback) => {
       callback && callback(null, {
         address,
         port,
+        basePath,
         mountPoints,
       });
 
       if (address !== '0.0.0.0') {
-        log.info('Starting the server at ' + chalk.yellow(`http://${address}:${port}`));
+        log.info('Starting the server at ' + chalk.yellow(`http://${address}:${port}${basePath}`));
         return;
       }
 
@@ -257,7 +266,7 @@ const createServer = (options, callback) => {
         }
 
         addresses.forEach(({ address, family }) => {
-          log.info('Starting the server at ' + chalk.yellow(`http://${address}:${port}`));
+          log.info('Starting the server at ' + chalk.yellow(`http://${address}:${port}${basePath}`));
         });
       });
     })
