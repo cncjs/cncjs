@@ -13,7 +13,7 @@ window.addEventListener('message', event => {
 async function editWidget(page, widget, title, url) {
   await widget.getByRole('button', { name: 'Edit widget settings' }).click();
   await page.locator('.form-group').filter({ hasText: 'Title' }).locator('input').fill(title);
-  await page.getByPlaceholder('/widget/').fill(url);
+  await page.getByPlaceholder('widget/').fill(url);
   await page.getByRole('button', { name: 'Save Changes' }).click();
 }
 

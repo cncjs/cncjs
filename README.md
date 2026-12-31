@@ -195,6 +195,7 @@ pi@rpi3$ cncjs -h
     -c, --config <filename>             Set config file (default: ~/.cncrc)
     -v, --verbose                       Increase the verbosity level (-v, -vv, -vvv)
     -m, --mount <route-path>:<target>   Add a mount point for serving static files
+    --base-path <path>                  Serve CNCjs from a URL path, for example behind a reverse proxy (default: /)
     -w, --watch-directory <path>        Watch a directory for changes
     --access-token-lifetime <lifetime>  Access token lifetime in seconds or a time span string (default: 30d)
     --allow-remote-access               Allow remote access to the server (default: false)
@@ -207,13 +208,14 @@ pi@rpi3$ cncjs -h
     $ cncjs --mount /pendant:/home/pi/tinyweb
     $ cncjs --mount /widget:~+/widget --mount /pendant:~/pendant
     $ cncjs --mount /widget:https://cncjs.github.io/cncjs-widget-boilerplate/v1/
+    $ cncjs --base-path /cnc/
     $ cncjs --watch-directory /home/pi/watch
     $ cncjs --access-token-lifetime 60d  # e.g. 3600, 30m, 12h, 30d
     $ cncjs --allow-remote-access
     $ cncjs --controller Grbl
 ```
 
-Instead of passing command line options for `--watch-directory`, `--access-token-lifetime`, `--allow-remote-access`, and `--controller`, you can create a `~/.cncrc` file that contains the following configuration in JSON format:
+Instead of passing command line options for `--base-path`, `--watch-directory`, `--access-token-lifetime`, `--allow-remote-access`, and `--controller`, you can create a `~/.cncrc` file that contains the following configuration in JSON format:
 ```json
 {
     "mountPoints": [
@@ -226,6 +228,7 @@ Instead of passing command line options for `--watch-directory`, `--access-token
             "target": "https://cncjs.github.io/cncjs-widget-boilerplate/v1/"
         }
     ],
+    "basePath": "/",
     "watchDirectory": "/path/to/dir",
     "accessTokenLifetime": "30d",
     "allowRemoteAccess": false,
@@ -237,6 +240,48 @@ To troubleshoot issues, run:
 ```
 cncjs -vvv
 ```
+
+### Serve from a Subpath
+
+To serve CNCjs from a subpath, such as `https://example.com/cnc/`, set the base path:
+```sh
+cncjs --base-path /cnc/
+```
+
+Configure the reverse proxy to pass the path to CNCjs unchanged and to allow WebSocket upgrades. For example, with nginx:
+```nginx
+location /cnc/ {
+    proxy_pass http://localhost:8000;
+    proxy_http_version 1.1;
+    proxy_set_header Upgrade $http_upgrade;
+    proxy_set_header Connection "upgrade";
+    proxy_set_header Host $host;
+    proxy_set_header X-Forwarded-For $remote_addr;
+    client_max_body_size 256m;
+}
+```
+
+CNCjs trusts the first address in `X-Forwarded-For` when it checks for remote access. Set the header to `$remote_addr` as shown. Do not use `$proxy_add_x_forwarded_for`, which lets a client send a fake local address.
+
+To allow access from outside your local network, start CNCjs with `--allow-remote-access` and create a user account first. Without an account, anyone who can reach the server can control the machine.
+
+Mount points are also served under the base path. For example, `--mount /pendant:/home/pi/tinyweb` is available at `/cnc/pendant/`. In the Custom widget settings, enter the URL as `widget/` or `/cnc/widget/`, not `/widget/`. A saved `/widget/` URL points outside CNCjs, and the session token is sent with it.
+
+Many existing pendants and widgets, including cncjs-shopfloor-tablet and cncjs-pendant-tinyweb, request `/socket.io/` or `/api/` from the root of the host. CNCjs does not answer at the root when a base path is set, so these pages cannot connect. To use them without changes, you can optionally forward these two paths to CNCjs, if no other application on the host uses them:
+```nginx
+location ~ ^/(api|socket\.io)/ {
+    rewrite ^(.*)$ /cnc$1 break;
+    proxy_pass http://localhost:8000;
+    proxy_http_version 1.1;
+    proxy_set_header Upgrade $http_upgrade;
+    proxy_set_header Connection "upgrade";
+    proxy_set_header Host $host;
+    proxy_set_header X-Forwarded-For $remote_addr;
+    client_max_body_size 256m;
+}
+```
+
+Some pendants also redirect to `/` when the session is not valid. In that case, sign in at `/cnc/` and open the pendant again. To support any base path, a pendant or widget should use URLs relative to its own page, such as `../socket.io/` and `../api/`.
 
 ### Configuration File
 

@@ -9,7 +9,7 @@ export default (options) => {
   //     target: '~+/widget'
   //   }
   // ]
-  const { address, port, mountPoints = [] } = { ...options };
+  const { address, port, basePath, mountPoints = [] } = { ...options };
   let menuItems = [];
 
   if (mountPoints.length > 0) {
@@ -81,7 +81,7 @@ export default (options) => {
         {
           label: 'View In Browser',
           click: () => {
-            const url = `http://${address}:${port}`;
+            const url = `http://${address}:${port}${basePath}`;
             shell.openExternal(url);
           }
         },

@@ -345,7 +345,7 @@ const appMain = () => {
     const colorMode = ['light', 'dark'].includes(savedColorMode) ? savedColorMode : 'system';
 
     return {
-      webroot: webroot,
+      webroot: urljoin(settings.route, webroot),
       lang: lng,
       colorMode,
       colorScheme: colorMode === 'system' ? 'light dark' : colorMode,

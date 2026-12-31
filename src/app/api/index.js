@@ -34,7 +34,7 @@ const signin = (options) => new Promise((resolve, reject) => {
   const { token, name, password } = { ...options };
 
   authrequest
-    .post('/api/signin')
+    .post('api/signin')
     .send({ token, name, password })
     .end((err, res) => {
       if (err) {
@@ -50,7 +50,7 @@ const signin = (options) => new Promise((resolve, reject) => {
 //
 const getLatestVersion = () => new Promise((resolve, reject) => {
   authrequest
-    .get('/api/version/latest')
+    .get('api/version/latest')
     .end((err, res) => {
       if (err) {
         reject(res);
@@ -67,7 +67,7 @@ const getState = (options) => new Promise((resolve, reject) => {
   const { key } = { ...options };
 
   authrequest
-    .get('/api/state')
+    .get('api/state')
     .query({ key: key })
     .end((err, res) => {
       if (err) {
@@ -82,7 +82,7 @@ const setState = (options) => new Promise((resolve, reject) => {
   const data = { ...options };
 
   authrequest
-    .post('/api/state')
+    .post('api/state')
     .send(data)
     .end((err, res) => {
       if (err) {
@@ -97,7 +97,7 @@ const unsetState = (options) => new Promise((resolve, reject) => {
   const { key } = { ...options };
 
   authrequest
-    .delete('/api/state')
+    .delete('api/state')
     .query({ key: key })
     .end((err, res) => {
       if (err) {
@@ -113,7 +113,7 @@ const unsetState = (options) => new Promise((resolve, reject) => {
 //
 const getToolConfig = (options) => new Promise((resolve, reject) => {
   authrequest
-    .get('/api/tool')
+    .get('api/tool')
     .end((err, res) => {
       if (err) {
         reject(res);
@@ -126,7 +126,7 @@ const getToolConfig = (options) => new Promise((resolve, reject) => {
 const setToolConfig = (options) => new Promise((resolve, reject) => {
   const data = { ...options };
   authrequest
-    .post('/api/tool')
+    .post('api/tool')
     .send(data)
     .end((err, res) => {
       if (err) {
@@ -144,7 +144,7 @@ const loadGCode = (options) => new Promise((resolve, reject) => {
   const { port = '', name = '', gcode = '', context = {} } = { ...options };
 
   authrequest
-    .post('/api/gcode')
+    .post('api/gcode')
     .send({ port, name, gcode, context })
     .end((err, res) => {
       if (err) {
@@ -159,7 +159,7 @@ const fetchGCode = (options) => new Promise((resolve, reject) => {
   const { port = '' } = { ...options };
 
   authrequest
-    .get('/api/gcode')
+    .get('api/gcode')
     .query({ port: port })
     .end((err, res) => {
       if (err) {
@@ -202,7 +202,7 @@ const controllers = {};
 
 controllers.get = () => new Promise((resolve, reject) => {
   authrequest
-    .get('/api/controllers')
+    .get('api/controllers')
     .end((err, res) => {
       if (err) {
         reject(res);
@@ -219,7 +219,7 @@ const watch = {};
 
 watch.getStatus = () => new Promise((resolve, reject) => {
   authrequest
-    .get('/api/watch/status')
+    .get('api/watch/status')
     .end((err, res) => {
       if (err) {
         reject(res);
@@ -233,7 +233,7 @@ watch.getFiles = (options) => new Promise((resolve, reject) => {
   const { path } = { ...options };
 
   authrequest
-    .post('/api/watch/files')
+    .post('api/watch/files')
     .send({ path })
     .end((err, res) => {
       if (err) {
@@ -248,7 +248,7 @@ watch.readFile = (options) => new Promise((resolve, reject) => {
   const { file } = { ...options };
 
   authrequest
-    .post('/api/watch/file')
+    .post('api/watch/file')
     .send({ file })
     .end((err, res) => {
       if (err) {
@@ -263,7 +263,7 @@ watch.uploadFile = (options) => new Promise((resolve, reject) => {
   const { file, data, onProgress } = { ...options };
 
   const request = authrequest
-    .put('/api/watch/file')
+    .put('api/watch/file')
     .send({ file, data });
 
   if (typeof onProgress === 'function') {
@@ -286,7 +286,7 @@ const users = {};
 
 users.fetch = (options) => new Promise((resolve, reject) => {
   authrequest
-    .get('/api/users')
+    .get('api/users')
     .query(options)
     .end((err, res) => {
       if (err) {
@@ -299,7 +299,7 @@ users.fetch = (options) => new Promise((resolve, reject) => {
 
 users.create = (options) => new Promise((resolve, reject) => {
   authrequest
-    .post('/api/users')
+    .post('api/users')
     .send(options)
     .end((err, res) => {
       if (err) {
@@ -312,7 +312,7 @@ users.create = (options) => new Promise((resolve, reject) => {
 
 users.read = (id) => new Promise((resolve, reject) => {
   authrequest
-    .get('/api/users/' + id)
+    .get('api/users/' + id)
     .end((err, res) => {
       if (err) {
         reject(res);
@@ -324,7 +324,7 @@ users.read = (id) => new Promise((resolve, reject) => {
 
 users.delete = (id) => new Promise((resolve, reject) => {
   authrequest
-    .delete('/api/users/' + id)
+    .delete('api/users/' + id)
     .end((err, res) => {
       if (err) {
         reject(res);
@@ -336,7 +336,7 @@ users.delete = (id) => new Promise((resolve, reject) => {
 
 users.update = (id, options) => new Promise((resolve, reject) => {
   authrequest
-    .put('/api/users/' + id)
+    .put('api/users/' + id)
     .send(options)
     .end((err, res) => {
       if (err) {
@@ -354,7 +354,7 @@ const events = {};
 
 events.fetch = (options) => new Promise((resolve, reject) => {
   authrequest
-    .get('/api/events')
+    .get('api/events')
     .query(options)
     .end((err, res) => {
       if (err) {
@@ -367,7 +367,7 @@ events.fetch = (options) => new Promise((resolve, reject) => {
 
 events.create = (options) => new Promise((resolve, reject) => {
   authrequest
-    .post('/api/events')
+    .post('api/events')
     .send(options)
     .end((err, res) => {
       if (err) {
@@ -380,7 +380,7 @@ events.create = (options) => new Promise((resolve, reject) => {
 
 events.read = (id) => new Promise((resolve, reject) => {
   authrequest
-    .get('/api/events/' + id)
+    .get('api/events/' + id)
     .end((err, res) => {
       if (err) {
         reject(res);
@@ -392,7 +392,7 @@ events.read = (id) => new Promise((resolve, reject) => {
 
 events.delete = (id) => new Promise((resolve, reject) => {
   authrequest
-    .delete('/api/events/' + id)
+    .delete('api/events/' + id)
     .end((err, res) => {
       if (err) {
         reject(res);
@@ -404,7 +404,7 @@ events.delete = (id) => new Promise((resolve, reject) => {
 
 events.update = (id, options) => new Promise((resolve, reject) => {
   authrequest
-    .put('/api/events/' + id)
+    .put('api/events/' + id)
     .send(options)
     .end((err, res) => {
       if (err) {
@@ -422,7 +422,7 @@ const macros = {};
 
 macros.fetch = (options) => new Promise((resolve, reject) => {
   authrequest
-    .get('/api/macros')
+    .get('api/macros')
     .query(options)
     .end((err, res) => {
       if (err) {
@@ -435,7 +435,7 @@ macros.fetch = (options) => new Promise((resolve, reject) => {
 
 macros.create = (options) => new Promise((resolve, reject) => {
   authrequest
-    .post('/api/macros')
+    .post('api/macros')
     .send(options)
     .end((err, res) => {
       if (err) {
@@ -448,7 +448,7 @@ macros.create = (options) => new Promise((resolve, reject) => {
 
 macros.read = (id) => new Promise((resolve, reject) => {
   authrequest
-    .get('/api/macros/' + id)
+    .get('api/macros/' + id)
     .end((err, res) => {
       if (err) {
         reject(res);
@@ -460,7 +460,7 @@ macros.read = (id) => new Promise((resolve, reject) => {
 
 macros.update = (id, options) => new Promise((resolve, reject) => {
   authrequest
-    .put('/api/macros/' + id)
+    .put('api/macros/' + id)
     .send(options)
     .end((err, res) => {
       if (err) {
@@ -473,7 +473,7 @@ macros.update = (id, options) => new Promise((resolve, reject) => {
 
 macros.delete = (id) => new Promise((resolve, reject) => {
   authrequest
-    .delete('/api/macros/' + id)
+    .delete('api/macros/' + id)
     .end((err, res) => {
       if (err) {
         reject(res);
@@ -490,7 +490,7 @@ const mdi = {};
 
 mdi.fetch = (options) => new Promise((resolve, reject) => {
   authrequest
-    .get('/api/mdi')
+    .get('api/mdi')
     .query(options)
     .end((err, res) => {
       if (err) {
@@ -503,7 +503,7 @@ mdi.fetch = (options) => new Promise((resolve, reject) => {
 
 mdi.create = (options) => new Promise((resolve, reject) => {
   authrequest
-    .post('/api/mdi')
+    .post('api/mdi')
     .send(options)
     .end((err, res) => {
       if (err) {
@@ -516,7 +516,7 @@ mdi.create = (options) => new Promise((resolve, reject) => {
 
 mdi.read = (id) => new Promise((resolve, reject) => {
   authrequest
-    .get('/api/mdi/' + id)
+    .get('api/mdi/' + id)
     .end((err, res) => {
       if (err) {
         reject(res);
@@ -528,7 +528,7 @@ mdi.read = (id) => new Promise((resolve, reject) => {
 
 mdi.update = (id, options) => new Promise((resolve, reject) => {
   authrequest
-    .put('/api/mdi/' + id)
+    .put('api/mdi/' + id)
     .send(options)
     .end((err, res) => {
       if (err) {
@@ -541,7 +541,7 @@ mdi.update = (id, options) => new Promise((resolve, reject) => {
 
 mdi.bulkUpdate = (options) => new Promise((resolve, reject) => {
   authrequest
-    .put('/api/mdi/')
+    .put('api/mdi/')
     .send(options)
     .end((err, res) => {
       if (err) {
@@ -554,7 +554,7 @@ mdi.bulkUpdate = (options) => new Promise((resolve, reject) => {
 
 mdi.delete = (id) => new Promise((resolve, reject) => {
   authrequest
-    .delete('/api/mdi/' + id)
+    .delete('api/mdi/' + id)
     .end((err, res) => {
       if (err) {
         reject(res);
@@ -571,7 +571,7 @@ const commands = {};
 
 commands.fetch = (options) => new Promise((resolve, reject) => {
   authrequest
-    .get('/api/commands')
+    .get('api/commands')
     .query(options)
     .end((err, res) => {
       if (err) {
@@ -584,7 +584,7 @@ commands.fetch = (options) => new Promise((resolve, reject) => {
 
 commands.create = (options) => new Promise((resolve, reject) => {
   authrequest
-    .post('/api/commands')
+    .post('api/commands')
     .send(options)
     .end((err, res) => {
       if (err) {
@@ -597,7 +597,7 @@ commands.create = (options) => new Promise((resolve, reject) => {
 
 commands.read = (id) => new Promise((resolve, reject) => {
   authrequest
-    .get('/api/commands/' + id)
+    .get('api/commands/' + id)
     .end((err, res) => {
       if (err) {
         reject(res);
@@ -609,7 +609,7 @@ commands.read = (id) => new Promise((resolve, reject) => {
 
 commands.update = (id, options) => new Promise((resolve, reject) => {
   authrequest
-    .put('/api/commands/' + id)
+    .put('api/commands/' + id)
     .send(options)
     .end((err, res) => {
       if (err) {
@@ -622,7 +622,7 @@ commands.update = (id, options) => new Promise((resolve, reject) => {
 
 commands.delete = (id) => new Promise((resolve, reject) => {
   authrequest
-    .delete('/api/commands/' + id)
+    .delete('api/commands/' + id)
     .end((err, res) => {
       if (err) {
         reject(res);
@@ -634,7 +634,7 @@ commands.delete = (id) => new Promise((resolve, reject) => {
 
 commands.run = (id) => new Promise((resolve, reject) => {
   authrequest
-    .post('/api/commands/run/' + id)
+    .post('api/commands/run/' + id)
     .end((err, res) => {
       if (err) {
         reject(res);
@@ -651,7 +651,7 @@ const machines = {};
 
 machines.fetch = (options) => new Promise((resolve, reject) => {
   authrequest
-    .get('/api/machines')
+    .get('api/machines')
     .query(options)
     .end((err, res) => {
       if (err) {
@@ -664,7 +664,7 @@ machines.fetch = (options) => new Promise((resolve, reject) => {
 
 machines.create = (options) => new Promise((resolve, reject) => {
   authrequest
-    .post('/api/machines')
+    .post('api/machines')
     .send(options)
     .end((err, res) => {
       if (err) {
@@ -677,7 +677,7 @@ machines.create = (options) => new Promise((resolve, reject) => {
 
 machines.read = (id) => new Promise((resolve, reject) => {
   authrequest
-    .get('/api/machines/' + id)
+    .get('api/machines/' + id)
     .end((err, res) => {
       if (err) {
         reject(res);
@@ -689,7 +689,7 @@ machines.read = (id) => new Promise((resolve, reject) => {
 
 machines.update = (id, options) => new Promise((resolve, reject) => {
   authrequest
-    .put('/api/machines/' + id)
+    .put('api/machines/' + id)
     .send(options)
     .end((err, res) => {
       if (err) {
@@ -702,7 +702,7 @@ machines.update = (id, options) => new Promise((resolve, reject) => {
 
 machines.delete = (id) => new Promise((resolve, reject) => {
   authrequest
-    .delete('/api/machines/' + id)
+    .delete('api/machines/' + id)
     .end((err, res) => {
       if (err) {
         reject(res);
@@ -714,7 +714,7 @@ machines.delete = (id) => new Promise((resolve, reject) => {
 
 machines.run = (id) => new Promise((resolve, reject) => {
   authrequest
-    .post('/api/machines/run/' + id)
+    .post('api/machines/run/' + id)
     .end((err, res) => {
       if (err) {
         reject(res);

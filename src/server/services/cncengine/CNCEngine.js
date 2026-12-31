@@ -5,6 +5,7 @@ import socketIO from 'socket.io';
 import socketioJwt from 'socketio-jwt';
 import EventTrigger from '../../lib/EventTrigger';
 import logger from '../../lib/logger';
+import urljoin from '../../lib/urljoin';
 import settings from '../../config/settings';
 import store from '../../store';
 import config from '../configstore';
@@ -152,7 +153,7 @@ class CNCEngine {
       this.server = server;
       this.io = socketIO(this.server, {
         serveClient: true,
-        path: '/socket.io'
+        path: urljoin(settings.route, 'socket.io')
       });
 
       this.io.use(socketioJwt.authorize({

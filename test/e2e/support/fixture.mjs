@@ -8,13 +8,13 @@ import { test as base, expect } from '@playwright/test';
 const PORT = '/virtual/cncjs-e2e';
 const PRELOAD = fileURLToPath(new URL('./preload.mjs', import.meta.url));
 
-function startServer(appDir, directory) {
+function startServer(appDir, directory, basePath) {
   const home = path.join(directory, 'home');
   const watch = path.join(directory, 'watch');
   const config = path.join(directory, 'cncrc.json');
   const child = fork(PRELOAD, [
     '--host', '127.0.0.1', '--port', '0',
-    '--config', config, '--watch-directory', watch, '--controller', 'Grbl'
+    '--config', config, '--watch-directory', watch, '--controller', 'Grbl', '--base-path', basePath
   ], {
     cwd: appDir,
     env: {
@@ -137,7 +137,8 @@ function startServer(appDir, directory) {
 }
 
 const test = base.extend({
-  cnc: async ({ browser, page }, use, testInfo) => {
+  basePath: ['/', { option: true }],
+  cnc: async ({ browser, page, basePath }, use, testInfo) => {
     const appDir = process.env.E2E_APP_DIR;
     if (!appDir) {
       throw new Error('E2E_APP_DIR must point to the isolated checkout with output/cncjs already built');
@@ -155,11 +156,11 @@ const test = base.extend({
           state: { allowAnonymousUsageDataCollection: false, checkForUpdates: false }
         }))
       ]);
-      server = startServer(path.resolve(appDir), directory);
+      server = startServer(path.resolve(appDir), directory, basePath);
       const httpPort = await server.ready;
       const origin = `http://127.0.0.1:${httpPort}`;
       const initializePage = async clientPage => {
-        await clientPage.goto(`${origin}/`, { waitUntil: 'domcontentloaded' });
+        await clientPage.goto(`${origin}${basePath}`, { waitUntil: 'domcontentloaded' });
         await clientPage.locator('#sidebar').waitFor({ state: 'visible' });
         await clientPage.getByRole('button', { name: 'Refresh ports' }).waitFor({ state: 'visible' });
       };

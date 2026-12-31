@@ -62,6 +62,7 @@ program
   .option('-c, --config <filename>', 'Set config file (default: ~/.cncrc)')
   .option('-v, --verbose', 'Increase the verbosity level (-v, -vv, -vvv)', increaseVerbosityLevel, 0)
   .option('-m, --mount <route-path>:<target>', 'Add a mount point for serving static files', parseMountPoint, [])
+  .option('--base-path <path>', 'Serve CNCjs from a URL path, for example behind a reverse proxy (default: /)')
   .option('-w, --watch-directory <path>', 'Watch a directory for changes')
   .option('--access-token-lifetime <lifetime>', 'Access token lifetime in seconds or a time span string (default: 30d)')
   .option('--allow-remote-access', 'Allow remote access to the server (default: false)')
@@ -75,6 +76,7 @@ program.on('--help', () => {
   console.log('    $ cncjs --mount /pendant:/home/pi/tinyweb');
   console.log('    $ cncjs --mount /widget:~+/widget --mount /pendant:~/pendant');
   console.log('    $ cncjs --mount /widget:https://cncjs.github.io/cncjs-widget-boilerplate/v1/');
+  console.log('    $ cncjs --base-path /cnc/');
   console.log('    $ cncjs --watch-directory /home/pi/watch');
   console.log('    $ cncjs --access-token-lifetime 60d  # e.g. 3600, 30m, 12h, 30d');
   console.log('    $ cncjs --allow-remote-access');
@@ -104,6 +106,7 @@ module.exports = () => new Promise((resolve, reject) => {
     configFile: options.config,
     verbosity: options.verbose,
     mountPoints: options.mount,
+    basePath: options.basePath,
     watchDirectory: options.watchDirectory,
     accessTokenLifetime: options.accessTokenLifetime,
     allowRemoteAccess: !!options.allowRemoteAccess,
