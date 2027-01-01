@@ -2,6 +2,7 @@ import _ from 'lodash';
 import MarlinLineParserResultEcho from './MarlinLineParserResultEcho';
 import MarlinLineParserResultError from './MarlinLineParserResultError';
 import MarlinLineParserResultFirmware from './MarlinLineParserResultFirmware';
+import MarlinLineParserResultMachineState from './MarlinLineParserResultMachineState';
 import MarlinLineParserResultOk from './MarlinLineParserResultOk';
 import MarlinLineParserResultAdvancedOk from './MarlinLineParserResultAdvancedOk';
 import MarlinLineParserResultPosition from './MarlinLineParserResultPosition';
@@ -19,6 +20,9 @@ class MarlinLineParser {
 
       // X:0.00 Y:0.00 Z:0.00 E:0.00 Count X:0 Y:0 Z:0
       MarlinLineParserResultPosition,
+
+      // S_XYZ:0
+      MarlinLineParserResultMachineState,
 
       // echo:
       MarlinLineParserResultEcho,

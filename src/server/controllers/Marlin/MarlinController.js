@@ -856,6 +856,17 @@ class MarlinController {
         }
       });
 
+      // S_XYZ:0 follows the position report of an M114 and is sent when the machine state
+      // changes. Like the position, show it only in answer to a client or Feeder line, so the
+      // controller's own position queries do not print it every time.
+      this.runner.on('machineState', (res) => {
+        log.silly(`controller.on('machineState'): source=${this.history.writeSource}, line=${JSON.stringify(this.history.writeLine)}, res=${JSON.stringify(res)}`);
+
+        if (_.includes([WRITE_SOURCE_CLIENT, WRITE_SOURCE_FEEDER], this.history.writeSource)) {
+          this.emit('serialport:read', res.raw);
+        }
+      });
+
       this.runner.on('temperature', (res) => {
         log.silly(`controller.on('temperature'): source=${this.history.writeSource}, line=${JSON.stringify(this.history.writeLine)}, res=${JSON.stringify(res)}`);
 

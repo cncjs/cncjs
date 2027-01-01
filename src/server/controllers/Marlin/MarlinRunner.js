@@ -3,6 +3,7 @@ import _ from 'lodash';
 import MarlinLineParser from './MarlinLineParser';
 import MarlinLineParserResultStart from './MarlinLineParserResultStart';
 import MarlinLineParserResultFirmware from './MarlinLineParserResultFirmware';
+import MarlinLineParserResultMachineState from './MarlinLineParserResultMachineState';
 import MarlinLineParserResultPosition from './MarlinLineParserResultPosition';
 import MarlinLineParserResultOk from './MarlinLineParserResultOk';
 import MarlinLineParserResultAdvancedOk from './MarlinLineParserResultAdvancedOk';
@@ -95,6 +96,10 @@ class MarlinRunner extends events.EventEmitter {
           this.state = nextState; // enforce change
         }
         this.emit('pos', payload);
+        return;
+      }
+      if (type === MarlinLineParserResultMachineState) {
+        this.emit('machineState', payload);
         return;
       }
       if (type === MarlinLineParserResultOk || type === MarlinLineParserResultAdvancedOk) {

@@ -105,6 +105,40 @@ describe('MarlinRunner', () => {
     });
   });
 
+  describe('MarlinLineParserResultMachineState', () => {
+    test('parses the state line that follows a position report', () => {
+      const runner = new MarlinRunner();
+      const machineStates = [];
+      const others = [];
+      runner.on('machineState', (payload) => machineStates.push(payload));
+      runner.on('others', (payload) => others.push(payload));
+
+      runner.parse('S_XYZ:0');
+      runner.parse('S_XYZ:12');
+
+      expect(machineStates).toEqual([
+        { raw: 'S_XYZ:0', state: 0 },
+        { raw: 'S_XYZ:12', state: 12 },
+      ]);
+      expect(others).toEqual([]);
+    });
+
+    test('leaves lines that only look like a state line to the other parsers', () => {
+      const runner = new MarlinRunner();
+      const machineStates = [];
+      const others = [];
+      runner.on('machineState', (payload) => machineStates.push(payload));
+      runner.on('others', (payload) => others.push(payload));
+
+      runner.parse('S_XYZ:');
+      runner.parse('S_XYZ:idle');
+      runner.parse('echo:S_XYZ:0');
+
+      expect(machineStates).toEqual([]);
+      expect(others.map(({ raw }) => raw)).toEqual(['S_XYZ:', 'S_XYZ:idle']);
+    });
+  });
+
   test('MarlinLineParserResultStart', () => {
     return new Promise((resolve) => {
       const runner = new MarlinRunner();
