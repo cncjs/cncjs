@@ -15,6 +15,7 @@ import {
   WRITE_SOURCE_CLIENT,
   WRITE_SOURCE_FEEDER,
   WRITE_SOURCE_SENDER,
+  WRITE_SOURCE_SERVER,
 } from '../../constants';
 import { createController } from '../../__tests__/helpers/createController';
 
@@ -196,6 +197,40 @@ describe('MarlinController', () => {
       controller.command('gcode', 'G0 X1');
       controller.command('lasertest:off');
       expect(writes).toEqual([]);
+    });
+  });
+
+  describe('machine state line (S_XYZ)', () => {
+    const readLinesFor = (writeSource, line) => {
+      setup();
+      const emitSpy = jest.spyOn(controller, 'emit');
+      controller.history.writeSource = writeSource;
+      controller.history.writeLine = 'M114';
+
+      controller.runner.parse(line);
+
+      return emitSpy.mock.calls
+        .filter(([eventName]) => eventName === 'serialport:read')
+        .map(([, data]) => data);
+    };
+
+    test.each([
+      ['client', WRITE_SOURCE_CLIENT],
+      ['Feeder', WRITE_SOURCE_FEEDER],
+    ])('is shown in answer to an M114 from the %s', (name, writeSource) => {
+      expect(readLinesFor(writeSource, 'S_XYZ:0')).toEqual(['S_XYZ:0']);
+    });
+
+    test('is not shown in answer to the controller\'s own position query', () => {
+      expect(readLinesFor(WRITE_SOURCE_SERVER, 'S_XYZ:0')).toEqual([]);
+    });
+
+    test('is not shown while a program line is waiting for its reply', () => {
+      expect(readLinesFor(WRITE_SOURCE_SENDER, 'S_XYZ:3')).toEqual([]);
+    });
+
+    test('is not shown when no line is waiting for a reply', () => {
+      expect(readLinesFor(null, 'S_XYZ:2')).toEqual([]);
     });
   });
 
